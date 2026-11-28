@@ -69,6 +69,38 @@ class LessonCountsTest(unittest.TestCase):
         self.assertEqual(lesson_counts.last_corrected(self.store, KEPT), {"quick.md": "2026-12-03"})
         self.assertEqual(lesson_counts.last_corrected(self.store, {"quick.md": "2026-11-21"}), {})
 
+    def test_each_correction_keeps_its_words_in_the_order_counted(self) -> None:
+        """Covers: B280"""
+        other = Correction("quick.md", "only   the fast\nchecks again", "trip")
+        lesson_counts.add(self.store, [AGAIN], KEPT, datetime.date(2026, 11, 22))
+        lesson_counts.add(self.store, [other, AGAIN], KEPT, datetime.date(2026, 11, 23))
+
+        self.assertEqual(
+            lesson_counts.said_again(self.store, KEPT),
+            {"quick.md": ["again only the quick round", "only the fast checks again"]},
+        )
+        self.assertEqual(lesson_counts.said_again(self.store, {"quick.md": "2026-12-02"}), {})
+
+    def test_a_correction_counted_without_its_words_counts_and_names_none(self) -> None:
+        """Covers: B280"""
+        target = self.root / lesson_counts.COUNTS_FILE
+        target.parent.mkdir(parents=True)
+        target.write_text(
+            json.dumps(
+                {"format": 1, "lessons": {"quick.md": {"kept": "2026-11-20", "corrected_again": ["a1b2c3d4e5f6"]}}}
+            ),
+            encoding="utf-8",
+        )
+
+        self.assertEqual(lesson_counts.said_again(self.store, KEPT), {})
+        lesson_counts.add(self.store, [AGAIN], KEPT, datetime.date(2026, 11, 22))
+
+        self.assertEqual(lesson_counts.corrected_again(self.store, KEPT), {"quick.md": 2})
+        self.assertEqual(lesson_counts.said_again(self.store, KEPT), {"quick.md": ["again only the quick round"]})
+        written = json.loads(target.read_text(encoding="utf-8"))["lessons"]["quick.md"]
+        self.assertEqual(written["corrected_again"][0], "a1b2c3d4e5f6")
+        self.assertEqual(list(written["words"].values()), ["again only the quick round"])
+
     def test_a_file_a_newer_m2b_wrote_is_not_read(self) -> None:
         """Covers: B280"""
         target = self.root / lesson_counts.COUNTS_FILE

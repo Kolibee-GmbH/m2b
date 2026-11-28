@@ -20,8 +20,8 @@ integration needs, generated from `store.json`.
     ├── core/       the run record, the memory candidates, the open "Still current?" and
     │               "Still needed?" questions (lesson-questions.json), the proposals from your
     │               sessions and your answers to them, lessons kept in a session (lessons-kept/),
-    │               the fixes (fixes/) and how often you corrected Claude on a lesson again
-    │               (lesson-counts.json)
+    │               the fixes (fixes/) and how often you corrected Claude on a lesson again,
+    │               with the words you typed each time (lesson-counts.json)
     ├── addons/<add-on>/
     └── integrations/<integration>/
 ```

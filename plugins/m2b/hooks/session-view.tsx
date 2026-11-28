@@ -35,7 +35,8 @@ import { plainLine, wholePath } from './plain-text'
 import { HANDED_IN_NOT_COUNTED, couldNotLookLine, countLine, errorBesideTasks, waitingForRunLine } from './proposals'
 import { CURATE_PRESS, CURATE_ROW, REVIEW, candidateRow, changesSummary, curateButton, reviewRow } from './rows'
 import type { CurateActions, RowActions } from './rows'
-import { isNotWorking, lessonStanding, lessonTitle } from './status-line'
+import { isNotWorking, lessonCorrections, lessonStanding, lessonTitle } from './status-line'
+import type { LessonWords } from './status-line'
 
 export { CURATE_NOW, CURATE_PRESS, UNDO_CURATE } from './rows'
 
@@ -103,7 +104,7 @@ export const UNDO_FOLDER = 'undo:folder'
  * `curate now` started no run. `versionLine` says that this session runs an older m2b than the
  * one installed. `curatingMachine` names the machine that curates the store, null where none is
  * known: a setting's value, which the caller holds outside the session's state, as it holds
- * `lessonSentences`, each lesson's sentence by its name. `nowMs` is the moment a day is said against.
+ * `lessonWords`, each lesson's sentence and the words it was corrected again with, by its name. `nowMs` is the moment a day is said against.
  */
 export type SessionModel = {
   given: BandSession | null
@@ -117,7 +118,7 @@ export type SessionModel = {
   health: BandHealth | null
   curatingMachine: string | null
   versionLine: string | null
-  lessonSentences: ReadonlyMap<string, string>
+  lessonWords: ReadonlyMap<string, LessonWords>
   /** The day chosen below the field `note`. */
   noteDay: NoteDay
   nowMs: number
@@ -295,18 +296,24 @@ function healthLines(model: SessionModel): Line[] {
     ...editsNotKept(model),
     ...(health?.curation ? [line(plainLine(health.curation), 'quiet')] : []),
     ...curatesElsewhere(model),
-    ...lessonLines(model).flatMap(lesson => [lesson.title, { ...lesson.standing, text: `  ${lesson.standing.text}` }]),
+    ...lessonLines(model).flatMap(lesson => [
+      lesson.title,
+      { ...lesson.standing, text: `  ${lesson.standing.text}` },
+      ...lesson.correctedBy.map(said => ({ ...said, text: `  ${said.text}` })),
+    ]),
   ]
 }
 
 /**
  * Each lesson the owner kept: its sentence, and how it does since it was kept, which steps back,
- * or for one corrected again waits for them.
+ * or for one corrected again waits for them, and below that what they typed each time, which
+ * steps back.
  */
-function lessonLines(model: SessionModel): { title: Line; standing: Line }[] {
+function lessonLines(model: SessionModel): { title: Line; standing: Line; correctedBy: Line[] }[] {
   return (model.health?.lessons ?? []).map(lesson => ({
-    title: line(lessonTitle(lesson, model.lessonSentences)),
+    title: line(lessonTitle(lesson, model.lessonWords)),
     standing: line(lessonStanding(lesson, model.nowMs), isNotWorking(lesson) ? 'waits' : 'quiet'),
+    correctedBy: lessonCorrections(lesson, model.lessonWords).map(said => line(said, 'quiet')),
   }))
 }
 
@@ -571,7 +578,11 @@ function healthPart($: EngineInterface, e: ResolveInput, model: SessionModel, ac
     ...editsNotKept(model).map(one => said(ui, one.text, one.tone)),
     ...(health === null ? [] : curationLines($, e, model, health, actions)),
     ...curatesElsewhere(model).map(one => said(ui, one.text, one.tone)),
-    ...lessonLines(model).flatMap(({ title, standing }) => [said(ui, title.text, title.tone), under(ui, standing.text, standing.tone)]),
+    ...lessonLines(model).flatMap(({ title, standing, correctedBy }) => [
+      said(ui, title.text, title.tone),
+      under(ui, standing.text, standing.tone),
+      ...correctedBy.map(words => under(ui, words.text, words.tone)),
+    ]),
   ].filter(present)
   return body.length === 0 ? null : part(ui, { key: 'm2b', title: M2B_ITSELF, waits: false, columns }, body)
 }

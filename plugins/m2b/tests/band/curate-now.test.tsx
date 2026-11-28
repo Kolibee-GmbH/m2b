@@ -881,7 +881,7 @@ test('the text form says where curation runs below the line about curation, on a
       health: null,
       curatingMachine: null,
       versionLine: null,
-      lessonSentences: new Map(),
+      lessonWords: new Map(),
       noteDay: 'none',
       nowMs: NOW,
       ...fields,

@@ -49,18 +49,28 @@ export function healthOf(answer: unknown, nowMs: number): BandHealth {
   }
 }
 
+/** A lesson in the owner's words: its sentence, and the words of each correction counted since it was kept. */
+export type LessonWords = { sentence: string; correctedBy: readonly string[] }
+
 /**
- * The sentence of each lesson `m2b status --json` names in its part `lessons`, by the lesson's name:
- * the owner's words, which the answer the sessions share leaves out. Null where the answer has no
- * such part, as one of the tasks alone, which says nothing of the lessons.
+ * The words of each lesson `m2b status --json` names in its part `lessons`, by the lesson's name:
+ * its sentence and what the owner typed when they corrected Claude on it again, which the answer
+ * the sessions share leaves out. Null where the answer has no such part, as one of the tasks
+ * alone, which says nothing of the lessons.
  */
-export function lessonSentencesOf(status: unknown): ReadonlyMap<string, string> | null {
+export function lessonWordsOf(status: unknown): ReadonlyMap<string, LessonWords> | null {
   const each = isObject(status) && isObject(status['lessons']) ? status['lessons']['each'] : undefined
   if (!Array.isArray(each)) {
     return null
   }
   const named = each.filter(isObject).filter(lesson => typeof lesson['name'] === 'string' && typeof lesson['sentence'] === 'string')
-  return new Map(named.map(lesson => [String(lesson['name']), String(lesson['sentence'])]))
+  return new Map(
+    named.map(lesson => {
+      const said = lesson['corrected_by']
+      const correctedBy = Array.isArray(said) ? said.filter((words): words is string => typeof words === 'string') : []
+      return [String(lesson['name']), { sentence: String(lesson['sentence']), correctedBy }]
+    }),
+  )
 }
 
 function lessonsPart(part: unknown): { lessons?: LessonStanding[] } {
@@ -126,9 +136,18 @@ export function lessonStanding(lesson: LessonStanding, nowMs: number): string {
   return parts.join(', ')
 }
 
-/** What a lesson says: its sentence among `sentences`, where this session read it, else its file's name. */
-export function lessonTitle(lesson: LessonStanding, sentences: ReadonlyMap<string, string>): string {
-  return plainLine(sentences.get(lesson.name) ?? lesson.name)
+/** What a lesson says: its sentence among `words`, where this session read it, else its file's name. */
+export function lessonTitle(lesson: LessonStanding, words: ReadonlyMap<string, LessonWords>): string {
+  return plainLine(words.get(lesson.name)?.sentence ?? lesson.name)
+}
+
+/**
+ * What the owner typed each time they corrected Claude on a lesson again, quoted, where this session
+ * read it: two lessons can be near each other, and only the words show which one a correction was
+ * counted for.
+ */
+export function lessonCorrections(lesson: LessonStanding, words: ReadonlyMap<string, LessonWords>): string[] {
+  return (words.get(lesson.name)?.correctedBy ?? []).map(said => `"${plainLine(said)}"`)
 }
 
 /** A lesson the owner corrected Claude on again since it was kept. */

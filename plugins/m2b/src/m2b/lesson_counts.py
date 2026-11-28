@@ -7,6 +7,10 @@ drawn from its session and its words, so a period read a second time counts noth
 corrected again since it was kept is one that does not work yet: the overview says so, and what then
 becomes of it is the owner's.
 
+Each correction keeps its words beside its id (``words``), so the owner can see what was counted:
+two lessons can be near each other, and only the words show which one a correction belongs to. A
+correction counted before the words were kept has its id alone.
+
 Each lesson's entry also holds ``last``, the day of the last run that counted a new correction of
 it: a knowledge lesson the owner did not correct for a long time is asked about (``lesson_check``).
 
@@ -60,6 +64,16 @@ def weakest_in_the_block(
     )
 
 
+def said_again(store: Store, kept: Mapping[str, str]) -> dict[str, list[str]]:
+    """Per standing lesson the words of each correction counted since it was kept, in the order they
+    were counted; a correction counted without its words is left out."""
+    said = {
+        name: [entry.words[key] for key in entry.ids if key in entry.words]
+        for name, entry in _load(store, kept).items()
+    }
+    return {name: words for name, words in said.items() if words}
+
+
 def last_corrected(store: Store, kept: Mapping[str, str]) -> dict[str, str]:
     """Per standing lesson the day of the last run that counted a correction of it, where one did."""
     return {name: entry.last for name, entry in _load(store, kept).items() if entry.last}
@@ -73,10 +87,11 @@ def add(store: Store, corrections: Sequence[Correction], kept: Mapping[str, str]
     for correction in corrections:
         if correction.lesson not in kept:
             continue
-        entry = counted.setdefault(correction.lesson, _Entry(set(), None))
+        entry = counted.setdefault(correction.lesson, _Entry([], {}, None))
         key = _id_of(correction)
         if key not in entry.ids:
-            entry.ids.add(key)
+            entry.ids.append(key)
+            entry.words[key] = _collapsed(correction.quote)
             entry.last = today.isoformat()
             new += 1
     if new:
@@ -88,7 +103,8 @@ def add(store: Store, corrections: Sequence[Correction], kept: Mapping[str, str]
                 "lessons": {
                     name: {
                         "kept": kept[name],
-                        "corrected_again": sorted(entry.ids),
+                        "corrected_again": entry.ids,
+                        **({"words": entry.words} if entry.words else {}),
                         **({"last": entry.last} if entry.last else {}),
                     }
                     for name, entry in sorted(counted.items())
@@ -101,7 +117,9 @@ def add(store: Store, corrections: Sequence[Correction], kept: Mapping[str, str]
 
 @dataclass
 class _Entry:
-    ids: set[str]
+    # In the order counted: the order the owner reads the words in.
+    ids: list[str]
+    words: dict[str, str]
     last: str | None
 
 
@@ -121,10 +139,14 @@ def _load(store: Store, kept: Mapping[str, str]) -> dict[str, _Entry]:
         ids = value.get("corrected_again")
         if value.get("kept") == kept[name] and isinstance(ids, list):
             last = value.get("last")
-            counted[name] = _Entry(
-                {each for each in ids if isinstance(each, str)},
-                last if isinstance(last, str) and _is_day(last) else None,
-            )
+            known = list(dict.fromkeys(each for each in ids if isinstance(each, str)))
+            given_words = value.get("words")
+            words = {
+                key: text
+                for key, text in (given_words if isinstance(given_words, dict) else {}).items()
+                if key in known and isinstance(text, str) and text.strip()
+            }
+            counted[name] = _Entry(known, words, last if isinstance(last, str) and _is_day(last) else None)
     return counted
 
 
@@ -136,6 +158,10 @@ def _is_day(text: str) -> bool:
     return True
 
 
+def _collapsed(text: str) -> str:
+    return " ".join(text.split())
+
+
 def _id_of(correction: Correction) -> str:
-    said = f"{correction.session}\n{' '.join(correction.quote.split())}"
+    said = f"{correction.session}\n{_collapsed(correction.quote)}"
     return hashlib.sha256(said.encode("utf-8", errors="replace")).hexdigest()[:_ID_LENGTH]
