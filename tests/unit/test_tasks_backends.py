@@ -140,6 +140,23 @@ class MarkdownTaskFilesTest(unittest.TestCase):
         self.assertIn("todo", problems[1][1])
         self.assertFalse(self.tasks.lists_every_task())
 
+    def test_a_task_file_gone_between_the_listing_and_the_read_is_passed_over(self) -> None:
+        # Another machine's sync, or a `tasks delete` of another session, removes a file meanwhile.
+        kept = self.tasks.add("Call Dana")
+        gone = self.tasks.add("Return the ladder")
+        self.tasks.complete(gone)
+        read_bytes = self.store.read_bytes
+
+        def without_the_one_gone(relative: str) -> bytes:
+            if relative == f"tasks/{gone}.md":
+                raise FileNotFoundError(relative)
+            return read_bytes(relative)
+
+        with mock.patch.object(self.store, "read_bytes", side_effect=without_the_one_gone):
+            self.assertEqual([task.id for task in self.tasks.items()], [kept])
+            self.assertEqual(self.tasks.completed_items(datetime.datetime(2026, 1, 1).astimezone()), [])
+            self.assertEqual(self.tasks.unreadable(), [])
+
     def test_a_hand_named_task_file_with_a_colon_is_named_by_its_whole_path(self) -> None:
         self.store.create_exclusive("tasks/Meeting 10:30.md", b"---\nstatus: soon\n---\nMeeting\n")
 

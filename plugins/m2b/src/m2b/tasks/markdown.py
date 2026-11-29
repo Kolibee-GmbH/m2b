@@ -142,6 +142,9 @@ class MarkdownTasks(Tasks):
             for path in self._task_files():
                 try:
                     found.append((path, self._parse(path), None))
+                except FileNotFoundError:
+                    # Gone since the listing, through a sync or another session: no task any more.
+                    continue
                 except NoteFormatError as error:
                     text = str(error)
                     found.append((path, None, text if text.startswith(path) else f"{path}: {text}"))
