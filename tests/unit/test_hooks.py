@@ -1085,6 +1085,18 @@ class LauncherHookTest(HookFixture):
 
         self.assertEqual(self.machine.launcher.stat().st_mtime_ns, written)
 
+    def test_a_current_launcher_that_runs_the_recorded_python_but_differs_elsewhere_is_left_alone(self) -> None:
+        # A checkout keeps the release's version with a launcher that may read otherwise, and a
+        # launcher edited by hand is the owner's: neither is rewritten at every session start.
+        self.record_python("/opt/sb-test/bin/python3")
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+        edited = self.machine.launcher.read_text(encoding="utf-8").replace("set -eu\n", "set -eu\n# my own line\n")
+        self.machine.launcher.write_text(edited, encoding="utf-8")
+
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+
+        self.assertEqual(self.machine.launcher.read_text(encoding="utf-8"), edited)
+
     def test_a_newer_launcher_is_left_alone_also_where_it_runs_another_python(self) -> None:
         self.record_python("/opt/sb-test/bin/python3")
         self.machine.launcher.parent.mkdir(parents=True, exist_ok=True)

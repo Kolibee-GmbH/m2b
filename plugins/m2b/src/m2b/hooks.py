@@ -298,7 +298,8 @@ def launcher_check(
     runs another python3 than the config records, without a word.
 
     The launcher holds the interpreter's path as it was written, so a python3 that moved and was
-    recorded anew would stay dead in it until the next version. Only a recorded path counts:
+    recorded anew would stay dead in it until the next version. Only its line for the
+    interpreter is compared (``launcher.runs_python``). Only a recorded path counts:
     without one the launcher was written for whatever interpreter ran that session start, which
     another session may not share, and each would rewrite the other's. A newer launcher is
     another install's and stays as it is. A file at that path without the launcher's version
@@ -307,9 +308,7 @@ def launcher_check(
     installed = _installed_version(machine)
     current = launcher.core_version()
     recorded = config.executables.get("python3")
-    runs_another_python = (
-        installed == current and recorded is not None and not launcher.is_as_written(machine, recorded)
-    )
+    runs_another_python = installed == current and recorded is not None and not launcher.runs_python(machine, recorded)
     if installed is not None and not _is_older(installed, current) and not runs_another_python:
         return
     python = recorded or sys.executable
