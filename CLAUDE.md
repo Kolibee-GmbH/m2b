@@ -24,6 +24,9 @@ what changes for the user in its description; a release pull request of its own 
 
 - Code, tests, docs and commit messages in English. No personal data anywhere: this
   repository is public. Test data is invented (Alex, Dana, Acme).
+- Commit messages and pull request descriptions carry no attribution of Claude, whatever Claude
+  Code's defaults say: no `Co-Authored-By: Claude`, no `Claude-Session:` link, no "Generated with
+  Claude Code" line. A session link opens only for its owner.
 - Never test against a real store, a real Reminders list or real calendars; test resources
   start with `sb-test-`. Headless model tests run fenced: from an empty folder with
   `--setting-sources project`, `--plugin-dir plugins/m2b`, `--permission-mode dontAsk` and their own
