@@ -9,6 +9,9 @@ Start with [Architecture](docs/architecture.md): where the code is and the three
 - Tests use `unittest`. Fixtures are invented and built in temporary folders.
 - Code, docs and commit messages are in English. Commit messages follow
   `<type>(<scope>): <description>`, for example `fix(capture): keep trailing spaces`.
+- Commit messages and pull request descriptions name no tool that helped write them: no
+  `Co-Authored-By` line for an assistant, no `Claude-Session:` link, no "Generated with" line. A
+  session link opens only for the person whose session it is.
 - No personal data anywhere: no real names, customers, hosts or paths in code, tests,
   fixtures or commit messages.
 
