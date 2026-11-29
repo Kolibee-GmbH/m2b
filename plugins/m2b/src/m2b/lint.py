@@ -145,10 +145,18 @@ def fix(store: Store, tasks: Tasks | None = None, now: datetime.datetime | None 
     cutoff = (now - TEMP_FILE_MAX_AGE).timestamp()
     for folder, _, names in os.walk(store.root):
         for name in names:
+            if not name.startswith(HIDDEN_TEMP_PREFIX):
+                continue
             path = Path(folder) / name
-            if name.startswith(HIDDEN_TEMP_PREFIX) and os.lstat(path).st_mtime < cutoff:
+            # A write made while this walks the store leaves such a file for a moment: one that
+            # is gone when it is looked at or removed is passed over and must not fail the run.
+            try:
+                if os.lstat(path).st_mtime >= cutoff:
+                    continue
                 path.unlink()
-                removed.append(path.relative_to(store.root).as_posix())
+            except FileNotFoundError:
+                continue
+            removed.append(path.relative_to(store.root).as_posix())
     return sorted(removed)
 
 
