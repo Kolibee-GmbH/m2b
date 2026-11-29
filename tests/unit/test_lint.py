@@ -597,6 +597,34 @@ class ConflictCopyTest(LintFixture):
         for kept in (differing, "plan 2.md", new_temp, foreign, f"corpus/2026/11/{CAPTURE}"):
             self.assertTrue((self.root / kept).exists(), kept)
 
+    def test_fix_passes_over_a_temp_file_that_is_gone_before_it_is_looked_at_or_removed(self) -> None:
+        # A capture written while fix walks the store makes such a file and removes it again.
+        old_temp, other = "memory/.sb-tmp-old", "memory/.sb-tmp-other"
+        two_days_ago = (NOW - datetime.timedelta(days=2)).timestamp()
+        for relative in (old_temp, other):
+            self.write(relative, "x")
+            os.utime(self.root / relative, (two_days_ago, two_days_ago))
+        real_lstat, real_unlink = os.lstat, Path.unlink
+
+        def gone_at_the_look(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+            if Path(path).name == Path(other).name:
+                raise FileNotFoundError(path)
+            return real_lstat(path, *args, **kwargs)
+
+        with mock.patch("m2b.lint.os.lstat", side_effect=gone_at_the_look):
+            self.assertEqual(lint.fix(self.store, now=NOW), [old_temp])
+
+        self.write(old_temp, "x")
+        os.utime(self.root / old_temp, (two_days_ago, two_days_ago))
+
+        def gone_at_the_removal(path: Path, *args: Any, **kwargs: Any) -> None:
+            real_unlink(path, *args, **kwargs)
+            if path.name == Path(old_temp).name:
+                raise FileNotFoundError(path)
+
+        with mock.patch.object(Path, "unlink", gone_at_the_removal):
+            self.assertEqual(lint.fix(self.store, now=NOW), [other])
+
 
 class TaskConflictCopies:
     """Holds the tests so that discovery runs them only with a backend and its names for a copy."""
