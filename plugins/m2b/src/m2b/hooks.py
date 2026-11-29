@@ -294,16 +294,25 @@ def nudge(
 def launcher_check(
     config: MachineConfig, machine: MachinePaths, environ: Mapping[str, str], hook_input: HookInput | None = None
 ) -> None:
-    """Rewrites a missing launcher, or one older than this core, without a word.
+    """Rewrites a missing launcher, one older than this core, or one of this core's version that
+    runs another python3 than the config records, without a word.
 
-    A file at that path without the launcher's version line is someone else's and stays. Setup
-    calls it too.
+    The launcher holds the interpreter's path as it was written, so a python3 that moved and was
+    recorded anew would stay dead in it until the next version. Only a recorded path counts:
+    without one the launcher was written for whatever interpreter ran that session start, which
+    another session may not share, and each would rewrite the other's. A newer launcher is
+    another install's and stays as it is. A file at that path without the launcher's version
+    line is someone else's and stays. Setup calls it too.
     """
     installed = _installed_version(machine)
     current = launcher.core_version()
-    if installed is not None and not _is_older(installed, current):
+    recorded = config.executables.get("python3")
+    runs_another_python = (
+        installed == current and recorded is not None and not launcher.is_as_written(machine, recorded)
+    )
+    if installed is not None and not _is_older(installed, current) and not runs_another_python:
         return
-    python = config.executables.get("python3") or sys.executable
+    python = recorded or sys.executable
     try:
         launcher.install_launcher(machine, python)
     except OSError as error:

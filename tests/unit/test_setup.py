@@ -176,8 +176,10 @@ class NewStoreTest(SetupTest):
         code, result, err = self.apply(self.answers())
 
         self.assertEqual(code, cli.EXIT_OK, err)
-        self.assertEqual(result["written"], [])
+        # The config keeps the path, and the launcher, which held the one setup found, now runs it.
+        self.assertEqual(result["written"], [str(self.machine.launcher)])
         self.assertEqual(self.machine.config_file.read_bytes(), before)
+        self.assertIn("/usr/bin/sb-test-python3", self.machine.launcher.read_text(encoding="utf-8"))
 
     def test_the_curation_model_chosen_is_kept_and_a_run_without_the_answer_keeps_it(self) -> None:
         code, _, err = self.apply(self.answers(curation_model="sonnet"))
@@ -278,6 +280,15 @@ class NewStoreTest(SetupTest):
     def config(self) -> dict[str, Any]:
         raw: dict[str, Any] = json.loads(self.machine.config_file.read_text(encoding="utf-8"))
         return raw
+
+    def test_setup_run_again_with_another_python_rewrites_the_launcher_and_lists_it(self) -> None:
+        self.apply(self.answers(executables={"python3": "/opt/sb-test/old/bin/python3"}))
+
+        code, result, err = self.apply(self.answers(executables={"python3": "/opt/sb-test/new/bin/python3"}))
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        self.assertIn(str(self.machine.launcher), result["written"])
+        self.assertIn("/opt/sb-test/new/bin/python3", self.machine.launcher.read_text(encoding="utf-8"))
 
     def test_a_launcher_that_cannot_be_written_exits_1_and_says_why(self) -> None:
         self.machine.launcher.parent.mkdir(parents=True)

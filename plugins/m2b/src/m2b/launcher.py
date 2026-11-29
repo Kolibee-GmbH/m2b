@@ -89,6 +89,15 @@ def install_launcher(machine: MachinePaths, python: str) -> Path:
     return machine.launcher
 
 
+def is_as_written(machine: MachinePaths, python: str) -> bool:
+    """Whether the installed launcher is the file ``install_launcher`` writes for this python3 and
+    this core; a launcher that cannot be read is not."""
+    try:
+        return machine.launcher.read_bytes() == launcher_script(python, core_version()).encode("utf-8")
+    except OSError:
+        return False
+
+
 def installed_launcher_version(machine: MachinePaths) -> str | None:
     """The version line of the installed launcher, None without a launcher or a version line."""
     try:
