@@ -120,14 +120,14 @@ import {
   curatingMachineOf,
   healthOf,
   isLessonStanding,
-  lessonSentencesOf,
+  lessonWordsOf,
   noRunStarted,
   parseRunAfterAnswers,
   parseRunStart,
   statusLine,
   whileCurating,
 } from './status-line'
-import type { RunStart } from './status-line'
+import type { LessonWords, RunStart } from './status-line'
 import { parseBandShows, parseBandTasks } from './tasks'
 import {
   SETTINGS_COMMAND,
@@ -280,11 +280,12 @@ type BandView = {
 // The machine that curates the store, from the last answer. A setting's value: it is drawn, and
 // never put into the session's state, which every plugin can read.
 let curatingMachine: string | null = null
-// Each lesson's sentence by its name, held as `curatingMachine` is: from the answer this session
-// read itself, never in its state nor in the answer the sessions share. `readSentences` are those
-// of the last read, taken once the read is known to be for a store that is set up.
-let lessonSentences: ReadonlyMap<string, string> = new Map()
-let readSentences: ReadonlyMap<string, string> | null = null
+// Each lesson's sentence and the words it was corrected again with, by its name, held as
+// `curatingMachine` is: from the answer this session read itself, never in its state nor in the
+// answer the sessions share. `readWords` are those of the last read, taken once the read is known
+// to be for a store that is set up.
+let lessonWords: ReadonlyMap<string, LessonWords> = new Map()
+let readWords: ReadonlyMap<string, LessonWords> | null = null
 
 /** Runs jobs one after another, in the order they were queued. */
 function serialQueue(): <T>(job: () => Promise<T>) => Promise<T> {
@@ -312,9 +313,9 @@ async function loadView($: EngineInterface, answer: readonly string[] = BAND_ANS
     return { snapshot: failed('m2b band answered something that is not JSON'), status: COULD_NOT_LOOK, version: null, health: NO_HEALTH }
   }
   const fields = isObject(parsed) ? parsed : {}
-  // The lessons' sentences stay in this module: the view goes to the session's state and to the
+  // The lessons' words stay in this module: the view goes to the session's state and to the
   // other sessions, and carries the lessons' counts alone. `loadNow` takes them once m2b is set up.
-  readSentences = lessonSentencesOf(fields['status']) ?? readSentences
+  readWords = lessonWordsOf(fields['status']) ?? readWords
   return {
     snapshot: snapshotOf(fields['tasks'], parseBandShows(fields['band'])),
     status: statusLine(fields['status']),
@@ -404,9 +405,9 @@ async function loadNow($: EngineInterface, isForced: boolean): Promise<void> {
     // Outside the band's queue: the read touches nothing it guards, and the status line waits for it.
     $.clock.after(0, inBackground($, () => readShownFactFileAgain($)))
   }
-  // Another session's answer, which this session did not read, leaves the sentences as they were.
-  lessonSentences = readSentences ?? lessonSentences
-  readSentences = null
+  // Another session's answer, which this session did not read, leaves the words as they were.
+  lessonWords = readWords ?? lessonWords
+  readWords = null
   $.ui.status(view.status === null ? undefined : plainLine(view.status))
   await toastFailedRun($, view.run ?? null)
 }
@@ -588,8 +589,8 @@ async function clearBand($: EngineInterface): Promise<void> {
   await update($, versionNoticeAtom, () => null)
   await update($, healthAtom, () => null)
   curatingMachine = null
-  lessonSentences = new Map()
-  readSentences = null
+  lessonWords = new Map()
+  readWords = null
   await update($, runAtom, () => null)
   await update($, proposalsAtom, () => null)
   await update($, proposalsNoticeAtom, () => null)
@@ -705,7 +706,7 @@ async function sessionModel($: EngineInterface): Promise<SessionModel> {
     curateNotice: curateNoticeOf(await read($, curateNoticeAtom)),
     health: await read($, healthAtom),
     curatingMachine,
-    lessonSentences,
+    lessonWords,
     noteDay: (await read($, noteDayAtom)) ?? 'none',
     versionLine: await read($, versionNoticeAtom),
     snapshot: await read($, snapshotAtom),

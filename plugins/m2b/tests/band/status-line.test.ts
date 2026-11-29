@@ -7,7 +7,8 @@ import {
   curationLine,
   healthOf,
   isLessonStanding,
-  lessonSentencesOf,
+  lessonCorrections,
+  lessonWordsOf,
   lessonStanding,
   lessonTitle,
   noRunStarted,
@@ -370,10 +371,10 @@ describe('what m2b knows of curation on this machine, for the button that starts
   test("a lesson is its sentence, read from this session's own answer, and below it the day it was kept and how it does", () => {
     // Covers: B282, B281
     const once = { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', correctedAgain: 0 }
-    const sentences = lessonSentencesOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: 'Say it\u001b[2J once.' }] } }))
+    const words = lessonWordsOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: 'Say it\u001b[2J once.' }] } }))
 
-    expect(sentences).toEqual(new Map([['once.md', 'Say it\u001b[2J once.']]))
-    expect(lessonTitle(once, sentences ?? new Map())).toBe('Say it once.')
+    expect(words).toEqual(new Map([['once.md', { sentence: 'Say it\u001b[2J once.', correctedBy: [] }]]))
+    expect(lessonTitle(once, words ?? new Map())).toBe('Say it once.')
     expect(lessonStanding(once, NOW)).toBe('kept 20 Nov, not corrected again')
     expect(lessonStanding({ ...once, correctedAgain: 2 }, NOW)).toBe('kept 20 Nov, corrected again 2 times: not working')
     expect(lessonStanding({ ...once, correctedAgain: null }, NOW)).toBe('kept 20 Nov, corrections not counted')
@@ -383,8 +384,22 @@ describe('what m2b knows of curation on this machine, for the button that starts
     // The counts a session shares hold no sentence: the standing has none of it.
     expect(healthOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: 'Say it once.' }] } }), NOW).lessons).toEqual([once])
     // An answer without the part says nothing of the lessons; one with the part and none, that there are none.
-    expect(lessonSentencesOf(answer({}))).toBeNull()
-    expect(lessonSentencesOf(answer({ lessons: { each: [] } }))).toEqual(new Map())
+    expect(lessonWordsOf(answer({}))).toBeNull()
+    expect(lessonWordsOf(answer({ lessons: { each: [] } }))).toEqual(new Map())
+  })
+
+  test('the words of each correction counted are read from this session\'s own answer, quoted on one line', () => {
+    // Covers: B282
+    const once = { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', correctedAgain: 2 }
+    const said = ['why twice\u001b[2J again', 7, 'say it once, I asked']
+    const words = lessonWordsOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 2, corrected_by: said, sentence: 'Say it once.' }] } }))
+
+    // What is no text is left out, and a control character draws nothing.
+    expect(lessonCorrections(once, words ?? new Map())).toEqual(['"why twice again"', '"say it once, I asked"'])
+    // Where this session read no words, as for another session's answer, none are said.
+    expect(lessonCorrections(once, new Map())).toEqual([])
+    // The counts a session shares hold none of the words.
+    expect(healthOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 2, corrected_by: said }] } }), NOW).lessons).toEqual([once])
   })
 
   test('a lesson kept as a fix is read and said with its counts like any other', () => {

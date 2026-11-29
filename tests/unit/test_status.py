@@ -108,6 +108,7 @@ class StatusTest(test_runner.RunnerTest):
                     "kind": "fix",
                     "kept": "2026-11-20",
                     "corrected_again": 1,
+                    "corrected_by": [],
                     "sentence": "Run only the quick checks.",
                 }
             ],
@@ -176,6 +177,7 @@ class StatusTest(test_runner.RunnerTest):
                     "kind": "knowledge",
                     "kept": "2026-11-20",
                     "corrected_again": 0,
+                    "corrected_by": [],
                     "sentence": "Say it once.",
                 },
                 {
@@ -183,6 +185,7 @@ class StatusTest(test_runner.RunnerTest):
                     "kind": "action",
                     "kept": "2026-11-20",
                     "corrected_again": 1,
+                    "corrected_by": [],
                     "fired": 1,
                     "calls": 40,
                     "sentence": "Run the whole proof only with a reason.",
@@ -199,6 +202,45 @@ class StatusTest(test_runner.RunnerTest):
         self.write(lesson_counts.COUNTS_FILE, "{not json")
         self.assertIn(
             "lesson once.md (knowledge, kept 2026-11-20): corrections not counted\n", self.run_command("status")[1]
+        )
+
+    def test_each_lesson_names_the_words_of_each_correction_counted_where_they_were_kept(self) -> None:
+        """Covers: B281"""
+        self.curating()
+        self.write(
+            "memory/lessons/once.md",
+            "---\nkind: knowledge\ntarget: every project\nkept: 2026-11-20\n---\n# Once\n\nSay it once.\n",
+        )
+        # The first correction was counted before the words were kept: it counts, and has no words.
+        self.write(
+            lesson_counts.COUNTS_FILE,
+            json.dumps(
+                {
+                    "format": 1,
+                    "lessons": {
+                        "once.md": {
+                            "kept": "2026-11-20",
+                            "corrected_again": ["a1b2c3d4e5f6", "b2c3d4e5f6a1", "c3d4e5f6a1b2"],
+                            "words": {
+                                "b2c3d4e5f6a1": "say it once, I asked",
+                                "c3d4e5f6a1b2": "why twice\u001b[2J again",
+                            },
+                        }
+                    },
+                }
+            ),
+        )
+
+        (once,) = self.run_json("status")["lessons"]["each"]
+        out = self.run_command("status")[1]
+
+        self.assertEqual(once["corrected_again"], 3)
+        self.assertEqual(once["corrected_by"], ["say it once, I asked", "why twice<U+001B>[2J again"])
+        self.assertIn(
+            "lesson once.md (knowledge, kept 2026-11-20): corrected again 3 times: not working\n"
+            '  "say it once, I asked"\n'
+            '  "why twice<U+001B>[2J again"\n',
+            out,
         )
 
     def test_a_lessons_sentence_is_answered_with_a_character_that_hides_text_written_out(self) -> None:

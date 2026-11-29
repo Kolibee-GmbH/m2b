@@ -321,7 +321,9 @@ what you can press.
   file, and you find the copy in its fact file's view. Below it stands each lesson
   you kept, as its sentence, and below that, dim, the day you kept it and how it does since, as
   `m2b status` counts it (`kept 20 Nov, not corrected again`); a lesson you corrected Claude on
-  again says `corrected again 2 times: not working` in the color of what waits.
+  again says `corrected again 2 times: not working` in the color of what waits, and below that,
+  dim and in quotes, what you typed each time, so you can tell whether each correction belongs to
+  this lesson or to one near it.
 
   On the machine that curates the store, the button `curate now` stands below the line about
   curation. A press writes nothing for five seconds: the row offers `undo` beside

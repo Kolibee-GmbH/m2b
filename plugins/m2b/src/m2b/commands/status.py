@@ -132,10 +132,11 @@ def _lessons(store: Store, machine: MachinePaths) -> dict[str, Any]:
         as_fixes = fixes.kept_from_lessons(store)
     except (StoreError, OSError):
         as_fixes = []
+    kept = {**{lesson.name: lesson.kept for lesson in found}, **{fix.name: fix.kept for fix in as_fixes}}
+    said: dict[str, list[str]] = {}
     try:
-        again: dict[str, int] | None = lesson_counts.corrected_again(
-            store, {**{lesson.name: lesson.kept for lesson in found}, **{fix.name: fix.kept for fix in as_fixes}}
-        )
+        again: dict[str, int] | None = lesson_counts.corrected_again(store, kept)
+        said = lesson_counts.said_again(store, kept)
     except (lesson_counts.LessonCountsError, ConfigError, StoreError):
         again = None
     return {
@@ -145,13 +146,13 @@ def _lessons(store: Store, machine: MachinePaths) -> dict[str, Any]:
             for lesson in lessons.kept_at_source(found)
         ],
         "each": [
-            *(_how_it_does(lesson, machine, again) for lesson in found),
-            *(_how_the_fix_does(fix, again) for fix in as_fixes),
+            *(_how_it_does(lesson, machine, again, said) for lesson in found),
+            *(_how_the_fix_does(fix, again, said) for fix in as_fixes),
         ],
     }
 
 
-def _how_the_fix_does(fix: fixes.Fix, again: dict[str, int] | None) -> dict[str, Any]:
+def _how_the_fix_does(fix: fixes.Fix, again: dict[str, int] | None, said: dict[str, list[str]]) -> dict[str, Any]:
     """A lesson kept as a fix of its source (B289), by the fix's name: how often the owner corrected
     Claude on it again since, which shows whether the fix works."""
     return {
@@ -159,18 +160,23 @@ def _how_the_fix_does(fix: fixes.Fix, again: dict[str, int] | None) -> dict[str,
         "kind": FIX_KIND,
         "kept": with_hidden_written_out(fix.kept),
         "corrected_again": None if again is None else again.get(fix.name, 0),
+        "corrected_by": _words_of(said.get(fix.name, [])),
         # The lesson's sentence the fix was kept from: what the owner kept, in their words.
         "sentence": with_unseen_written_out(fix.lesson or fix.wording),
     }
 
 
-def _how_it_does(lesson: lessons.Lesson, machine: MachinePaths, again: dict[str, int] | None) -> dict[str, Any]:
-    """A lesson's counts since it was kept; ``corrected_again`` is None where the counts could not be read."""
+def _how_it_does(
+    lesson: lessons.Lesson, machine: MachinePaths, again: dict[str, int] | None, said: dict[str, list[str]]
+) -> dict[str, Any]:
+    """A lesson's counts since it was kept; ``corrected_again`` is None where the counts could not be read.
+    ``corrected_by`` holds the words of each correction counted, where they were kept."""
     counted: dict[str, Any] = {
         "name": with_hidden_written_out(lesson.name),
         "kind": lesson.kind,
         "kept": with_hidden_written_out(lesson.kept),
         "corrected_again": None if again is None else again.get(lesson.name, 0),
+        "corrected_by": _words_of(said.get(lesson.name, [])),
     }
     if lesson.kind == lessons.ACTION:
         since = _day_of(lesson.kept)
@@ -180,6 +186,12 @@ def _how_it_does(lesson: lessons.Lesson, machine: MachinePaths, again: dict[str,
     # The lesson itself, for the pane: one line, as the lesson's first paragraph is read.
     counted["sentence"] = with_unseen_written_out(lesson.text)
     return counted
+
+
+def _words_of(said: list[str]) -> list[str]:
+    """The words the owner typed, each one line for a terminal: the counts file is the store's, which
+    another device can write."""
+    return [with_unseen_written_out(words) for words in said]
 
 
 def _day_of(text: str) -> datetime.date | None:
@@ -380,6 +392,9 @@ def _print_text(answer: dict[str, Any]) -> None:
         print(f"lessons: {kept['in_every_session']} in every session{at_source}")
     for each in kept.get("each", []):
         print(_lesson_line(each))
+        # What was counted, so the owner can tell whether each correction belongs to this lesson.
+        for words in each.get("corrected_by", []):
+            print(f'  "{words}"')
     on = [name for name, is_addon_on in answer["addons"].items() if is_addon_on]
     print(f"add-ons on: {', '.join(on) if on else 'none'}")
 

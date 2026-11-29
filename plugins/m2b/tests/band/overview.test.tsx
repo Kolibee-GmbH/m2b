@@ -108,7 +108,7 @@ function modelWith(parts: Partial<SessionModel>): SessionModel {
     health: null,
     curatingMachine: null,
     versionLine: null,
-    lessonSentences: new Map(),
+    lessonWords: new Map(),
     noteDay: 'none',
     nowMs: NOW,
     ...parts,
@@ -550,6 +550,7 @@ test('the part about m2b says each thing that is wrong as a sentence with its re
 
 const PROOF = 'Run the whole proof only with a reason.'
 const ONCE = 'Say it once.'
+const AGAIN = 'why the whole proof again'
 
 test("the part about m2b lists each lesson as its sentence, and below it the day it was kept and how it does, one corrected again as not working in the color of what asks", async ($, on) => {
   // Covers: B282
@@ -562,7 +563,7 @@ test("the part about m2b lists each lesson as its sentence, and below it the day
       in_every_session: 1,
       kept_at_source: [],
       each: [
-        { name: 'proof.md', kind: 'action', kept: '2026-11-20', corrected_again: 1, fired: 3, calls: 40, sentence: PROOF },
+        { name: 'proof.md', kind: 'action', kept: '2026-11-20', corrected_again: 1, corrected_by: [AGAIN], fired: 3, calls: 40, sentence: PROOF },
         { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: ONCE },
         // An m2b before the sentences names none: the lesson is said by its file's name.
         { name: 'quiet.md', kind: 'action', kept: '2026-11-21', corrected_again: null, fired: 0, calls: 0 },
@@ -581,16 +582,19 @@ test("the part about m2b lists each lesson as its sentence, and below it the day
   const notWorking = 'kept 20 Nov, fired 3 times in 40 Bash calls (8%), corrected again 1 time: not working'
   const once = 'kept 20 Nov, not corrected again'
   const quiet = 'kept 21 Nov, fired 0 times in 0 Bash calls, corrections not counted'
-  expect(await partLines(ui, 'm2b')).toEqual([PROOF, notWorking, ONCE, once, 'quiet.md', quiet])
+  expect(await partLines(ui, 'm2b')).toEqual([PROOF, notWorking, `"${AGAIN}"`, ONCE, once, 'quiet.md', quiet])
   // The sentence is the owner's, at full strength; how it does steps back below it, or asks where it is not working.
   expect(await lookOf(ui, PROOF)).toEqual(PLAIN)
   expect(await lookOf(ui, notWorking)).toEqual(ASKS)
   expect(await lookOf(ui, once)).toEqual(DIM)
-  expect((await insetsAt(ui, 'part:m2b')).length).toBe(3)
+  // What the owner typed when they corrected Claude again steps back below how the lesson does.
+  expect(await lookOf(ui, `"${AGAIN}"`)).toEqual(DIM)
+  expect((await insetsAt(ui, 'part:m2b')).length).toBe(4)
   // The sentences are the module's: the session's state, which every plugin can read, holds the counts alone.
   expect(writes.join('\n')).toContain('"name":"proof.md"')
   expect(writes.join('\n')).not.toContain(PROOF)
   expect(writes.join('\n')).not.toContain(ONCE)
+  expect(writes.join('\n')).not.toContain(AGAIN)
   await ui.unmount()
 })
 
@@ -604,9 +608,16 @@ test('where no pane can be shown, the part about m2b counts the edited copies no
 test('where no pane can be shown, the part about m2b says each lesson and below it, indented, how it does', () => {
   // Covers: B282
   const once = { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', correctedAgain: 2 }
-  const lines = sessionLines(modelWith({ health: healthWith({ lessons: [once] }), lessonSentences: new Map([['once.md', ONCE]]) }))
+  const words = new Map([['once.md', { sentence: ONCE, correctedBy: ['say it once, I asked'] }]])
+  const lines = sessionLines(modelWith({ health: healthWith({ lessons: [once] }), lessonWords: words }))
 
-  expect(lines.slice(lines.indexOf('m2b'))).toEqual(['m2b', `  ${ONCE}`, '    kept 20 Nov, corrected again 2 times: not working'])
+  // Below how it does, what the owner typed each time, indented as it is.
+  expect(lines.slice(lines.indexOf('m2b'))).toEqual([
+    'm2b',
+    `  ${ONCE}`,
+    '    kept 20 Nov, corrected again 2 times: not working',
+    '    "say it once, I asked"',
+  ])
   // Without a sentence this session read, the file's name stands.
   const unread = sessionLines(modelWith({ health: healthWith({ lessons: [once] }) }))
   expect(unread.slice(unread.indexOf('m2b') + 1, unread.indexOf('m2b') + 2)).toEqual(['  once.md'])
