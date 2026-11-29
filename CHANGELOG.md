@@ -5,6 +5,27 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.17.0] - 2026-11-29
+
+### Added
+
+- Below a lesson you corrected Claude on again, the overview's part "m2b" and `m2b status` show the
+  words of each correction counted, so you can tell which prompts were counted for it;
+  `m2b status --json` names them under `corrected_by`. Corrections counted before keep their count
+  without words ([#70](https://github.com/Kolibee-GmbH/m2b/pull/70)).
+
+### Fixed
+
+- Once you record another python3 with `m2b config set executables.python3 <path>` or by running
+  setup again, the next session start rewrites `~/.local/bin/m2b` for it. Before, the launcher kept
+  an interpreter that was gone until the next release, and the band, Shortcuts and integrations
+  failed ([#71](https://github.com/Kolibee-GmbH/m2b/pull/71)).
+- A curation run no longer fails in its lint step when one of m2b's own temp files disappears
+  while the step walks the store ([#72](https://github.com/Kolibee-GmbH/m2b/pull/72)).
+- With the `markdown` task backend, `m2b todos`, `m2b tasks`, the pane's tab `Tasks` and a curation
+  run no longer end in a traceback when a task file disappears between the listing and the read,
+  through another machine's sync or another session ([#73](https://github.com/Kolibee-GmbH/m2b/pull/73)).
+
 ## [0.16.2] - 2026-11-28
 
 ### Fixed
