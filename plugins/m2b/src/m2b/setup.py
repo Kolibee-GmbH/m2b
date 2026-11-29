@@ -384,14 +384,22 @@ def _layout(store: Store, tasks_backend: str) -> None:
 def _launcher(
     machine: MachinePaths, config_raw: dict[str, Any], environ: Mapping[str, str], result: SetupResult
 ) -> None:
-    before = launcher.installed_launcher_version(machine)
+    before = _launcher_bytes(machine)
     try:
         hooks.launcher_check(parse_machine_config(config_raw, machine.home), machine, environ)
     except launcher.LauncherError as error:
         result.problems.append(str(error))
         return
-    if launcher.installed_launcher_version(machine) != before:
+    # By its bytes, not its version: a launcher rewritten for another python3 keeps its version.
+    if _launcher_bytes(machine) != before:
         result.written.append(str(machine.launcher))
+
+
+def _launcher_bytes(machine: MachinePaths) -> bytes | None:
+    try:
+        return machine.launcher.read_bytes()
+    except OSError:
+        return None
 
 
 def write_store_contract(store: Store, settings: StoreSettings) -> None:

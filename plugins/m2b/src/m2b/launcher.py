@@ -76,8 +76,7 @@ if [ -n "${{{CORE_ROOT_VARIABLE}:-}}" ]; then
 else
     core_root=$({quoted_python} -I -c '{RESOLVER}')
 fi
-M2B_PYTHON=${{M2B_PYTHON:-{quoted_python}}}
-export M2B_PYTHON
+{_python_line(python)}export M2B_PYTHON
 exec "$core_root/bin/m2b" "$@"
 """
 
@@ -87,6 +86,25 @@ def install_launcher(machine: MachinePaths, python: str) -> Path:
     write_text_atomically(machine.launcher, launcher_script(python, core_version()), machine.temp_dir)
     machine.launcher.chmod(0o755)
     return machine.launcher
+
+
+def runs_python(machine: MachinePaths, python: str) -> bool:
+    """Whether the installed launcher runs this python3, by its line that sets ``M2B_PYTHON``; a
+    launcher that cannot be read does not.
+
+    Only that line counts, not the whole file: a checkout keeps the release's version while its
+    launcher may read otherwise, and a launcher edited by hand would be overwritten at every
+    session start, by one install after the other.
+    """
+    try:
+        data = machine.launcher.read_bytes()
+    except OSError:
+        return False
+    return _python_line(python).encode("utf-8") in data
+
+
+def _python_line(python: str) -> str:
+    return f"M2B_PYTHON=${{M2B_PYTHON:-{shlex.quote(python)}}}\n"
 
 
 def installed_launcher_version(machine: MachinePaths) -> str | None:

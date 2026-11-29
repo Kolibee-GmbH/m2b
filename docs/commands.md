@@ -163,7 +163,7 @@ To pause the runs on a machine: `m2b config set curation.paused true`
 | `m2b addons list [--json]` | each add-on and whether it is on |
 | `m2b addons on <addon>` | turns an add-on on; its setup skill does this once the add-on is set up |
 | `m2b addons off <addon>` | turns an add-on off; its settings stay |
-| `m2b launcher install` | writes or refreshes `~/.local/bin/m2b`. Setup and the session start keep it up to date by themselves; you run it when m2b says so, after moving a file of your own away from that path |
+| `m2b launcher install` | writes or refreshes `~/.local/bin/m2b`. Setup and the session start keep it up to date by themselves, also after `executables.python3` in the machine config names another path; you run it when m2b says so, after moving a file of your own away from that path |
 | `m2b launcher resolve <plugin>` | prints the install path of a plugin from the m2b marketplace, which is `m2b` itself, for a script or an integration of yours |
 
 ### The store's files

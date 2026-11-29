@@ -57,6 +57,18 @@ class HookFixture(unittest.TestCase):
             {"version": 1, "machine_id": "sb-test-m1", "store": {"backend": "folder", "path": str(self.store_root)}},
         )
 
+    def record_python(self, python: str) -> None:
+        """The machine config with this path as the python3 setup recorded."""
+        machine.save_machine_config(
+            self.machine,
+            {
+                "version": 1,
+                "machine_id": "sb-test-m1",
+                "store": {"backend": "folder", "path": str(self.store_root)},
+                "executables": {"python3": python},
+            },
+        )
+
     def write(self, relative: str, text: str) -> None:
         target = self.store_root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1047,6 +1059,54 @@ class LauncherHookTest(HookFixture):
             self.assertEqual(self.hook("launcher"), (0, "", ""))
 
         self.assertEqual(launcher.installed_launcher_version(self.machine), "0.2.0")
+
+    def test_a_current_launcher_that_runs_another_python_than_the_recorded_one_is_rewritten(self) -> None:
+        # The launcher holds the interpreter's path as it was written. Without this, a python3
+        # that moved (a package manager's upgrade) and was recorded anew stayed dead in the
+        # launcher until the next version of the core.
+        self.record_python("/opt/sb-test/old/bin/python3")
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+        self.assertIn("/opt/sb-test/old/bin/python3", self.machine.launcher.read_text(encoding="utf-8"))
+
+        self.record_python("/opt/sb-test/new/bin/python3")
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+
+        rewritten = self.machine.launcher.read_text(encoding="utf-8")
+        self.assertIn("/opt/sb-test/new/bin/python3", rewritten)
+        self.assertNotIn("/opt/sb-test/old/bin/python3", rewritten)
+        self.assertEqual(launcher.installed_launcher_version(self.machine), launcher.core_version())
+
+    def test_a_current_launcher_that_runs_the_recorded_python_is_left_alone(self) -> None:
+        self.record_python("/opt/sb-test/bin/python3")
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+        written = self.machine.launcher.stat().st_mtime_ns
+
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+
+        self.assertEqual(self.machine.launcher.stat().st_mtime_ns, written)
+
+    def test_a_current_launcher_that_runs_the_recorded_python_but_differs_elsewhere_is_left_alone(self) -> None:
+        # A checkout keeps the release's version with a launcher that may read otherwise, and a
+        # launcher edited by hand is the owner's: neither is rewritten at every session start.
+        self.record_python("/opt/sb-test/bin/python3")
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+        edited = self.machine.launcher.read_text(encoding="utf-8").replace("set -eu\n", "set -eu\n# my own line\n")
+        self.machine.launcher.write_text(edited, encoding="utf-8")
+
+        self.assertEqual(self.hook("launcher"), (0, "", ""))
+
+        self.assertEqual(self.machine.launcher.read_text(encoding="utf-8"), edited)
+
+    def test_a_newer_launcher_is_left_alone_also_where_it_runs_another_python(self) -> None:
+        self.record_python("/opt/sb-test/bin/python3")
+        self.machine.launcher.parent.mkdir(parents=True, exist_ok=True)
+        newer = launcher.launcher_script("/opt/sb-test/other/bin/python3", "0.2.0")
+        self.machine.launcher.write_text(newer, encoding="utf-8")
+
+        with mock.patch("m2b.launcher.core_version", return_value="0.1.0"):
+            self.assertEqual(self.hook("launcher"), (0, "", ""))
+
+        self.assertEqual(self.machine.launcher.read_text(encoding="utf-8"), newer)
 
     def test_a_file_at_the_launcher_path_that_is_no_launcher_is_kept_and_reported(self) -> None:
         """Covers: B7"""
