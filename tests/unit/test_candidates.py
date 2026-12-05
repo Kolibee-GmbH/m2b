@@ -460,6 +460,17 @@ class CandidateCommandTest(test_commands.CommandTest):
         self.assertTrue((self.store_root / captured).is_file())
         self.assertEqual((answer["dropped"], answer["problems"]), ([], []))
 
+    def test_harvest_takes_the_radar_switch_of_this_machine_and_prints_the_promises(self) -> None:
+        """Covers: B343"""
+        self.set_up(calendar="none", radar={"add": True})
+        report = harvest.HarvestReport(promises=["promise-0123456789ab"])
+        with mock.patch.object(harvest, "harvest", return_value=report) as harvesting:
+            code, out, _ = self.run_command("harvest")
+
+        self.assertEqual(code, 0)
+        self.assertIs(harvesting.call_args.kwargs.get("radar"), True)
+        self.assertIn("promise promise-0123456789ab", out)
+
 
 if __name__ == "__main__":
     unittest.main()

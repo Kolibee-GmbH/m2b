@@ -1051,7 +1051,8 @@ refused. That pattern also covers `m2b proposals keep` and `drop`, so an `ask` r
 makes every call of the tool ask.
 
 Where `radar.add` is on too, the tool offers three kinds, without `commitment` and without `due`:
-what you promised someone goes to the radar.
+what you promised someone goes to the radar. A commitment the reading of your sessions proposed
+and you keep goes there too.
 
 ## Adding to the radar, a tool you turn on
 

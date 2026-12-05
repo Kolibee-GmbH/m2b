@@ -53,7 +53,7 @@ from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.paths import MachinePaths
 from m2b.prompt_hook import CURATION_RUN_VARIABLE
 from m2b.radar import task_link
-from m2b.radar.entries import KINDS, Entry, EntryExistsError, Radar, RadarError
+from m2b.radar.entries import KINDS, SESSION, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import BUILT_IN, Sources, SourcesError
 from m2b.store.base import Store, StoreError
 from m2b.tasks.base import Tasks, TasksError
@@ -62,7 +62,7 @@ from m2b.tasks.factory import open_tasks
 SWITCH = "radar.add"
 PER_SESSION = 10
 KEEP_SLOTS_FOR = datetime.timedelta(days=30)
-SOURCE = "session"
+SOURCE = SESSION
 SLOTS_FOLDER = "radar-added"
 ADD, CLOSE = "add", "close"
 REFUSED = {ADD: "no entry added", CLOSE: "entry not closed"}

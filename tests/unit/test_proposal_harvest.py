@@ -13,6 +13,8 @@ from m2b import fixes, glean, harvest, lessons, project_proposals, proposal_answ
 from m2b.glean import Proposal
 from m2b.notes.frontmatter import Note
 from m2b.proposal_answers import DROP, EVERY_PROJECT, KEEP
+from m2b.radar.entries import PROMISE, Entry, Radar, RadarError, entry_id
+from m2b.store.base import EvictedFileError
 from m2b.tasks.base import UnconfirmedTaskError
 from m2b.tasks.markdown import MarkdownTasks
 from test_proposal_answers import DANA_ID, LADDER_ID, NOBODYS_ID, AnswerFixture
@@ -33,8 +35,8 @@ class ProposalHarvestFixture(AnswerFixture):
         self.kept(*found)
         proposal_answers.give(self.store, [proposals.proposal_id(proposal) for proposal in found], answer)
 
-    def harvest(self, now: datetime.datetime = LATER) -> harvest.HarvestReport:
-        return harvest.harvest(self.store, self.tasks, "Remember? ", now)
+    def harvest(self, now: datetime.datetime = LATER, radar: bool = False) -> harvest.HarvestReport:
+        return harvest.harvest(self.store, self.tasks, "Remember? ", now, radar=radar)
 
     def captures(self) -> list[Note]:
         return [Note.parse(path.read_text(encoding="utf-8")) for path in sorted((self.root / "inbox").glob("*.md"))]
@@ -477,6 +479,145 @@ class KeepTest(ProposalHarvestFixture):
         self.assertEqual((self.state(LADDER_ID)[0], self.answer_files()), ("kept", []))
         (problem,) = report.problems
         self.assertIn("the task list did not answer", problem)
+
+
+class KeptCommitmentOnTheRadarTest(ProposalHarvestFixture):
+    """Where the radar tool is offered (``radar.add``), a kept commitment is a promise on the radar."""
+
+    def promises(self) -> list[Entry]:
+        return [entry for entry in Radar(self.store).entries(include_closed=True) if entry.kind == PROMISE]
+
+    def test_a_kept_commitment_becomes_a_promise_with_its_task_and_no_capture(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+
+        report = self.harvest(radar=True)
+
+        self.assertEqual(self.captures(), [])
+        (promise,) = self.promises()
+        self.assertEqual(promise.id, entry_id(PROMISE, LADDER.quote))
+        self.assertEqual(
+            (promise.who, promise.text, promise.quotes, promise.source, promise.level, promise.due),
+            ("someone", LADDER.text, (LADDER.quote,), "session", "quoted", LADDER.due),
+        )
+        (task,) = self.tasks.items()
+        self.assertEqual((task.title, task.due, promise.task), (LADDER.text, LADDER.due, task.id))
+        self.assertIn(f"m2b:radar {promise.id}", task.notes)
+        self.assertEqual((self.state(LADDER_ID)[0], self.answer_files()), ("kept", []))
+        self.assertEqual((report.captured, report.promises, report.problems), ([], [promise.id], []))
+
+    def test_the_promise_is_written_on_the_day_the_words_were_said(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+
+        self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        kept = proposals.load(self.store).entries[LADDER_ID]
+        self.assertEqual(promise.at.date(), kept.day)
+        self.assertIsNotNone(promise.at.utcoffset())
+
+    def test_the_same_words_the_tool_added_are_that_entry_and_its_one_task(self) -> None:
+        """Covers: B343"""
+        by_the_tool = Entry(
+            id="",
+            kind=PROMISE,
+            who="Sam",
+            text="Call Sam about the ladder.",
+            source="session",
+            at=NOW,
+            level="quoted",
+            quotes=(LADDER.quote.upper(),),
+            due=LADDER.due,
+        )
+        added = Radar(self.store).add(by_the_tool)
+        harvest.task_link.link(self.store, self.tasks, Radar(self.store).get(added.id))
+        self.answered(KEEP, LADDER)
+
+        report = self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        self.assertEqual((promise.id, promise.who), (added.id, "Sam"))
+        self.assertEqual(len(self.tasks.items()), 1)
+        self.assertEqual((report.promises, report.problems), ([promise.id], []))
+
+    def test_a_kept_commitment_without_a_day_is_a_promise_without_a_task(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, SOMEDAY)
+
+        self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        self.assertEqual((promise.due, promise.task, promise.text), (None, None, SOMEDAY.text))
+        self.assertEqual((self.captures(), self.tasks.items()), ([], []))
+
+    def test_two_commitments_of_one_day_are_two_promises(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER, SOMEDAY)
+
+        report = self.harvest(radar=True)
+
+        self.assertEqual(len(self.promises()), 2)
+        self.assertEqual(report.problems, [])
+
+    def test_a_crash_before_the_proposals_file_is_saved_leaves_one_promise_and_one_task(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+        with mock.patch.object(proposals, "save", side_effect=OSError("crash")), self.assertRaises(OSError):
+            self.harvest(radar=True)
+
+        self.harvest(radar=True)
+
+        self.assertEqual((len(self.promises()), len(self.tasks.items())), (1, 1))
+        self.assertEqual(self.state(LADDER_ID)[0], "kept")
+
+    def test_a_radar_that_cannot_be_written_leaves_the_answer_waiting_and_the_review_hears_of_it(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+        with mock.patch.object(Radar, "add", side_effect=RadarError("the entry could not be written: disk full")):
+            report = self.harvest(radar=True)
+
+        self.assertEqual((self.promises(), self.captures()), ([], []))
+        self.assertEqual((self.state(LADDER_ID)[0], self.answer_files()), ("open", [f"{LADDER_ID}.keep"]))
+        (problem,) = report.problems
+        self.assertIn("disk full", problem)
+        self.assertIn(LADDER.text, problem)
+
+    def test_an_entry_of_the_same_words_not_downloaded_leaves_the_answer_waiting(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+        with mock.patch.object(Radar, "get", side_effect=EvictedFileError("radar/promise-0123456789ab.md")):
+            report = self.harvest(radar=True)
+
+        self.assertEqual((self.state(LADDER_ID)[0], self.answer_files()), ("open", [f"{LADDER_ID}.keep"]))
+        (problem,) = report.problems
+        self.assertIn(LADDER.text, problem)
+
+    def test_a_task_list_out_of_reach_still_files_the_promise_and_the_next_read_makes_its_task(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+        with mock.patch.object(self.tasks, "add", side_effect=UnconfirmedTaskError("the task list did not answer")):
+            report = self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        self.assertEqual((promise.task, self.state(LADDER_ID)[0], report.problems), (None, "kept", []))
+
+    def test_other_kept_proposals_stay_captures(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, DANA)
+
+        self.harvest(radar=True)
+
+        self.assertEqual(len(self.captures()), 1)
+        self.assertEqual(self.promises(), [])
+
+    def test_without_the_radar_tool_a_kept_commitment_stays_a_capture_with_its_task(self) -> None:
+        """Covers: B343"""
+        self.answered(KEEP, LADDER)
+
+        self.harvest()
+
+        self.assertEqual((len(self.captures()), len(self.tasks.items()), self.promises()), (1, 1, []))
 
 
 class CandidatesFailTest(ProposalHarvestFixture):

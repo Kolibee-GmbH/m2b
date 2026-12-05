@@ -428,7 +428,10 @@ next run that is due or for `curate now`. Answers given on a machine that does n
 for the curating machine's next run.
 Answers given with `m2b proposals keep` in a terminal start no run by themselves:
 `m2b curate --detach --after-answers` starts it. A
-commitment that names its day gets its task with the capture. A dropped proposal is remembered for
+commitment that names its day gets its task with the capture. Where `radar.add` is on for the
+curating machine, a kept commitment goes to the radar instead, as a promise with its words, its day
+and its one task; the proposal says the other side only in its sentence, so the entry's person reads
+`someone` (`m2b radar edit <id> --who` names it). A dropped proposal is remembered for
 90 days and not proposed again. Where a keep and a drop for one proposal meet, from two machines,
 keep stands.
 

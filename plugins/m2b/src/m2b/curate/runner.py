@@ -672,7 +672,15 @@ class _Run:
         self._put_kept_edits_in_place()
         result = HarvestReport()
         try:
-            harvest(self.store, tasks, locale.text(PREFIX_KEY), self.clock(), result, self.config.machine_id)
+            harvest(
+                self.store,
+                tasks,
+                locale.text(PREFIX_KEY),
+                self.clock(),
+                result,
+                self.config.machine_id,
+                radar=self.config.radar.add,
+            )
         finally:
             # A harvest that fails has still said what waits and why.
             self.findings += [report.Finding(HARVEST, report.ACTION, problem) for problem in result.problems]

@@ -33,6 +33,8 @@ KINDS = (PROMISE, ASK, WAIT)
 QUOTED, CONFIRMED = "quoted", "confirmed"
 LEVELS = (QUOTED, CONFIRMED)
 OPEN, CLOSED = "open", "closed"
+# The source of words a session holds: what the owner typed there, or what the session met.
+SESSION = "session"
 STATES = (OPEN, CLOSED)
 # A wait not held against its source for this long is due to be held against it again.
 UNCHECKED_DAYS = 3

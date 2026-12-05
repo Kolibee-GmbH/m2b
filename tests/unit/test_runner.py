@@ -1947,6 +1947,28 @@ class StoppedStepTest(RunnerTest):
         self.assertEqual(self.review_tasks(), [])
 
 
+class HarvestOnTheRadarTest(RunnerTest):
+    """The run's harvest makes a kept commitment a promise where this machine offers the radar tool."""
+
+    def harvested_with(self) -> Any:
+        with mock.patch.object(runner, "harvest", wraps=runner.harvest) as harvesting:
+            outcome = self.run_curate()
+        self.assertEqual(outcome.state, SUCCEEDED, outcome.message)
+        return harvesting.call_args.kwargs.get("radar")
+
+    def test_with_radar_add_on_the_harvest_files_kept_commitments_on_the_radar(self) -> None:
+        """Covers: B343"""
+        self.curating(radar={"add": True})
+
+        self.assertIs(self.harvested_with(), True)
+
+    def test_without_radar_add_the_harvest_captures_them(self) -> None:
+        """Covers: B343"""
+        self.curating()
+
+        self.assertIs(self.harvested_with(), False)
+
+
 if __name__ == "__main__":
     import unittest
 
