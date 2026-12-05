@@ -12,6 +12,7 @@ import datetime
 from dataclasses import dataclass, field
 
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, WAIT, Entry
+from m2b.radar.pulls import PullRequest
 from m2b.radar.sessions import SessionRecord
 from m2b.radar.sources import Cursor, Source
 
@@ -35,6 +36,9 @@ class TopicView:
     lists: dict[str, list[Shown]] = field(default_factory=lambda: {PROMISE: [], ASK: [], WAIT: []})
     # The sessions that wait on the owner, which "Waits on you" lists after the entries.
     sessions: list[SessionRecord] = field(default_factory=list)
+    # The pull requests that wait on the owner's review ("Waits on you") and his own ("You wait on").
+    review_requested: list[PullRequest] = field(default_factory=list)
+    authored: list[PullRequest] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -56,9 +60,11 @@ def build(
     today: datetime.date,
     topic: str | None = None,
     sessions: list[tuple[str | None, SessionRecord]] | None = None,
+    pulls: list[tuple[str | None, PullRequest, bool]] | None = None,
 ) -> RadarView:
-    """The view of ``open_entries`` and the waiting ``sessions``, each with its topic, by topic in the
-    order the topics first appear, what has none last."""
+    """The view of ``open_entries``, the waiting ``sessions`` and the ``pulls``, each with its topic
+    (a pull request also with whether it waits on the owner's review), by topic in the order the
+    topics first appear, what has none last."""
     by_topic: dict[str | None, TopicView] = {}
     wanted = topic.casefold() if topic is not None else None
     for entry in open_entries:
@@ -70,6 +76,11 @@ def build(
         if wanted is not None and (session_topic or "").casefold() != wanted:
             continue
         by_topic.setdefault(session_topic, TopicView(session_topic)).sessions.append(session)
+    for pull_topic, pull, review_requested in pulls or []:
+        if wanted is not None and (pull_topic or "").casefold() != wanted:
+            continue
+        shown = by_topic.setdefault(pull_topic, TopicView(pull_topic))
+        (shown.review_requested if review_requested else shown.authored).append(pull)
     ordered = [view for key, view in by_topic.items() if key is not None]
     if None in by_topic:
         ordered.append(by_topic[None])

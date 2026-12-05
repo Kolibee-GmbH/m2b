@@ -34,7 +34,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,6 +50,8 @@ from m2b.notes.characters import without_hidden
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import TopicBlock, item_counts, split_topics
 from m2b.paths import MachinePaths
+from m2b.radar import brief
+from m2b.radar.entries import Entry
 from m2b.run_record import FAILED, RUN_RECORD, RunRecord, RunRecordError, is_interrupted, load_run_record
 from m2b.store.base import EvictedFileError, Store, StoreError, fetch_command
 from m2b.store.factory import open_store
@@ -147,7 +149,7 @@ def _print_distillate(
     text = _distillate_text(store)
     if text is None:
         return [], topic_state.NONE
-    view = start_view(text, machine, environ, folder)
+    view = start_view(text, machine, environ, folder, lambda: brief.open_by_topic(store))
     print(view.distillate, end="")
     return view.shown, topic_state.CUT if view.cut else topic_state.WHOLE
 
@@ -161,8 +163,16 @@ class StartView:
     cut: bool
 
 
-def start_view(text: str, machine: MachinePaths, environ: Mapping[str, str], folder: Path) -> StartView:
-    """The session's view of the distillate; it only reads, so ``status`` can measure it.
+def start_view(
+    text: str,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    folder: Path,
+    radar: Callable[[], Mapping[str, Sequence[Entry]]] | None = None,
+) -> StartView:
+    """The session's view of the distillate; it only reads, so ``status`` can measure it. A topic it
+    shows comes with its open entries of the radar, which ``radar`` reads, by topic in lower case,
+    and only where a topic comes (B337).
 
     It is an output of its own (B287): Claude Code measures each hook's output on its own, so the
     distillate keeps its 8 KB whatever the notices, the routing rule and the lessons weigh.
@@ -171,10 +181,12 @@ def start_view(text: str, machine: MachinePaths, environ: Mapping[str, str], fol
     room = OUTPUT_LIMIT - len(head) - len(CUT_LINE) - 1
     split = split_topics(text)
     notes = machine.state_dir / session_remotes.NOTES_FOLDER
-    named = [
+    placed = [
         TopicBlock(block.topic, repository_places.with_places(block.text, notes))
         for block in _named_by_path(split.blocks, folder, environ)
     ]
+    entries = radar() if placed and radar is not None else {}
+    named = [(brief.with_radar(block, entries), block) for block in placed]
     body, shown, cut = _session_view(split.general, split.blocks, named, room)
     return StartView(head + body + (f"{CUT_LINE}\n" if cut else ""), shown, cut)
 
@@ -244,12 +256,13 @@ def _named_by_path(blocks: Sequence[TopicBlock], folder: Path, environ: Mapping[
 
 
 def _session_view(
-    general: str, blocks: Sequence[TopicBlock], named: Sequence[TopicBlock], room: int
+    general: str, blocks: Sequence[TopicBlock], named: Sequence[tuple[TopicBlock, TopicBlock]], room: int
 ) -> tuple[str, list[TopicBlock], bool]:
     """What the session start prints, the topics it showed, and whether anything was left out.
 
     The general part is cut like the whole distillate was before topics; the topic line and each
-    named topic come only whole and only while they fit.
+    named topic come only whole and only while they fit. The topics are placed first as they are;
+    then each gets its radar's lines while the whole still fits, so the radar never keeps a topic out.
     """
     shown, cut = _cut(general, room)
     body = shown if shown.endswith("\n") else shown + "\n"
@@ -259,13 +272,19 @@ def _session_view(
     if not _fits(body + names, room):
         return body, [], True
     body += names
-    shown_topics: list[TopicBlock] = []
-    for block in named:
-        if not _fits(body + block.text, room):
-            return body, shown_topics, True
-        body += block.text
-        shown_topics.append(block)
-    return body, shown_topics, False
+    placed: list[tuple[TopicBlock, TopicBlock]] = []
+    cut = False
+    for pair in named:
+        if not _fits(body + "".join(plain.text for _, plain in [*placed, pair]), room):
+            cut = True
+            break
+        placed.append(pair)
+    shown_topics = [plain for _, plain in placed]
+    for index, (with_radar, _) in enumerate(placed):
+        richer = [*shown_topics[:index], with_radar, *shown_topics[index + 1 :]]
+        if _fits(body + "".join(block.text for block in richer), room):
+            shown_topics = richer
+    return body + "".join(block.text for block in shown_topics), shown_topics, cut
 
 
 def _topic_line(blocks: Sequence[TopicBlock]) -> str:

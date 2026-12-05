@@ -56,7 +56,10 @@ the folder is gone and no session start renewed it for 30 days. For the radar, t
 each session `~/.local/state/m2b/sessions/<session id>.json`: its folder, whether it works, waits on
 you or is idle, since when, and the last 300 characters of its last answer, so that `m2b radar` can
 say what a session asked you. Nothing of what you typed is in it. `m2b radar` removes the file of a
-session Claude Code no longer lists, and nothing of it reaches the store.
+session Claude Code no longer lists, and nothing of it reaches the store. Where `gh` is installed and
+logged in, `m2b radar` asks it for the open pull requests that wait on your review and your own
+(`gh search prs`, as you are logged in there); it reads them to show them and writes nothing, to
+GitHub or to the store. `radar.github` set to `false` in the machine config turns that off.
 
 The model runs only fenced: from an empty folder, without your settings or other plugins, with
 exactly the commands and store paths its step lists, and nothing else allowed. A tool call outside

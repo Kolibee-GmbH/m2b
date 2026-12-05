@@ -490,9 +490,9 @@ tab `Settings`. Escape hands the keyboard back to the prompt.
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-settings`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
-Ten settings are switches: `curation.read_sessions`, `curation.paused`,
+Eleven settings are switches: `curation.read_sessions`, `curation.paused`,
 `curation.run_after_answers`, `curation.git_commit`,
-`band.place`, `band.due_tasks`, `band.topics`, `sessions.propose`, `curation.model` and your
+`band.place`, `band.due_tasks`, `band.topics`, `sessions.propose`, `radar.github`, `curation.model` and your
 `language`. Their
 values are the buttons. A press on one writes nothing for five seconds: where the values stood
 is `undo` and what the press does, as after keep and drop.

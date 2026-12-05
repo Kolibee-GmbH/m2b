@@ -1,0 +1,28 @@
+{
+  "description": "E46 the radar on a fresh install: no list of sources, two sessions that wait on the owner (one on a permission prompt, one idle after a question) and gh with a pull request that waits on his review and one of his own. m2b radar shows both sessions, the pull request for review under the topic whose repository line names it, his own under no topic, and that the sources are not set up. Claude Code and gh are stand-ins in a folder of the scenario, first on the path; no model is involved.",
+  "steps": [
+    {
+      "run": [
+        "sh",
+        "-c",
+        "set -e\nmkdir -p fake-bin \"$M2B_HOME/.local/state/m2b/sessions\"\ncat > fake-bin/claude <<'FAKE'\n#!/bin/sh\n[ \"$*\" = \"agents --json\" ] || exit 2\necho '[{\"sessionId\":\"0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c\",\"kind\":\"interactive\",\"status\":\"waiting\"},{\"sessionId\":\"1a2b3c4d-0000-4e2a-9c48-1d2e3f4a5b6c\",\"kind\":\"interactive\",\"status\":\"idle\"}]'\nFAKE\ncat > fake-bin/gh <<'FAKE'\n#!/bin/sh\ncase \"$*\" in\n*--review-requested=@me*) echo '[{\"repository\":{\"name\":\"portal\",\"nameWithOwner\":\"acme/portal\"},\"number\":12,\"title\":\"Add the CSV export\",\"url\":\"https://github.com/acme/portal/pull/12\",\"author\":{\"login\":\"dana-whitfield\"},\"updatedAt\":\"2026-11-29T09:15:00Z\",\"isDraft\":false}]' ;;\n*--author=@me*) echo '[{\"repository\":{\"name\":\"garden-site\",\"nameWithOwner\":\"alex-moreau/garden-site\"},\"number\":7,\"title\":\"Fix the gallery\",\"url\":\"https://github.com/alex-moreau/garden-site/pull/7\",\"author\":{\"login\":\"alex-moreau\"},\"updatedAt\":\"2026-11-30T10:00:00Z\",\"isDraft\":false}]' ;;\n*) exit 1 ;;\nesac\nFAKE\nchmod +x fake-bin/claude fake-bin/gh\nnow=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\nsessions=\"$M2B_HOME/.local/state/m2b/sessions\"\nprintf '{\"session\":\"0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c\",\"folder\":\"%s/acme-portal\",\"status\":\"waiting\",\"waitingFor\":\"permission prompt\",\"since\":\"%s\",\"answer\":\"\",\"endsInQuestion\":false}' \"$PWD\" \"$now\" > \"$sessions/0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c.json\"\nprintf '{\"session\":\"1a2b3c4d-0000-4e2a-9c48-1d2e3f4a5b6c\",\"folder\":\"%s/garden-site\",\"status\":\"idle\",\"since\":\"%s\",\"answer\":\"Done with the gallery. Shall I also resize the old photos?\",\"endsInQuestion\":true}' \"$PWD\" \"$now\" > \"$sessions/1a2b3c4d-0000-4e2a-9c48-1d2e3f4a5b6c.json\"\n"
+      ]
+    },
+    {
+      "run": [
+        "sh",
+        "-c",
+        "PATH=\"$PWD/fake-bin:$PATH\" m2b radar"
+      ],
+      "stdout": "Acme portal\\n  Waits on you\\n    session 0f6a3c1e  acme-portal: waits on a permission prompt, for 0 min\\n    pull request acme/portal#12  Add the CSV export: waits on your review\\n"
+    },
+    {
+      "run": [
+        "sh",
+        "-c",
+        "PATH=\"$PWD/fake-bin:$PATH\" m2b radar"
+      ],
+      "stdout": "No topic\\n  Waits on you\\n    session 1a2b3c4d  garden-site: asked, 0 min ago: \\\"Done with the gallery\\. Shall I also resize the old photos\\?\\\"\\n  You wait on\\n    pull request alex-moreau/garden-site#7  Fix the gallery: your pull request, open\\nSources not read: not set up \\(radar/sources\\.md names none\\)\\n"
+    }
+  ]
+}

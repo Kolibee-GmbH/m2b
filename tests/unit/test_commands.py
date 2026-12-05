@@ -57,6 +57,9 @@ class CommandTest(unittest.TestCase):
         self.calendar_state.write_text(json.dumps({"calendars": TEST_CALENDARS, "events": []}), encoding="utf-8")
         self.reminders_state = root / "reminders.json"
         self.reminders_state.write_text(json.dumps({"lists": ["sb-test-inbox"], "items": {}}), encoding="utf-8")
+        # Every command test gets a gh of its own, so no test ever asks GitHub for the person's pull requests.
+        self.gh_state = root / "gh.json"
+        self.gh_state.write_text(json.dumps({"review_requested": [], "authored": []}), encoding="utf-8")
         self.environ = {"HOME": str(root / "user-home"), "M2B_HOME": str(self.home)}
 
     def fake_program(self, name: str, fake: str, state: Path) -> str:
@@ -76,6 +79,7 @@ class CommandTest(unittest.TestCase):
                 "python3": sys.executable,
                 "osascript": self.fake_program("osascript", "fake_osascript.py", self.calendar_state),
                 "reminders": self.fake_program("reminders", "fake_reminders.py", self.reminders_state),
+                "gh": self.fake_program("gh", "fake_gh.py", self.gh_state),
             },
             **extra,
         }

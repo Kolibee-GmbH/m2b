@@ -17,10 +17,12 @@ from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
-from m2b.notes.memory_index import Topic, split_topics
-from m2b.radar import entries, sessions, view
+from m2b.notes.memory_index import Topic, TopicBlock, split_topics
+from m2b.radar import entries, pulls, sessions, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Sources, SourcesError
+from m2b.repository_places import REPOSITORY_LINE
+from m2b.session_remotes import address_of
 from m2b.store.base import Store
 from m2b.topic_match import names_topic_in_path, project_place
 
@@ -57,12 +59,23 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         problems = sources.problems()
     except SourcesError as error:
         raise ProblemError(str(error)) from error
-    topics = [block.topic for block in split_topics(_distillate(store)).blocks]
+    blocks = split_topics(_distillate(store)).blocks
+    topics = [block.topic for block in blocks]
     home = context.environ.get("HOME")
     placed = [(_topic_of(session.folder, topics, home), session) for session in waiting.sessions]
-    shown = view.build(radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed)
+    found = pulls.pull_requests([config.executables.get("gh", "gh")], config.radar.github)
+    placed_pulls = [
+        (_topic_of_repository(pull.repository, blocks), pull, review_requested)
+        for review_requested, listed_pulls in ((True, found.review_requested), (False, found.authored))
+        for pull in listed_pulls
+    ]
+    shown = view.build(
+        radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed, pulls=placed_pulls
+    )
     if not waiting.checked:
         shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
+    if found.not_read is not None:
+        shown.not_read.append(view.NotRead("github", found.not_read))
     _name_unreadable(radar)
     _name_problems(problems + waiting.unreadable)
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -80,6 +93,10 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                             for kind, _ in LIST_TITLES
                         },
                         "sessions": [_session_json(session, now) for session in topic.sessions],
+                        "pull_requests": {
+                            "review_requested": [_pull_json(pull) for pull in topic.review_requested],
+                            "authored": [_pull_json(pull) for pull in topic.authored],
+                        },
                     }
                     for topic in shown.topics
                 ],
@@ -92,13 +109,13 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     for topic in shown.topics:
         print(topic.topic or "No topic")
         for kind, title in LIST_TITLES:
-            if topic.lists[kind] or (kind == ASK and topic.sessions):
+            more = _more_lines(topic, kind, now)
+            if topic.lists[kind] or more:
                 print(f"  {title}")
                 for one in topic.lists[kind]:
                     print(f"    {_line(one)}")
-                if kind == ASK:
-                    for session in topic.sessions:
-                        print(f"    {_session_line(session, now)}")
+                for line in more:
+                    print(f"    {line}")
     if shown.not_read:
         print(f"Sources not read: {_not_read_text(shown.not_read)}")
     return 0
@@ -115,6 +132,48 @@ def _line(one: view.Shown) -> str:
     )
     unchecked = f"  (not checked whether you answered: {', '.join(one.not_checked)})" if one.not_checked else ""
     return f"{entry.id}  {entry.who}: {entry.text}{day}{unchecked}"
+
+
+def _more_lines(topic: view.TopicView, kind: str, now: datetime.datetime) -> list[str]:
+    """What a list shows after its entries: the waiting sessions and the pull requests for a review
+    under "Waits on you", the owner's own pull requests under "You wait on"."""
+    if kind == ASK:
+        return [_session_line(session, now) for session in topic.sessions] + [
+            _pull_line(pull, "waits on your review") for pull in topic.review_requested
+        ]
+    if kind == WAIT:
+        return [
+            _pull_line(pull, "your pull request, open" + (", draft" if pull.draft else "")) for pull in topic.authored
+        ]
+    return []
+
+
+def _pull_line(pull: pulls.PullRequest, what: str) -> str:
+    """`pull request acme/export#12  Add the CSV export: waits on your review`"""
+    return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
+
+
+def _pull_json(pull: pulls.PullRequest) -> dict[str, Any]:
+    return {
+        "repository": pull.repository,
+        "number": pull.number,
+        "title": pull.title,
+        "url": pull.url,
+        "author": pull.author,
+        "updated": iso(pull.updated),
+        "draft": pull.draft,
+    }
+
+
+def _topic_of_repository(repository: str, blocks: list[TopicBlock]) -> str | None:
+    """The first topic whose repository line names this GitHub repository, as a project topic does."""
+    wanted = address_of(f"github.com/{repository}")
+    for block in blocks:
+        for line in block.text.split("\n"):
+            found = REPOSITORY_LINE.match(line)
+            if found is not None and address_of(found.group("address")) == wanted:
+                return block.topic.name
+    return None
 
 
 def _session_json(session: sessions.SessionRecord, now: datetime.datetime) -> dict[str, Any]:

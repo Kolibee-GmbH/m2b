@@ -27,6 +27,7 @@ from m2b.hook_input import HookInput
 from m2b.notes.characters import without_hidden
 from m2b.notes.frontmatter import Note
 from m2b.paths import MachinePaths
+from m2b.radar import brief
 from m2b.store.base import EvictedFileError, Store, StoreError
 from m2b.store.factory import open_store
 
@@ -371,7 +372,7 @@ def _m2b_parts(
     except (OSError, StoreError) as error:
         unread = Part("m2b lessons", None, None, not_read=str(error))
     # Both outputs as the session start prints them, each measured on its own (B287).
-    view = hooks.start_view(text, machine, environ, folder)
+    view = hooks.start_view(text, machine, environ, folder, lambda: brief.open_by_topic(store))
     place = hooks.place_of(environ, HookInput(cwd=str(folder)))
     notes = hooks.notes_view(store, config.machine_id, machine, environ, place)
     parts = [_part("m2b distillate", view.distillate), _part("m2b notices, rule and lessons", notes.text)]

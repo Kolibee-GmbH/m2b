@@ -313,6 +313,14 @@ def _of_this_machine() -> tuple[Setting, ...]:
             "does not turn this on: there the command refuses.",
             False,
         ),
+        _switch(
+            MACHINE,
+            "radar.github",
+            "Pull requests in the radar",
+            "m2b radar asks gh, where it is installed and logged in, for the open pull requests that wait on your "
+            "review and your own. It reads and shows them; nothing is written to GitHub.",
+            True,
+        ),
         *(
             Setting(
                 f"{machine.ADDONS_KEY}.{addon.name}",
@@ -439,7 +447,12 @@ def groups() -> tuple[Group, ...]:
         Group(
             READS,
             "What m2b reads",
-            ((MACHINE, "curation.read_sessions"), (MACHINE, "sessions.propose"), (MACHINE, "distillate.skip_under")),
+            (
+                (MACHINE, "curation.read_sessions"),
+                (MACHINE, "sessions.propose"),
+                (MACHINE, "radar.github"),
+                (MACHINE, "distillate.skip_under"),
+            ),
         ),
         Group(
             CURATION,
@@ -531,6 +544,7 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "band.due_tasks": _plain(config.band.due_tasks),
         "band.topics": _plain(config.band.topics),
         "sessions.propose": _plain(config.sessions.propose),
+        "radar.github": _plain(config.radar.github),
         **{
             f"{machine.ADDONS_KEY}.{name}": Shown(None, "on" if addons.is_on(config.addons, name) else "off")
             for name in addons.addon_names()

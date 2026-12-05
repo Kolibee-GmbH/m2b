@@ -154,6 +154,11 @@ clone does not hold, a pointer that leaves the repository, and, as information, 
 folder there was opened in for 30 days; a project topic is measured against the 4 KB with its place
 line.
 
+Where a topic comes into a session, its open entries of the radar (`radar/`) come below it under
+`#### Radar`, one line each: what kind, the other side, what and a day, never the quote; at most
+eight lines, then `+N more`. They are cut before the topic's facts, so they never take a topic over
+4 KB and never keep a topic out, and they are written into no file: the distillate holds no radar line.
+
 A lesson you kept is a file of its own under `memory/lessons/`, written by a curation run:
 
 ```markdown

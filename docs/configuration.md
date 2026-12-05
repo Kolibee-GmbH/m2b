@@ -43,7 +43,7 @@ Each setting is one of three kinds:
 
 | Kind | What it is | How it changes |
 |---|---|---|
-| switch | on or off, or one of a few named values: `curation.read_sessions`, `curation.paused`, `curation.run_after_answers`, `curation.git_commit`, `band.topics`, `sessions.propose`, `band.place` (`above`, `below`, `waiting`), `band.due_tasks` (`off`, `count`, `list`), `curation.model` (`haiku`, `sonnet`) and the profile's `language` | `m2b settings set <key> <value>` |
+| switch | on or off, or one of a few named values: `curation.read_sessions`, `curation.paused`, `curation.run_after_answers`, `curation.git_commit`, `band.topics`, `sessions.propose`, `radar.github`, `band.place` (`above`, `below`, `waiting`), `band.due_tasks` (`off`, `count`, `list`), `curation.model` (`haiku`, `sonnet`) and the profile's `language` | `m2b settings set <key> <value>` |
 | shown | a value the list shows as it is: a path, a time limit, a name | the command or the setup skill the list names; `machine_id`, `format`, both `version`s and `journal_since` are never changed by hand, and `tasks.timeout_seconds`, which no command writes, only by hand in `store.json` |
 | named | a list, the paths of programs or an add-on: `executables`, `distillate.skip_under`, `addons.<add-on>`, `spheres`, `customers`, `worklog_leave_out` | the command or the setup skill the list names |
 
@@ -96,7 +96,7 @@ An example with invented values:
 | `calendar.backend` | `none` or `apple-calendar` (macOS) | `none` |
 | `calendar.timeout_seconds` | how long a calendar call may take | 20 |
 | `capture.file_limit_mb` | the largest file `m2b capture-file` copies into the store, in megabytes | 25 |
-| `executables` | absolute paths of `python3`, `claude`, `reminders` and `osascript`, for runs outside a terminal, whose `PATH` is short | what setup found |
+| `executables` | absolute paths of `python3`, `claude`, `reminders`, `osascript` and, where it is installed, `gh`, for runs outside a terminal, whose `PATH` is short | what setup found |
 | `curation.model_timeout_minutes` | how long one model step may run before it is stopped | 15 |
 | `curation.model` | the model of each fenced model step, any name `claude --model` takes | `haiku` |
 | `curation.max_budget_usd` | a spending cap per model step, from Claude Code's own estimate of API cost; it can differ from the bill and says little on a subscription | none |
@@ -110,6 +110,7 @@ An example with invented values:
 | `band.due_tasks` | how the band shows your tasks due today or overdue: `off` shows none there, `count` says how many, `list` names the first three. The pane lists them whatever this says. A config that holds `true` reads as `list`, `false` as `off` | `count` |
 | `band.topics` | whether the band says how many topics m2b gave the session; the pane names them whatever this says | `false` |
 | `sessions.propose` | whether a session on this machine may hand in a proposal for your memory by itself, with words from what its agent read for the task: a mail, a document, a tool's result. A session that worked in a folder or repository the profile's `worklog_leave_out` names, or with the distillate off, hands nothing in. You turn it on yourself: with `m2b settings set sessions.propose true` or `m2b config set sessions.propose true` typed in a terminal of your own, or with a press on its `on` in the m2b pane's settings, where the pane is drawn in a terminal, the desktop app or VS Code. Setup never does, and in the shell of a Claude Code session either command refuses | `false` |
+| `radar.github` | whether `m2b radar` asks `gh`, GitHub's command line as you are logged in there, for the open pull requests that wait on your review and your own. It only reads: two searches, nothing written to GitHub, nothing kept in the store. `false`: `gh` is not started, and the radar names `github` as `turned off` | `true` |
 | `distillate.skip_under` | folders, absolute or starting with `~/`, in and below which sessions get no distillate, no m2b notices, routing rule or lessons, and no lesson before a Bash call; `m2b distillate off` and `on` change it | none |
 | `addons.<add-on>.on` | whether an add-on runs on this machine: `worklog` | off |
 | `addons.<add-on>.*` | the add-on's own settings; kept when the add-on is turned off. An entry for `band`, `herdr` or `backup`, which are no longer add-ons, is ignored, and `m2b addons off <name>` removes it | |
