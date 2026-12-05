@@ -64,8 +64,7 @@ class AppleRemindersTasks(Tasks):
         ]
 
     def add(self, title: str, notes: str = "", due: Due | None = None) -> str:
-        if not title.strip() or "\n" in title:
-            raise ValueError("a task title is one non-empty line")
+        _check_title(title)
         nonce = secrets.token_hex(8)
         tagged = f"{notes}\n{NONCE_PREFIX}{nonce}" if notes else f"{NONCE_PREFIX}{nonce}"
         arguments = ["add", self._list, f"--notes={tagged}", "--format=json"]
@@ -92,6 +91,36 @@ class AppleRemindersTasks(Tasks):
                     f"the reminder {task_id} is completed; reopen it before changing its notes"
                 ) from None
             raise
+
+    def rename(self, task_id: str, title: str) -> None:
+        _check_title(title)
+        try:
+            self._run_on_item(["edit", self._list, task_id, "--", title])
+        except UnknownTaskError:
+            if self._is_completed(task_id):
+                raise TaskStateError(f"the reminder {task_id} is completed; reopen it before renaming it") from None
+            raise
+
+    def set_due(self, task_id: str, due: Due | None) -> str:
+        """reminders-cli sets a day only when it adds a reminder: the new one comes first, then the old one goes.
+
+        In that order a failure leaves a reminder twice, never none. The new one keeps title and
+        notes; what reminders-cli does not carry (priority, a URL, a location) is not kept.
+        """
+        task = next((task for task in self.items(include_completed=True) if task.id == task_id), None)
+        if task is None:
+            raise UnknownTaskError(task_id)
+        if task.completed:
+            raise TaskStateError(f"the reminder {task_id} is completed; reopen it before giving it a new day")
+        new_id = self.add(task.title, notes=task.notes, due=due)
+        try:
+            self._run_on_item(["delete", self._list, task_id])
+        except TasksError as error:
+            raise TasksError(
+                f"the reminder was added again as {new_id} with the new day, but the old one {task_id} "
+                f"could not be deleted, so it is in the list twice: {error}"
+            ) from error
+        return new_id
 
     def complete(self, task_id: str) -> None:
         self._run_on_item(["complete", self._list, task_id])
@@ -170,6 +199,11 @@ class AppleRemindersTasks(Tasks):
             raise TasksError(
                 f"reminders {arguments[0]} did not answer with JSON: {result.stdout.strip()[:300]!r}"
             ) from error
+
+
+def _check_title(title: str) -> None:
+    if not title.strip() or "\n" in title or "\r" in title:
+        raise ValueError("a task title is one non-empty line")
 
 
 def _as_list(reply: Any) -> list[Any]:

@@ -124,6 +124,8 @@ so does the mark `○` before it in the m2b pane's tab `Tasks`.
 | `m2b tasks drop <id>` | marks a task dropped and completes it; for a candidate this is the "no" |
 | `m2b tasks delete <id>` | deletes a task |
 | `m2b tasks notes <id> <notes>` | replaces a task's notes |
+| `m2b tasks rename <id> <title>` | gives an open task of yours a new title |
+| `m2b tasks due <id> <day>` | gives an open task of yours a new day (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or `none`) and prints its id, which with Apple Reminders is a new one |
 | `m2b calendar list [--writable] [--json]` | the calendars, or only those an event can be added to |
 | `m2b calendar events [--from <day>] [--to <day>] [--json]` | the events of some days, today without options |
 | `m2b calendar add --calendar <name> --title <title> --start <start> [--end <end>] [--all-day] [--json]` | creates an event in the calendar you name |

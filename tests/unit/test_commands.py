@@ -238,12 +238,86 @@ class TasksCommandTest(CommandTest):
         self.assertEqual(code, cli.EXIT_PROBLEM, err)
         self.assertIn("reopen", err)
 
+    def test_rename_and_due_change_what_the_list_shows(self) -> None:
+        """Covers: B326"""
+        for backend in ({"backend": "markdown"}, {"backend": "apple-reminders", "list": "sb-test-inbox"}):
+            with self.subTest(backend=backend["backend"]):
+                self.set_up(tasks=backend)
+                task_id = self.run_json(
+                    "tasks", "add", "Call Dana", "--notes", "about the shed", "--due", "2026-12-01"
+                )["id"]
+
+                self.assertEqual(
+                    self.run_command("tasks", "rename", task_id, "Call Dana about the roof")[0], cli.EXIT_OK
+                )
+                now_id = self.run_json("tasks", "due", task_id, "2026-12-09")["id"]
+                (task,) = self.run_json("tasks", "list")
+
+                self.assertEqual(
+                    (task["id"], task["title"], task["notes"], task["due"]),
+                    (now_id, "Call Dana about the roof", "about the shed", "2026-12-09"),
+                )
+                code, out, _ = self.run_command("tasks", "due", now_id, "none")
+                self.assertEqual(code, cli.EXIT_OK)
+                (undated,) = self.run_json("tasks", "list")
+                self.assertEqual((undated["id"], undated["due"]), (out.strip(), None))
+                self.run_command("tasks", "delete", undated["id"])
+
+    def test_the_markdown_backend_keeps_the_id_on_a_new_day(self) -> None:
+        self.set_up()
+        task_id = self.run_json("tasks", "add", "Call Dana")["id"]
+
+        self.assertEqual(self.run_json("tasks", "due", task_id, "2026-12-09 14:30")["id"], task_id)
+
+    def test_a_curator_task_is_not_renamed_or_redated(self) -> None:
+        """Covers: B326"""
+        self.set_up()
+        review_id = self.run_json("tasks", "add", "m2b: review", "--notes", "m2b:review\ntwo findings")["id"]
+        for arguments in (("rename", review_id, "Something else"), ("due", review_id, "2026-12-09")):
+            with self.subTest(action=arguments[0]):
+                code, out, err = self.run_command("tasks", *arguments)
+
+                self.assertEqual((code, out), (cli.EXIT_PROBLEM, ""))
+                self.assertIn("review", err)
+        (review,) = self.run_json("tasks", "list", "--marker", "review")
+        self.assertEqual((review["title"], review["due"]), ("m2b: review", None))
+
+    def test_the_owners_own_capture_task_can_be_changed(self) -> None:
+        self.set_up()
+        task_id = self.run_json(
+            "tasks", "add", "Send Alex the plan", "--notes", "m2b:capture 20261205T101500Z-claude-1a2b.md t1"
+        )["id"]
+
+        self.assertEqual(self.run_command("tasks", "rename", task_id, "Send Alex the signed plan")[0], cli.EXIT_OK)
+        self.assertEqual(self.run_command("tasks", "due", task_id, "2026-12-09")[0], cli.EXIT_OK)
+
+        (task,) = self.run_json("tasks", "list", "--marker", "capture")
+        self.assertEqual((task["title"], task["due"]), ("Send Alex the signed plan", "2026-12-09"))
+
+    def test_rename_and_due_of_an_unknown_or_completed_task_are_problems(self) -> None:
+        self.set_up()
+        done_id = self.run_json("tasks", "add", "Water the plants")["id"]
+        self.run_command("tasks", "complete", done_id)
+        for arguments in (
+            ("rename", "0123456789ab", "Call Dana"),
+            ("due", "0123456789ab", "2026-12-09"),
+            ("rename", done_id, "Water the garden"),
+            ("due", done_id, "2026-12-09"),
+        ):
+            with self.subTest(arguments=arguments):
+                code, out, err = self.run_command("tasks", *arguments)
+                self.assertEqual((code, out), (cli.EXIT_PROBLEM, ""), err)
+                self.assertEqual(len(err.splitlines()), 1, err)
+
     def test_bad_titles_and_dates_are_usage_errors(self) -> None:
         self.set_up()
+        task_id = self.run_json("tasks", "add", "Call Dana")["id"]
         for arguments in (
             ("tasks", "add", "  "),
             ("tasks", "add", "Call Dana", "--due", "1.12.2026"),
             ("tasks", "add", "Call Dana", "--due", "2026-12-1"),
+            ("tasks", "rename", task_id, " "),
+            ("tasks", "due", task_id, "next friday"),
         ):
             with self.subTest(arguments=arguments):
                 code, _, err = self.run_command(*arguments)

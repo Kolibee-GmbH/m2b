@@ -611,7 +611,15 @@ nothing for five seconds and turns the row into `[ undo ] completing` with the t
 keep does; then, if the task is still open in your list, it is ticked, the tab reads the list
 again and the band its counts. A task another session ticked or dropped in those seconds is left
 alone, and the row says so. Where your task list
-refuses, the row stays and says why. A task file m2b cannot read is named above the groups, under
+refuses, the row stays and says why.
+
+After the title stands `change`. A press opens below the row a field `title` with the title in it,
+and below that the days `today`, `tomorrow`, `in a week` and `no day`; `close` takes the place of
+`change` and closes them again. Enter in the field renames the task, a day moves it to that day:
+each writes nothing for five seconds (`[ undo ] renaming`, `[ undo ] moving to tomorrow`), then
+calls `m2b tasks rename` or `m2b tasks due` if the task is still open, and the tab reads the list
+again. Undo gives the title you typed back into the field. With Apple Reminders a task that moves
+to another day is added anew and gets a new id; the tab shows it as before. A task file m2b cannot read is named above the groups, under
 `Not listed`, and the other tasks stand below it. The review, the memory candidates and the questions are not
 here: they wait under "Waits for you" in the overview. The titles are held by the pane alone, for
 as long as the tab is shown, and never in the session's state, which other plugins can read.

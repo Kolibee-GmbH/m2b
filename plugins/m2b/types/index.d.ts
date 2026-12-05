@@ -100,6 +100,9 @@ export type CorrectFact = 'correct'
 /** What a press on `keep the edit` or `discard` in a fact file's view asks for: the editing copy kept for the next run, or removed. The file is never in a press. */
 export type EditCopy = 'keep the edit' | 'discard'
 
+/** A press in the tab `Tasks` that changes a task of the owner's: a new title, or a new day. */
+export type TaskChange = 'rename' | 'redate'
+
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
 export type NoteDay = 'none' | 'today' | 'tomorrow' | 'week'
 
@@ -117,7 +120,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number

@@ -202,6 +202,10 @@ export class FakeM2b {
   todosUnreadable: { path: string; reason: string }[] = []
   /** When set, `m2b tasks complete` fails with this as its message, and nothing is completed. */
   completeFails: string | null = null
+  /** Set, `m2b tasks rename` and `m2b tasks due` fail with this. */
+  changeFails: string | null = null
+  /** Set, `m2b tasks due` gives the task this id, as Apple Reminders does. */
+  redatedId: string | null = null
   status: unknown = STATUS
   failure: string | null = null
   statusFails = false
@@ -522,6 +526,9 @@ export class FakeM2b {
     if (verb === 'complete' && this.completeTodo(id)) {
       return ok('')
     }
+    if (verb === 'rename' || verb === 'due') {
+      return this.changeTodo(verb, id, rest.at(-1) ?? '')
+    }
     const task = this.tasks.find(open => open.id === id)
     if (task === undefined) {
       return fail(`no task with id ${id}`)
@@ -553,6 +560,31 @@ export class FakeM2b {
     }
     this.todos[group] = this.todos[group].filter(open => open.id !== id)
     return true
+  }
+
+  /**
+   * As `m2b tasks rename` and `m2b tasks due`: changes the open task `id` of the owner's list; a new
+   * day puts it under `later`, none under `without_date`. `due` prints the id the task has then:
+   * `redatedId` where set, as Apple Reminders gives a new one, else the same.
+   */
+  changeTodo(verb: 'rename' | 'due', id: string | undefined, value: string): ProcessRunResult {
+    if (this.changeFails !== null) {
+      return fail(this.changeFails)
+    }
+    const groups: TodoGroup[] = ['overdue', 'due_within_7_days', 'later', 'without_date']
+    const group = groups.find(name => this.todos[name].some(open => open.id === id))
+    const task = group === undefined ? undefined : this.todos[group].find(open => open.id === id)
+    if (group === undefined || task === undefined) {
+      return fail(`no task with id ${id}`)
+    }
+    if (verb === 'rename') {
+      task.title = value
+      return ok('')
+    }
+    const changed = { ...task, id: this.redatedId ?? task.id, due: value === 'none' ? null : value }
+    this.todos[group] = this.todos[group].filter(open => open.id !== id)
+    this.todos[changed.due === null ? 'without_date' : 'later'].push(changed)
+    return ok(`${changed.id}\n`)
   }
 
   /** The calls that read the owner's open tasks. */

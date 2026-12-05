@@ -169,8 +169,25 @@ import {
   topicOfFactFile,
 } from './facts-tab'
 import type { Evidence, FactsActions, FromTopic } from './facts-tab'
-import { NO_LONGER_OPEN, beginTasks, fillTasks, forgetTasksUnless, heldTasks, isOpenIn, noteRefusal, readTasks, taskPressKey, tasksPane } from './tasks-tab'
-import type { OpenTask, TaskActions } from './tasks-tab'
+import {
+  NO_LONGER_OPEN,
+  TASK_DAYS,
+  TITLE_FIELD,
+  beginTasks,
+  closeChange,
+  fillTasks,
+  forgetTasksUnless,
+  heldTasks,
+  isOpenIn,
+  noteDoing,
+  noteRefusal,
+  openChange,
+  readTasks,
+  takeTitle,
+  taskPressKey,
+  tasksPane,
+} from './tasks-tab'
+import type { OpenTask, TaskActions, TaskVerb } from './tasks-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -824,38 +841,75 @@ async function drawTasks($: EngineInterface, opening: string): Promise<void> {
 }
 
 /**
- * The mark on a task: the same press as keep on a candidate, five seconds of undo, then
- * `m2b tasks complete`. Written, the tab reads the list again and the band its counts; refused,
- * the row stays and says why until the next press on it.
+ * The presses on a task's row, each the same press as keep on a candidate, five seconds of undo,
+ * then one command: the mark `m2b tasks complete`, Enter in the field `title` `m2b tasks rename`,
+ * a day `m2b tasks due`. Written, the tab reads the list again and the band its counts; refused,
+ * the row stays and says why until the next press on it. `change` and `close` write nothing: they
+ * open and close the field and draw the tab again.
  */
 function taskActions($: EngineInterface, opening: string): TaskActions {
   return {
     done: async task => {
       noteRefusal(opening, task.id, null)
-      await press($, taskPressKey(task.id), 'complete', taskDoneWrite($, opening, task), undoKey(task.id))
+      noteDoing(task.id, null)
+      await press($, taskPressKey(task.id), 'complete', taskWriteOf($, opening, task, ['complete'], 'complete'), undoKey(task.id))
     },
-    undo: id => undo($, taskPressKey(id)),
+    undo: async id => {
+      await undo($, taskPressKey(id))
+      noteDoing(id, null)
+      await drawTasks($, opening)
+    },
+    change: async task => {
+      openChange(opening, task)
+      await drawTasks($, opening)
+      await focusInPane($, TITLE_FIELD)
+    },
+    close: async id => {
+      closeChange(id)
+      await drawTasks($, opening)
+    },
+    rename: async (task, value) => {
+      const title = takeTitle(task.id, value)
+      if (title === null) {
+        return
+      }
+      noteRefusal(opening, task.id, null)
+      noteDoing(task.id, { words: 'renaming', title })
+      await press($, taskPressKey(task.id), 'rename', taskWriteOf($, opening, task, ['rename', title], 'rename'), undoKey(task.id))
+    },
+    redate: async (task, day) => {
+      const due = dueOf(day, await $.clock.now()) ?? 'none'
+      const label = TASK_DAYS.find(one => one.day === day)?.label ?? day
+      noteRefusal(opening, task.id, null)
+      noteDoing(task.id, { words: day === 'none' ? 'taking its day away' : `moving to ${label}`, title: task.title })
+      await press($, taskPressKey(task.id), 'redate', taskWriteOf($, opening, task, ['due', due], 'move'), undoKey(task.id))
+    },
   }
 }
 
-function taskDoneWrite($: EngineInterface, opening: string, task: OpenTask): PressWrite {
+/**
+ * The write of a press on a task's row: `m2b tasks <verb> -- <id> <value>`, once the task is still
+ * open. `--`: with the markdown backend a task id is a file name, and it may start with a dash.
+ */
+function taskWriteOf($: EngineInterface, opening: string, task: OpenTask, [verb, ...values]: string[], refusedAs: TaskVerb): PressWrite {
   return async () => {
     let refused: string | null = null
     try {
       refused = await whyNotOpen($, task)
       if (refused === null) {
-        // `--`: with the markdown backend a task id is a file name, and it may start with a dash.
-        const outcome = await runM2b($, ['tasks', 'complete', '--', task.id], WRITE_TIMEOUT_MS)
+        const outcome = await runM2b($, ['tasks', verb ?? '', '--', task.id, ...values], WRITE_TIMEOUT_MS)
         refused = outcome.ok ? null : outcome.error
       }
     } catch (error) {
       refused = String(error)
     }
+    noteDoing(task.id, null)
     if (refused !== null) {
-      noteRefusal(opening, task.id, refused)
+      noteRefusal(opening, task.id, refused, refusedAs)
       await drawTasks($, opening)
       return false
     }
+    closeChange(task.id)
     await readTasksFor($, opening)
     return true
   }

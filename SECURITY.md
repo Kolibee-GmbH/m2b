@@ -408,7 +408,9 @@ A note typed into the field `note` of the m2b pane is held by the field and by t
 until it is written as a capture, never in the session's state: another plugin that reads or
 watches m2b's state sees that a note waits for `undo`, and the day chosen, but not its words. A
 correction typed into the field `what is right` of a fact's file is held the same way, together
-with the name of the fact file it corrects, which can name a customer. What you type into the
+with the name of the fact file it corrects, which can name a customer. A new title typed into the
+field `title` of the tab `Tasks` is held the same way until `m2b tasks rename` writes it, as the
+titles that tab shows are. What you type into the
 field `search` of the tab `Facts` stays in the band's module until Enter. The search Enter starts
 is the view `/m2b-search` makes, which keeps its words and its hits in the session's state, as
 the command does.

@@ -406,6 +406,14 @@ def _parser() -> argparse.ArgumentParser:
     tasks_notes = _command(task_group, "notes", tasks.tasks_notes, "replace a task's notes")
     tasks_notes.add_argument("id")
     tasks_notes.add_argument("notes")
+    tasks_rename = _command(task_group, "rename", tasks.tasks_rename, "give an open task a new title")
+    tasks_rename.add_argument("id")
+    tasks_rename.add_argument("title")
+    tasks_due = _command(
+        task_group, "due", tasks.tasks_due, "give an open task a new day and print the id it has then", json_flag=True
+    )
+    tasks_due.add_argument("id")
+    tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
 
     calendar = _group(commands, "calendar", "calendar access")
     _command(calendar, "list", calendar_commands.calendar_list, "the calendars", json_flag=True).add_argument(
