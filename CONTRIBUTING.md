@@ -174,6 +174,7 @@ scripts/e2e --level model E47-screenshot-promise            # the same, and afte
 scripts/e2e --level model E48-radar-week-away               # after a change to the radar skill or tool
 scripts/e2e --level model E49-radar-stale-wait              # the same
 scripts/e2e --level model E50-radar-nothing-new             # the same
+scripts/e2e --level model E52-radar-ask-weekend             # the same
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as

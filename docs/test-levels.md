@@ -44,6 +44,7 @@ adds to it: how a model step files, or how Claude Code passes things on. That is
 | `E48-radar-week-away` | no | case 1 of the radar: a real sweep over an invented week of mail and chat adds one promise, one ask and one wait, each with its source and time, and nothing from noise, from what was answered or from before the cursor |
 | `E49-radar-stale-wait` | no | case 2 of the radar: a real sweep closes an old wait whose answer came, with the answer's words as evidence |
 | `E50-radar-nothing-new` | no | a real sweep with nothing new makes at most 4 model requests and adds at most 15,000 tokens, counted from its transcript |
+| `E52-radar-ask-weekend` | no | a real session answers "did I promise anyone something for this weekend?" from the radar, with who, day and words, the undated promise apart, then renames, moves and closes entries on the owner's typed word; typed turns, since a `claude -p` prompt is no typed word the close could rest on |
 | `E47-screenshot-promise` | no | a promise whose words stand only in a screenshot reaches the radar through Claude Code's permission dialog, as `confirmed`, never as `quoted` |
 
 Checked once, not twice:

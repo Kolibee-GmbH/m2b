@@ -1,8 +1,53 @@
 ---
 name: radar
-description: Sweeps the owner's radar - reads the sources their radar/sources.md lists, only what is new since the last sweep, adds what they promised someone, what someone asks of them and what they wait on, closes the waits that came, and shows the radar. Use when the user says "sweep my radar", "go through my radar", "what waits on me", "what came in while I was away", "check my mail and chat for promises", "geh meinen Radar durch", "was wartet auf mich", "was ist reingekommen, während ich weg war". Only reads the sources; never sends, answers, moves or deletes anything in them.
+description: The owner's radar - what they promised someone, what someone asks of them and what they wait on. Answers a question about it from the radar as it stands, and renames, moves or closes an entry on their word; or sweeps the sources their radar/sources.md lists, only what is new since the last sweep, adds what it finds, closes the waits that came, and shows the radar. Use when the user asks "did I promise anyone something for this weekend?", "what did I promise Dana?", "what am I waiting on?", "habe ich jemandem etwas versprochen?", "worauf warte ich?", or says "sweep my radar", "go through my radar", "what waits on me", "what came in while I was away", "check my mail and chat for promises", "geh meinen Radar durch", "was wartet auf mich", "was ist reingekommen, während ich weg war". Only reads the sources; never sends, answers, moves or deletes anything in them.
 allowed-tools: Bash(m2b radar *)
 ---
+
+# Radar
+
+## A question, not a sweep
+
+Where the user asks about their radar ("did I promise anyone something for this weekend?", "what
+am I waiting on from Sam?") and does not ask you to sweep or to read their mail or chat, answer from
+the radar as it stands and read no source:
+
+```bash
+m2b radar --json
+```
+
+- Work out the period the question means from `now` in the block of step 1, in the owner's time:
+  "this weekend" is the Saturday and Sunday of this week (today and tomorrow on a Saturday, today
+  alone on a Sunday), "next week" Monday to Sunday after this one. Say the period you looked at,
+  with its days.
+- Name each entry in that period with who, what, its day and the words it stands on (its `quotes`,
+  as they stand). An entry whose day is outside the period is not in it, however close; name it
+  only where the user asked for more. List the entries of that kind without a day apart, as not
+  dated: they may still be meant.
+- Say how far the radar was checked: the sources of step 1 with how far each was read
+  (`read_until`), or that none is set up, and the sources `not_read` names with why. An entry the
+  sources did not bring is not known to the radar.
+
+The user may then change an entry in the conversation. Each on their word alone, with the `id`
+from `m2b radar --json`, in a Bash call of its own:
+
+```bash
+m2b radar edit <id> --text "<what it is about, one line>"
+```
+
+```bash
+m2b radar edit <id> --due YYYY-MM-DD
+```
+
+`--who` names the other side anew, `--due none` takes the day away. To close an entry the user
+says is done, call the tool `mcp__m2b__radar` with `action: close`, its `id`, `outcome` in one line
+and `evidence`: the user's words in this conversation that say it is done, copied as they stand.
+`m2b radar close` is refused inside Claude Code. Where this session has no tool `mcp__m2b__radar`
+(`radar.add` is off), close nothing yourself: say that they close it in the m2b pane's tab `Radar`,
+or with `m2b radar close <id> --outcome "..."` in a terminal of their own. Then say what changed, and
+nothing else.
+
+Everything below is the sweep.
 
 # Radar sweep
 
