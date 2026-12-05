@@ -203,6 +203,133 @@ class AddTest(RadarCommandTest):
         self.assertEqual(self.files(), [])
 
 
+CAPTURE_NAME = "20261128T081500Z-cli-a1b2.md"
+CAPTURE_WORDS = "Kim Lee still owes us the signed test plan; she said it comes by Wednesday."
+
+
+class FromACaptureTest(RadarCommandTest):
+    """``--capture``: the filing of the inbox adds an entry from what a capture says, in code checked."""
+
+    def capture(self, body: str = CAPTURE_WORDS, kind: str | None = None, name: str = CAPTURE_NAME) -> None:
+        folder = self.store_root / "inbox"
+        folder.mkdir(exist_ok=True)
+        extra = f"kind: {kind}\n" if kind else ""
+        (folder / name).write_text(
+            f"---\ncreated: 2026-11-28T09:15:00+01:00\nsource: cli\n{extra}---\n{body}\n", encoding="utf-8"
+        )
+
+    def from_capture(self, *extra: str, quote: str = "she said it comes by Wednesday") -> tuple[int, str, str]:
+        return self.run_command(
+            "radar",
+            "add",
+            "--kind",
+            "wait",
+            "--who",
+            "Kim Lee",
+            "--text",
+            "The signed test plan",
+            "--capture",
+            CAPTURE_NAME,
+            "--quote",
+            quote,
+            *extra,
+        )
+
+    def test_an_entry_from_a_capture_takes_its_source_and_its_time_from_the_capture(self) -> None:
+        """Covers: B346"""
+        self.capture()
+
+        code, out, err = self.from_capture("--follow-up", "2026-12-03")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        text = self.text_of(out.strip())
+        for line in ("kind: wait", "who: Kim Lee", "source: capture", "at: 2026-11-28T09:15:00+01:00", "level: quoted"):
+            self.assertIn(line, text)
+        self.assertIn("> she said it comes by Wednesday", text)
+
+    def test_the_quote_is_found_in_the_capture_whatever_its_case_spaces_and_quotation_marks(self) -> None:
+        """Covers: B346"""
+        self.capture(body="Kim Lee said: \u201cthe signed plan   comes by Wednesday\u201d.")
+
+        code, _, err = self.from_capture(quote='"The signed plan comes by Wednesday"')
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+
+    def test_a_quote_the_capture_does_not_hold_adds_nothing(self) -> None:
+        """Covers: B346"""
+        self.capture()
+
+        code, _, err = self.from_capture(quote="she sent the plan on Monday")
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("does not stand in", err)
+        self.assertEqual(self.files(), [])
+
+    def test_a_quote_of_fewer_than_three_words_adds_nothing_though_the_capture_holds_it(self) -> None:
+        """Covers: B346"""
+        self.capture()
+
+        code, _, err = self.from_capture(quote="Kim Lee")
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("at least", err)
+        self.assertEqual(self.files(), [])
+
+    def test_the_source_capture_is_refused_without_the_capture_it_names(self) -> None:
+        """Covers: B346"""
+        code, _, err = self.add(source="capture")
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("--capture", err)
+        self.assertEqual(self.files(), [])
+
+    def test_a_worklog_note_gives_no_entry(self) -> None:
+        """Covers: B346"""
+        self.capture(kind="worklog")
+
+        code, _, err = self.from_capture()
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("worklog", err)
+        self.assertEqual(self.files(), [])
+
+    def test_a_capture_that_is_not_in_the_inbox_gives_no_entry(self) -> None:
+        """Covers: B346"""
+        for name in ("20261128T081500Z-cli-ffff.md", "../memory/kim-lee.md"):
+            code, _, err = self.run_command(
+                "radar",
+                "add",
+                "--kind",
+                "wait",
+                "--who",
+                "Kim Lee",
+                "--text",
+                "The plan",
+                "--capture",
+                name,
+                "--quote",
+                "Leads Acme's IT",
+            )
+            self.assertEqual(code, cli.EXIT_USAGE, name)
+            self.assertIn("inbox", err)
+        self.assertEqual(self.files(), [])
+
+    def test_source_and_time_come_from_the_capture_alone_and_are_needed_without_it(self) -> None:
+        """Covers: B346"""
+        self.capture()
+
+        code, _, err = self.from_capture("--source", "mail-work")
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("--capture", err)
+
+        code, _, err = self.run_command(
+            "radar", "add", "--kind", "wait", "--who", "Kim", "--text", "x", "--quote", QUOTE
+        )
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("--source", err)
+        self.assertEqual(self.files(), [])
+
+
 class ChangeTest(RadarCommandTest):
     def test_close_takes_an_outcome_and_reopen_undoes_it(self) -> None:
         """Covers: B331"""

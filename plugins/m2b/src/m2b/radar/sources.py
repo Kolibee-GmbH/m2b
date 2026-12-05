@@ -13,7 +13,8 @@ How far a source was read lies beside the list, one file per source,
 time of the reading, not of the last message found: a source with nothing new, read today, was
 read until today. Both only move forward.
 
-Three sources need no list: the sessions, the tasks and the pull requests, which code reads.
+Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
+captures of the inbox, from which the filing adds with `m2b radar add --capture`.
 """
 
 from __future__ import annotations
@@ -30,7 +31,8 @@ from m2b.store.base import Store, StoreError
 
 SOURCES_FILE = f"{layout.RADAR}/sources.md"
 CHECKED_FOLDER = f"{layout.RADAR}/checked"
-BUILT_IN = ("session", "tasks", "github")
+# `capture`: a capture of the inbox the filing read, for an entry ingest adds with `m2b radar add --capture`.
+BUILT_IN = ("session", "tasks", "github", "capture")
 
 _HEADING = re.compile(r"## +(?P<name>\S.*?)\s*\Z")
 _NO_OUTGOING = re.compile(r"\s*outgoing\s*:\s*none\s*\Z", re.IGNORECASE)

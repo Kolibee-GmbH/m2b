@@ -17,8 +17,9 @@ from m2b.commands.times import parse_day
 from m2b.config.errors import ConfigError
 from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
-from m2b.notes.frontmatter import NoteFormatError, parse_time
-from m2b.notes.layout import MEMORY, MEMORY_INDEX
+from m2b.handed_in import form_problem
+from m2b.notes.frontmatter import KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
+from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.radar import entries, from_session, pulls, sessions, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
@@ -416,14 +417,24 @@ def radar_add(arguments: argparse.Namespace, context: Context) -> int:
         raise UsageError("--same-as and --new exclude each other")
     store = _store(context)
     require_store_writable(store)
-    _check_source(store, arguments.source)
+    if arguments.capture is not None:
+        source, at = _from_capture(store, arguments.capture, arguments)
+    else:
+        if arguments.source is None or arguments.at is None:
+            raise UsageError("an entry names --source and --at, where and when its words were written, or --capture")
+        if arguments.source == CAPTURE_SOURCE:
+            raise UsageError(
+                "an entry from a capture is added with --capture, which checks the capture holds its words"
+            )
+        _check_source(store, arguments.source)
+        source, at = arguments.source, _time(arguments.at, "--at")
     entry = Entry(
         id="",
         kind=arguments.kind,
         who=arguments.who,
         text=arguments.text,
-        source=arguments.source,
-        at=_time(arguments.at, "--at"),
+        source=source,
+        at=at,
         level=CONFIRMED if arguments.confirmed else QUOTED,
         quotes=(arguments.quote,) if arguments.quote is not None else (),
         topic=_topic(store, arguments.topic),
@@ -444,6 +455,45 @@ def radar_add(arguments: argparse.Namespace, context: Context) -> int:
     else:
         print(added.id)
     return 0
+
+
+CAPTURE_SOURCE = "capture"
+
+
+def _from_capture(store: Store, name: str, arguments: argparse.Namespace) -> tuple[str, datetime.datetime]:
+    """Where and when the words of an entry the filing adds were written: the capture of the inbox
+    they stand in, as it was created. The filing reads every capture, a worklog note too, so code
+    checks what it may rest on: a capture in the inbox, no worklog note, its words in it."""
+    if arguments.source is not None or arguments.at is not None or arguments.confirmed:
+        raise UsageError(
+            "--capture gives the source and the time, and stands on a quote: no --source, --at or --confirmed with it"
+        )
+    if arguments.quote is None:
+        raise UsageError("an entry from a capture stands on --quote, the words as the capture holds them")
+    # As the tool holds a session's words: a quote of a word or two stands in almost any capture.
+    problem = form_problem(arguments.text, arguments.quote)
+    if problem is not None:
+        raise UsageError(problem)
+    if PurePath(name).name != name or not name.endswith(".md"):
+        raise UsageError(f"--capture names a capture of the inbox by its file name, not {name!r}")
+    relative = f"{INBOX}/{name}"
+    try:
+        note = Note.parse(store.read_text(relative))
+    except FileNotFoundError as error:
+        raise UsageError(f"no capture {name} in the inbox") from error
+    except (StoreError, UnicodeDecodeError, NoteFormatError) as error:
+        raise ProblemError(f"{relative} cannot be read: {error}") from error
+    fields = note.frontmatter
+    if fields is None:
+        raise UsageError(f"{relative} has no frontmatter; it is no capture")
+    if fields.get(KIND) == KIND_WORKLOG:
+        raise UsageError("a worklog note gives no entry: a program wrote it, the owner said none of it")
+    if entries.normalized(arguments.quote) not in entries.normalized(note.body):
+        raise UsageError(f"the quote does not stand in {name}; copy the words as the capture holds them")
+    created = read_created(fields)
+    if created is None or not created.has_offset:
+        raise UsageError(f"{relative} has no created time with its offset; run m2b ingest normalize first")
+    return CAPTURE_SOURCE, created.value
 
 
 def radar_close(arguments: argparse.Namespace, context: Context) -> int:

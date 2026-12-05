@@ -300,6 +300,25 @@ no other options. A capture with `follow_up`, or whose `tasks` already hold its 
 gets no other task: that task was made with the day the owner gave, so there is nothing to check
 or to report about it.
 
+**Who owes whom.** Where `m2b ingest list` says `"radar": true`, a capture that only says that
+someone owes the owner something or the owner owes someone, with no work of the owner's going on
+("the export waits for Kim Lee's sign-off", "I still owe Dana the offer"), becomes no line under
+`## Current`: it goes on the radar, in its own Bash call, after the capture's tasks are made (Tasks,
+above): an entry with a day takes the capture's task as its own, so a promise keeps one task.
+
+```bash
+m2b radar add --capture <file> --kind wait --who "Kim Lee" --text "Her sign-off for the export" --quote "<words>"
+```
+
+`--kind` is `promise` for what the owner owes someone, `wait` for what someone owes the owner,
+`ask` for what someone asks of the owner; `--quote` is at least three words copied as the capture
+holds them; `--due YYYY-MM-DD` for a promise and `--follow-up YYYY-MM-DD` for a wait where the
+capture names a day; `--topic` where a topic fits it as for a fact. A capture that tells of work
+going on and of someone owed both gives its Current line for the work and its entry for the rest.
+The command refuses words the capture does not hold and a worklog note: such a capture files as
+it would without the radar. Where `"radar"` is false, nothing changes: the paragraph on Current
+holds.
+
 **Refs.** Each URL in the text:
 
 ```bash

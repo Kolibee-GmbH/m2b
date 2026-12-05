@@ -432,8 +432,13 @@ def _parser() -> argparse.ArgumentParser:
     radar_add.add_argument("--who", required=True, help="the other side: a person, a role or a session")
     radar_add.add_argument("--text", required=True, help="what it is about, one line")
     radar_add.add_argument("--quote", help="the words it stands on, as written")
-    radar_add.add_argument("--source", required=True, help="where the words were read")
-    radar_add.add_argument("--at", required=True, help="when they were written, with offset: 2026-11-28T14:02:00+01:00")
+    radar_add.add_argument("--source", help="where the words were read; needed without --capture")
+    radar_add.add_argument(
+        "--at", help="when they were written, with offset: 2026-11-28T14:02:00+01:00; needed without --capture"
+    )
+    radar_add.add_argument(
+        "--capture", help="a capture of the inbox the words stand in, by its file name: its source and time"
+    )
     radar_add.add_argument("--topic", help="a topic of the distillate, as its heading names it")
     radar_add.add_argument("--due", help="YYYY-MM-DD: the day a promise is due")
     radar_add.add_argument("--follow-up", help="YYYY-MM-DD: the day to look whether a wait came")

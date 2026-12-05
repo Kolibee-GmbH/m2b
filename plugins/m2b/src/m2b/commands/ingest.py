@@ -64,7 +64,7 @@ def ingest_normalize(arguments: argparse.Namespace, context: Context) -> int:
 def ingest_list(arguments: argparse.Namespace, context: Context) -> int:
     """What the fenced model reads first: the store's path for its Read rules, the language for the
     titles it writes, the owner's name for what a capture says in the first person, whether it runs
-    inside a curation run, and the captures waiting."""
+    inside a curation run, whether it files on the radar, and the captures waiting."""
     config = load_machine_config(context.machine)
     store = configured_store(config, context.machine)
     report = ingest.pending(store)
@@ -76,6 +76,8 @@ def ingest_list(arguments: argparse.Namespace, context: Context) -> int:
                 "language": language_for_clients(owner_profile),
                 "owner": owner_profile.owner if owner_profile is not None else None,
                 "curation_run": context.environ.get(CURATION_RUN_VARIABLE) == "1",
+                # Whether this machine offers the radar: a capture that only says who owes whom goes there.
+                "radar": config.radar.add,
                 "captures": [
                     {
                         "file": capture.file,

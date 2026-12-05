@@ -171,7 +171,7 @@ class SourcesTest(RadarViewTest):
             ],
         )
         self.assertIn("what you sent is under mail/sent/", answer["sources"][0]["text"])
-        self.assertEqual(answer["built_in"], ["session", "tasks", "github"])
+        self.assertEqual(answer["built_in"], ["session", "tasks", "github", "capture"])
 
     def test_a_heading_in_any_script_is_a_source_and_one_that_repeats_a_name_is_named(self) -> None:
         """Covers: B333"""
