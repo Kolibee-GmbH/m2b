@@ -917,6 +917,44 @@ class ModelSandboxTest(unittest.TestCase):
         self.assertIn("content", e2e.watch_problem({**whole, "content": "("}, ["one"]) or "")
         self.assertIsNotNone(e2e.watch_problem("waiting", ["one"]))
 
+    def answered(self, **more: Any) -> dict[str, Any]:
+        answer = {"screen": "Do you want to proceed?", "keys": "\r"}
+        return self.session(
+            ["add it", "thanks"],
+            **{"env": {"CLAUDE_INTERACTIVE_MODE": "dialog"}, "answer": answer, "turn_seconds": 5, **more},
+        )
+
+    def test_an_answered_session_types_the_answer_when_the_dialog_is_drawn_and_its_turns_go_on(self) -> None:
+        granted = {"run": ["test", "-e", "granted"], "cwd": "repo-a"}
+        self.given([self.answered(), granted])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
+    def test_an_answer_whose_screen_never_comes_fails_and_names_it(self) -> None:
+        self.given([self.answered(env={})])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("never drew 'Do you want to proceed?'", out)
+
+    def test_a_step_names_the_scenario_s_own_folder_for_a_file_it_brings(self) -> None:
+        self.given([{"run": ["test", "-f", "{scenario}/model.json"]}])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
+    def test_an_answer_takes_a_screen_text_and_keys(self) -> None:
+        whole = {"screen": "Do you want to proceed?", "keys": "\r"}
+        self.assertIsNone(e2e.answer_problem(whole))
+        for missing in whole:
+            partial = {name: value for name, value in whole.items() if name != missing}
+            self.assertIn(missing, e2e.answer_problem(partial) or "")
+        self.assertIsNotNone(e2e.answer_problem("Do you want to proceed?"))
+
     def test_a_session_without_a_login_is_reported_as_a_missing_token_not_as_a_failed_scenario(self) -> None:
         self.given([self.session(["run scripts/check"], env={"CLAUDE_INTERACTIVE_MODE": "logged-out"})])
 

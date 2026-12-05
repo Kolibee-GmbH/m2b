@@ -41,6 +41,7 @@ adds to it: how a model step files, or how Claude Code passes things on. That is
 | `E41-project-elsewhere` | no | promise 6: a session in another repository knows where a kept project lies |
 | `E42-words-kept` | no | promise 4: the fact file behind a distillate line points to the note with the owner's words |
 | `E45-session-waits` | no | a real session that asks for a permission is written by the band as waiting on a permission prompt, the file the radar reads |
+| `E47-screenshot-promise` | no | a promise whose words stand only in a screenshot reaches the radar through Claude Code's permission dialog, as `confirmed`, never as `quoted` |
 
 Checked once, not twice:
 
@@ -54,6 +55,9 @@ Checked once, not twice:
   reads an interactive session; `E35` and `E36` check only what the third repository runs.
 - The band's tests check what the band writes for each state the session info gives; `E45` checks
   only that a real Claude Code gives the state `waiting` on a `permission prompt` while it asks.
+- The band's tests check the radar tool's verdict for each call and that a refused call reaches no
+  command; `E47` checks only that a real model reads the picture and that a real Claude Code asks
+  in its dialog before the call with the yes runs.
 - The unit tests check that the distillate is cut at 8 KB and that the lessons have a block of their
   own; `E39` checks only what Claude Code hands the session.
 - `E6` and `E10` check how a run reports a failed or a denied step. A promise case that runs a

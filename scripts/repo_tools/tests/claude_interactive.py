@@ -10,7 +10,9 @@ command ``scripts/check``, and the record of the turn's end. ``/exit`` ends it.
 Code's message for a session without a login and ends the turn without an answer, and ``asks`` waits
 on a permission prompt: it writes the file m2b's mod writes for a waiting session under
 ``$M2B_HOME/.local/state/m2b/sessions/`` and leaves the turn open; an Escape typed then refuses, and
-leaves a file ``refused`` in the session's folder as the sign.
+leaves a file ``refused`` in the session's folder as the sign. ``dialog`` asks once, before the first answer, as
+Claude Code's permission dialog does ("Do you want to proceed?"), and reads the next line as the
+reply: an empty one (Enter on "1. Yes") leaves a file ``granted`` in the session's folder.
 
 Usage: python3 claude_interactive.py <claude arguments...>
 """
@@ -35,6 +37,7 @@ def main() -> None:
     transcript = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / "-sb-test-fake" / f"{session}.jsonl"
     transcript.parent.mkdir(parents=True, exist_ok=True)
     print("\u276f ", end="", flush=True)
+    asked = False
     for line in sys.stdin:
         typed = line.strip()
         if typed.startswith(ESCAPE):
@@ -47,6 +50,12 @@ def main() -> None:
         if mode == "asks":
             _write_waiting(session)
             continue
+        if mode == "dialog" and not asked:
+            asked = True
+            # Drawn as Claude Code draws it: the cursor moves where a plain program draws a space.
+            print("Do\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?\n\u276f 1. Yes\n  2. No", flush=True)
+            if sys.stdin.readline().strip() == "":
+                Path("granted").touch()
         records = [_record("user", cwd, session, message={"role": "user", "content": typed}, origin={"kind": "human"})]
         if mode == "logged-out":
             print(NOT_LOGGED_IN, flush=True)

@@ -8,7 +8,7 @@
   <a href="https://github.com/Kolibee-GmbH/m2b/releases"><img src="https://img.shields.io/github/v/release/Kolibee-GmbH/m2b?style=flat-square" alt="Release"></a>
   <a href="https://github.com/Kolibee-GmbH/m2b/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kolibee-GmbH/m2b/ci.yml?branch=main&style=flat-square&label=CI" alt="CI on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/Claude%20Code-2.1.319%2B-c96442?style=flat-square" alt="Claude Code 2.1.319 or later">
+  <img src="https://img.shields.io/badge/Claude%20Code-2.1.326%2B-c96442?style=flat-square" alt="Claude Code 2.1.326 or later">
   <img src="https://img.shields.io/badge/Python-3.9%2B-3776ab?style=flat-square" alt="Python 3.9 or later">
   <br>
   <a href="https://github.com/TeleAI-UAGI/Awesome-Agent-Memory"><img src="https://awesome.re/mentioned-badge-flat.svg" alt="Mentioned in Awesome Agent Memory"></a>
@@ -297,7 +297,7 @@ overwrites a store that exists: pointed at a folder another machine already uses
 [Getting started](docs/getting-started.md) walks through it, including a first run without Claude
 Code.
 
-**Requirements:** macOS 14 or newer, or Linux; not Windows. Claude Code 2.1.319 or newer, logged
+**Requirements:** macOS 14 or newer, or Linux; not Windows. Claude Code 2.1.326 or newer, logged
 in, and Python 3.9 or newer as `python3`. On a fresh Mac, `python3` comes with the Command Line
 Tools: `xcode-select --install`. Apple Reminders, Calendar and iCloud Drive are optional; without
 them the store is a plain folder and tasks are Markdown files. For Apple Reminders:

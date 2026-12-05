@@ -57,7 +57,12 @@ reading of sessions passes over every transcript of a headless run. ``turn_secon
 file the glob finds holds the content, and types the keys there before the session ends: a turn that
 waits on a permission prompt never ends, and the Enter of the next turn would grant it, so an Escape
 in ``then`` refuses. ``{m2b_home}`` in the glob is the scenario's ``M2B_HOME``, where m2b's mod writes
-the file of a session that waits.
+the file of a session that waits. ``"answer": {"screen": "<text>", "keys": "<keys>"}`` types its keys
+once, in whichever turn Claude Code draws the text, and the turn goes on to its end: the person's
+reply to a permission dialog, which a model may raise in one turn or the next. The text is matched
+without its spaces, because Claude Code moves the cursor where a space would stand; a session that
+never draws it fails. ``{scenario}`` in any argument is the scenario's own folder, for a file it
+brings, such as a picture.
 
 A ``model.json`` can hold ``"wordings": [{"<name>": "<text>", ...}, ...]``: three ways to say what
 the owner says, one marked ``"language": "de"``. A run plays one of them, ``{name}`` put in for its
@@ -98,7 +103,7 @@ from m2b.paths import HOME_VARIABLE, MachinePaths, machine_paths
 from m2b.sessions import Prompt, read_sessions
 
 from repo_tools import REPO_ROOT
-from repo_tools.terminal import TerminalError, Wait, record_timed
+from repo_tools.terminal import Reply, TerminalError, Wait, record_timed
 
 SCENARIO_ROOT = REPO_ROOT / "tests" / "e2e"
 CORE_PLUGIN = REPO_ROOT / "plugins" / "m2b"
@@ -152,6 +157,9 @@ TYPING_PAUSE_SECONDS = 1
 # permission closes the dialog and ends the turn first.
 WATCH_SETTLE_SECONDS = 3
 WATCH_KEYS = ("glob", "content", "then")
+ANSWER_KEYS = ("screen", "keys")
+# Claude Code draws a permission dialog before it takes keys: an Enter typed at once is lost.
+ANSWER_SETTLE_SECONDS = 1
 # Claude Code draws its prompt with this sign once the session takes input.
 PROMPT_SIGN = "\u276f".encode()
 TURN_END_SUBTYPE = "turn_duration"
@@ -522,8 +530,9 @@ def _run_session(
 ) -> str | None:
     """Runs Claude Code interactively in ``folder`` and types the step's turns, each once the turn
     before has ended in the transcript, or, for a step with a ``watch``, its one turn and the watch's
-    keys once the watched file holds its content; a problem, or None. A session that says it is not
-    logged in raises ``NotLoggedInError``."""
+    keys once the watched file holds its content; a problem, or None. A step with an ``answer`` types
+    its keys once, in whichever turn Claude Code draws its screen text, and fails when it never does.
+    A session that says it is not logged in raises ``NotLoggedInError``."""
     claude_config = Path(environment[CLAUDE_CONFIG_VARIABLE])
     trust_folder(claude_config, folder)
     turns = [str(turn) for turn in step.get("turns", [])]
@@ -539,10 +548,17 @@ def _run_session(
     else:
         waits = _turns_to_their_ends(turns, claude_config / "projects", folder, turn_seconds)
     waits += [Wait(TYPING_PAUSE_SECONDS, ENTER), Wait(SESSION_EXIT_SECONDS)]
+    answer = step.get("answer")
+    replies: list[Reply] = []
+    if answer is not None:
+        problem = answer_problem(answer)
+        if problem:
+            return problem
+        replies = [Reply(answer["screen"].encode(), answer["keys"], ANSWER_SETTLE_SECONDS)]
     command = ["claude", *(_with_saved(str(argument), saved) for argument in step["session"])]
     account = account_in(environment)
     try:
-        recording = record_timed(command, folder, environment, SESSION_ROWS, SESSION_COLUMNS, waits)
+        recording = record_timed(command, folder, environment, SESSION_ROWS, SESSION_COLUMNS, waits, replies)
     except TerminalError as error:
         drawn = redacted(error.drawn, account)
         if _not_logged_in(drawn):
@@ -554,6 +570,19 @@ def _run_session(
     # Only the last wait may end early: the session ends there, after the command that ends it.
     if len(recording.typed_at) < len(waits) - 1:
         return f"Claude Code ended before its last turn; it drew last: {_last_lines(drawn)}"
+    if replies and not recording.replied:
+        return f"Claude Code never drew {replies[0].text.decode()!r}; it drew last: {_last_lines(drawn)}"
+    return None
+
+
+def answer_problem(answer: Any) -> str | None:
+    """What is wrong with a session step's ``answer``, or None: the text of the screen it answers, such
+    as a permission dialog's question, and the keys that answer it."""
+    if not isinstance(answer, dict):
+        return f"an answer is an object with {', '.join(ANSWER_KEYS)}"
+    for key in ANSWER_KEYS:
+        if not isinstance(answer.get(key), str) or not answer[key]:
+            return f"an answer needs {key!r} as text"
     return None
 
 
@@ -805,7 +834,7 @@ def run_scenario(
             json.dumps(isolated_machine_config(store, level, location.backend), indent=2) + "\n", encoding="utf-8"
         )
 
-        saved = {"store": str(store), "m2b_home": str(home)}
+        saved = {"store": str(store), "m2b_home": str(home), "scenario": str(scenario.resolve())}
         environment = dict(environ)
         environment[HOME_VARIABLE] = str(home)
         environment["M2B_CORE_ROOT"] = str(plugin)

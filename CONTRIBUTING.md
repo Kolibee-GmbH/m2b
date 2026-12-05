@@ -170,6 +170,7 @@ scripts/e2e --level model E40-task-on-friday                # after a change to 
 scripts/e2e --level model E41-project-elsewhere             # after a change to ingest or the topics
 scripts/e2e --level model E42-words-kept                    # after a change to ingest or the note tool
 scripts/e2e --level model E45-session-waits                 # after each Claude Code minor update
+scripts/e2e --level model E47-screenshot-promise            # the same, and after a change to the radar tool
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -207,11 +208,24 @@ the Bash commands of the turn before it. A turn that asks for a permission never
 of a next turn would grant it; a step with `"watch": {"glob": "...", "content": "...", "then":
 "..."}` has one turn, which ends once a file the glob finds holds the content, and the keys of
 `then` are typed there (an Escape refuses). `{m2b_home}` in the glob is the scenario's `M2B_HOME`.
+A step with `"answer": {"screen": "...", "keys": "..."}` keeps its turns and types the keys once,
+a second after Claude Code draws the text, in whichever turn that is, and fails when it never draws
+it: the person's reply to a permission dialog that a model may raise in one turn or the next. The
+text is matched without its spaces, because Claude Code moves the cursor where a space would stand.
+`{scenario}` in any argument is the scenario's own folder, for a file it brings.
 
 `E45-session-waits` asks a session in the default permission mode for a shell command that creates
 a file. It passes when the band writes the session's file with the status `waiting` on a
 `permission prompt` while Claude Code asks, and the file the command would create is missing after
 the Escape. One turn on Haiku, bounded at three minutes, because the band looks every 30 seconds.
+
+`E47-screenshot-promise` shows a session an invented screenshot of a chat in which the owner
+promises slides by Monday, and asks it to put the promise on the radar. The words stand only in a
+picture, so the tool takes them only with the person's yes: Claude Code asks in its permission
+dialog, Enter on its first choice answers, and the radar holds one promise with `level: confirmed`
+and none with `level: quoted`. Built-in tools other than Read are left out, so the only dialog is
+the radar's. The picture is drawn from `screenshot.svg` with `qlmanage -t` and cropped with `sips`.
+Two turns on Haiku, the second the yes for a session that asks in its answer first.
 
 `E35-correction-kept` and `E36-correction-read` are the cases of the promise that a correction
 you keep you do not repeat. In two invented repositories the owner asks for the checks and corrects

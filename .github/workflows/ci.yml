@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # The version the README names as the minimum; the manifest and band checks run against it.
-  CLAUDE_CODE_VERSION: 2.1.319
+  CLAUDE_CODE_VERSION: 2.1.326
 
 jobs:
   check:

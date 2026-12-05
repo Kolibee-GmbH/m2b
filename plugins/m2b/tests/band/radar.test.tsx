@@ -29,9 +29,10 @@ function called($: Engine, args: Record<string, unknown>) {
   return $.tool.call({ tool: RADAR, ...args } as Parameters<Engine['tool']['call']>[0])
 }
 
+/** The error the model reads: a deny at `tool.run` comes back as the call's error, as a tool's own. */
 function errorOf(answer: unknown): string {
-  expect(answer).toHaveProperty('deny')
-  return String((answer as { deny: unknown }).deny)
+  expect(answer).toHaveProperty('isError', true)
+  return String((answer as { text: unknown }).text)
 }
 
 function resultOf(answer: unknown): string {
@@ -168,4 +169,13 @@ test('a command that ends well without a line is answered as done', async ($, on
   fake.radarAnswer = ok('')
   await start($, on, fake)
   expect(resultOf(await called($, SLIDES))).toBe('done')
+})
+
+test('a call with the yes that the check refuses never reaches the command', async ($, on) => {
+  // Covers: B340
+  const fake = radarOn()
+  await start($, on, fake)
+  fake.coreVerdict = { decision: 'allow', rule: 'mcp__m2b__radar' }
+  expect(errorOf(await called($, CONFIRMED))).toContain('nobody can be asked')
+  expect(fake.radarCalls).toEqual([])
 })

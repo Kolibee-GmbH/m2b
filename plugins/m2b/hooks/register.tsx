@@ -2538,8 +2538,10 @@ export const register: Register = on => {
   )
 
   // Offered only where the owner turned `radar.add` on. A session that started before they turned
-  // it off still has the tool, and the command refuses.
-  on('tool.call', { tool: RADAR_TOOL_NAME }, async ($, e, next) => {
+  // it off still has the tool, and the command refuses. Served at `tool.run`, which comes after the
+  // permission check: a call with the person's yes runs only once they said it in the dialog that
+  // `tool.check` asks for. A tool answered at `tool.call` runs ahead of that check, unasked.
+  on('tool.run', { tool: RADAR_TOOL_NAME }, async ($, e, next) => {
     if (await isCurationRun($)) {
       return next(e)
     }
