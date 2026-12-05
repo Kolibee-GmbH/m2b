@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import sys
 from pathlib import Path, PurePath
 from typing import Any
@@ -18,7 +19,7 @@ from m2b.config.store_settings import require_store_writable
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
-from m2b.radar import entries, pulls, sessions, view
+from m2b.radar import entries, from_session, pulls, sessions, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
@@ -307,6 +308,36 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
         print(
             f"m2b: {arguments.source}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr
         )
+    return 0
+
+
+# A call is a few hundred characters; the command reads no more than this.
+FROM_SESSION_INPUT = 64 * 1024
+
+
+def radar_from_session(arguments: argparse.Namespace, context: Context) -> int:
+    """One call of a session's tool, read as JSON from standard input: an entry added or closed."""
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
+    written = sys.stdin.buffer.read(FROM_SESSION_INPUT + 1)
+    try:
+        if len(written) > FROM_SESSION_INPUT:
+            raise ValueError("longer than a call")
+        raw = json.loads(written.decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise UsageError("m2b radar from-session reads one JSON object from standard input") from error
+    if config.radar.add:
+        require_store_writable(store)
+    topics = tuple(block.topic.name for block in split_topics(_distillate(store)).blocks)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    try:
+        action, done = from_session.take(store, config, context.machine, context.environ, raw, now, topics)
+    except from_session.FromSessionError as error:
+        raise ProblemError(str(error)) from error
+    if action == "close":
+        print(f"closed {done.entry_id}")
+    else:
+        print(f"added {done.entry_id}" if done.is_new else f"exists as {done.entry_id}; nothing added")
     return 0
 
 

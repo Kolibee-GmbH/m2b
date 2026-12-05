@@ -75,17 +75,27 @@ def refuse_forbidden_machine_config_change(context: Context, key: str, value: ob
         unusable = store_path.problem(path)
         if unusable is not None and _curates_at(context, path, value):
             raise UsageError(unusable)
-    if _lets_sessions_hand_in(key, value) and context.environ.get(CLAUDE_CODE_VARIABLE):
-        raise UsageError(
-            f"{handed_in.SWITCH} is turned on in a terminal of your own, outside Claude Code: with it a session "
-            "hands in proposals with words from what its agent read, and no session turns that on"
-        )
+    if not context.environ.get(CLAUDE_CODE_VARIABLE):
+        return
+    for switch, what in SESSION_SWITCHES.items():
+        if _turns_on(switch, key, value):
+            raise UsageError(
+                f"{switch} is turned on in a terminal of your own, outside Claude Code: with it {what}, "
+                "and no session turns that on"
+            )
 
 
-def _lets_sessions_hand_in(key: str, value: object) -> bool:
-    """Whether this call turns handing in on, under the key itself or with the whole section."""
-    section, _, setting = handed_in.SWITCH.partition(".")
-    if key == handed_in.SWITCH:
+# The switches that let a session write by itself; no session turns one on.
+SESSION_SWITCHES = {
+    handed_in.SWITCH: "a session hands in proposals with words from what its agent read",
+    "radar.add": "a session adds to the radar and closes its entries by itself",
+}
+
+
+def _turns_on(switch: str, key: str, value: object) -> bool:
+    """Whether this call turns the switch on, under the key itself or with the whole section."""
+    section, _, setting = switch.partition(".")
+    if key == switch:
         return value is True
     return key == section and isinstance(value, dict) and value.get(setting) is True
 

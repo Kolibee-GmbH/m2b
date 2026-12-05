@@ -464,6 +464,10 @@ def _parser() -> argparse.ArgumentParser:
         "the sources the list names and how far each was read",
         json_flag=True,
     )
+    radar_from = _command(
+        radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
+    )
+    radar_from.add_argument("input", choices=("-",), help="- : one JSON object on standard input")
     radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
     radar_checked.add_argument("source", help="a source's name as `m2b radar sources` gives it")
     radar_checked.add_argument("--until", required=True, help="the time up to which the source was read, with offset")

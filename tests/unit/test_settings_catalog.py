@@ -204,6 +204,7 @@ class CatalogTest(unittest.TestCase):
                 "curation.read_sessions",
                 "curation.run_after_answers",
                 "language",
+                "radar.add",
                 "radar.github",
                 "sessions.propose",
             ],
@@ -282,6 +283,7 @@ class CatalogTest(unittest.TestCase):
                 (catalog.MACHINE, "curation.read_sessions"),
                 (catalog.MACHINE, "sessions.propose"),
                 (catalog.MACHINE, "radar.github"),
+                (catalog.MACHINE, "radar.add"),
                 (catalog.MACHINE, "distillate.skip_under"),
             ),
         )

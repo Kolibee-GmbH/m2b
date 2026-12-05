@@ -147,6 +147,7 @@ the same words read twice are one entry.
 | `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came or that were not held against their source for three days |
 | `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`) |
 | `m2b radar checked <source> --until <time> [--outgoing-until <time>]` | moves how far a source was read forward, never back |
+| `m2b radar from-session -` | one call of a session's tool, as JSON on standard input: adds an entry on words that stand in the session, typed, pasted or in a tool's result, or on your yes, and closes one with the words that show it; off until `radar.add` is on, at most 10 entries a session |
 
 `--source` of an entry is a heading of `radar/sources.md` as `m2b radar sources` writes it, or a
 built-in source.

@@ -224,25 +224,7 @@ def hand_in(
 ) -> Outcome:
     """Checks the proposal against its session and adds its file; a ``RefusedError`` says why it did not."""
     require_on(config, environ)
-    found = _session(environ, given.session)
-    _refuse_work_left_out(found, store, config, machine, environ, now)
-    store_folders = _spellings_of(store)
-    holding = [
-        index
-        for index, place in enumerate(found.places)
-        if not _gives_back_the_memory(place, store_folders)
-        and next(_starts_of(given.quote, place.text), None) is not None
-    ]
-    if not holding:
-        raise RefusedError(
-            "nothing handed in: the words do not stand in this session as given; "
-            f"copy at least {glean.QUOTE_WORDS} whole words as they stand in one text"
-        )
-    if any(_is_a_credential_there(given.quote, found.places[index]) for index in holding):
-        raise RefusedError("nothing handed in: the quote holds what looks like a credential, which is not kept")
-    sources = {index: _source_of(given.quote, found, index) for index in holding}
-    chosen = min(holding, key=lambda index: _SOURCES.index(sources[index]))
-    place, source = found.places[chosen], sources[chosen]
+    place, source = locate(store, config, machine, environ, given.session, given.quote, now)
     proposal = HandedIn(
         given.kind,
         given.text,
@@ -256,6 +238,66 @@ def hand_in(
         given.due,
     )
     return _add(store, proposal)
+
+
+def form_problem(text: str, quote: str | None) -> str | None:
+    """What is wrong with the form of a one-line text and a quote, as ``parse`` checks them for a
+    proposal, or None; ``quote`` None checks the text alone. The radar's tool holds its words to it."""
+    if quote is not None and (not quote or len(quote.split()) < glean.QUOTE_WORDS or len(quote) > QUOTE_LENGTH):
+        return (
+            f"the quote is at least {glean.QUOTE_WORDS} words and at most {QUOTE_LENGTH} characters, "
+            "copied as they stand"
+        )
+    both = text + (quote or "")
+    if _hides_something(both):
+        return "the text or the quote holds a character that hides or reorders text"
+    if redact(text) != text or (quote is not None and redact(quote) != quote):
+        return "the text or the quote holds what looks like a credential, which is not kept"
+    return None
+
+
+def refuse_left_out(
+    store: Store,
+    config: MachineConfig,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    session: str,
+    now: datetime.datetime,
+) -> None:
+    """Refuses a session that has no transcript here, or worked where m2b does not read; nothing else."""
+    _refuse_work_left_out(_session(environ, session), store, config, machine, environ, now)
+
+
+def locate(
+    store: Store,
+    config: MachineConfig,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    session: str,
+    quote: str,
+    now: datetime.datetime,
+) -> tuple[Place, str]:
+    """Where ``quote`` stands in ``session``, and in which kind of text: the checks above, from the
+    session to the credential, each a ``RefusedError`` that says why not. The radar's tool asks the
+    same of the words an entry stands on."""
+    found = _session(environ, session)
+    _refuse_work_left_out(found, store, config, machine, environ, now)
+    store_folders = _spellings_of(store)
+    holding = [
+        index
+        for index, place in enumerate(found.places)
+        if not _gives_back_the_memory(place, store_folders) and next(_starts_of(quote, place.text), None) is not None
+    ]
+    if not holding:
+        raise RefusedError(
+            "nothing handed in: the words do not stand in this session as given; "
+            f"copy at least {glean.QUOTE_WORDS} whole words as they stand in one text"
+        )
+    if any(_is_a_credential_there(quote, found.places[index]) for index in holding):
+        raise RefusedError("nothing handed in: the quote holds what looks like a credential, which is not kept")
+    sources = {index: _source_of(quote, found, index) for index in holding}
+    chosen = min(holding, key=lambda index: _SOURCES.index(sources[index]))
+    return found.places[chosen], sources[chosen]
 
 
 def read(name: str, text: str) -> HandedIn:
