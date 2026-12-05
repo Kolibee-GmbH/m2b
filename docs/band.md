@@ -514,14 +514,15 @@ written, and the list is read again when it has ended. Every other setting is sh
 command or the skill that changes it; this view has no field to type into and changes no path, no
 program and no time limit.
 
-`sessions.propose`, titled `Sessions hand in proposals`, is the one switch a session's shell
-does not turn on: the command refuses where `CLAUDECODE` is set, as Claude Code sets it there. A
-press on its `on` does turn it on. Where the pane is drawn in a terminal, in the desktop app or
+`sessions.propose`, titled `Sessions hand in proposals`, and `radar.add`, titled `Sessions add to
+the radar`, are the two switches a session's shell does not turn on: the command refuses where
+`CLAUDECODE` is set, as Claude Code sets it there. A press on its `on` does turn either on. Where the pane is drawn in a terminal, in the desktop app or
 in VS Code, `on` is a button, below a line that says so, and the press waits its five seconds
 like every other; the band then runs the command with that variable empty, for this one press
 and no other. In the mobile app, and on a surface the band does not know, `on` is text and no
 button, and the line names the command for a terminal of your own. On every surface the setting
-says that every machine sharing the store needs an m2b that knows handing in; where it is on,
+of handing in says that every machine sharing the store needs an m2b that knows handing in; where
+one is on,
 `off` is a button, and a line says that a session gets the tool when it starts or its plugins
 are reloaded. Nothing checks who made a press: what it rests on, and what it does not hold
 against, is in [Security](../SECURITY.md#what-a-session-hands-in).
@@ -1044,10 +1045,37 @@ still has the tool, and the command refuses. In a curation run the tool does not
 
 **Permission.** A call runs without a question, as a search does, under the same conditions: no
 rule, hook, setting or organization limit decided otherwise. A rule for the tool's name
-(`mcp__m2b__propose`, or `mcp__m2b` for all three) applies, and so does a rule you set for the
-command: with `Bash(m2b proposals:*)` in `permissions.ask` or `deny`, the tool asks or is refused.
-That pattern also covers `m2b proposals keep` and `drop`, so an `ask` rule meant for those makes
-every call of the tool ask.
+(`mcp__m2b__propose`, or `mcp__m2b` for all of m2b's tools) applies, and so does a rule you set for
+the command: with `Bash(m2b proposals:*)` in `permissions.ask` or `deny`, the tool asks or is
+refused. That pattern also covers `m2b proposals keep` and `drop`, so an `ask` rule meant for those
+makes every call of the tool ask.
+
+Where `radar.add` is on too, the tool offers three kinds, without `commitment` and without `due`:
+what you promised someone goes to the radar.
+
+## Adding to the radar, a tool you turn on
+
+With `radar.add` set to `true` in the machine config
+([Configuration](configuration.md#configjson-this-machine)), the mod gives the model one more tool:
+
+| Tool | Runs | Takes |
+|---|---|---|
+| `mcp__m2b__radar` | `m2b radar from-session -`, one JSON object on standard input | `action` `add`: `kind` (`promise`, `ask` or `wait`), `who`, `text`, `quote`, optionally `topic`, `due`, `follow_up`; `action` `close`: `id`, `outcome`, `evidence`; on either, `confirmed: true` with your yes in place of the words |
+
+The model calls it by itself, beside the task, when the session shows a promise of yours, a
+request to you or something you wait on, in what you typed or pasted or in what it read for you.
+The mod adds the session's id and passes on only the tool's fields; the command checks the rest
+([Commands](commands.md#the-radar)): the words stand in the session, never only in Claude's own
+answer, a session adds ten at most, and a session that worked where m2b does not read adds
+nothing. Where the words do not stand, the tool's answer tells the model to ask you, and with your
+yes it calls again with `confirmed: true`. Only the main conversation adds. The mod reads the
+setting when a session starts, as for handing in.
+
+**Permission.** A call without `confirmed` runs without a question, as a proposal is handed in,
+under the same rules, and a rule you set for `Bash(m2b radar:*)` holds for it. A call with
+`confirmed: true` is put to you every time, also where a rule would let it run: the yes is yours to
+give. A deny stands, your rule for the command among them; where nobody can be asked, in a session
+without a person, the call is refused, and so is a yes from a subagent.
 
 ## The status line
 

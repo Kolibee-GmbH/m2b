@@ -201,7 +201,15 @@ import {
   ONLY_THE_MAIN_CONVERSATION,
   PROPOSE_COMMAND_LINE,
   PROPOSE_TOOL,
+  PROPOSE_TOOL_BESIDE_THE_RADAR,
   PROPOSE_TOOL_NAME,
+  RADAR_TOOL,
+  RADAR_TOOL_NAME,
+  ONLY_THE_MAIN_CONVERSATION_ADDS,
+  NOT_DONE_ON_THE_RADAR,
+  isRadarAddOn,
+  radarTool,
+  radarVerdictFor,
   SEARCH_TOOL,
   SEARCH_TOOL_NAME,
   isHandingInOn,
@@ -1178,7 +1186,7 @@ async function settleSetting($: EngineInterface, token: string): Promise<void> {
     // The write does not wait for it.
     focusMoved = focusOffTheValues($)
     // `--`: a key and a value are handed on as the core named them, whatever they begin with.
-    const from = write.isTurningHandingInOn ? BY_THE_PERSONS_PRESS : FROM_A_SESSION
+    const from = write.isTurningSessionSwitchOn ? BY_THE_PERSONS_PRESS : FROM_A_SESSION
     const outcome = await runM2b($, ['settings', 'set', '--', write.key, write.argument], WRITE_TIMEOUT_MS, undefined, from)
     refused = outcome.ok ? null : outcome.error
   } catch (error) {
@@ -2324,7 +2332,9 @@ export const register: Register = on => {
         // Without the command the band still runs; the skills note and search the same way.
       }
     }
-    const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [PROPOSE_TOOL] : [])]
+    const radarOn = await isRadarAddOn($)
+    const propose = radarOn ? PROPOSE_TOOL_BESIDE_THE_RADAR : PROPOSE_TOOL
+    const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [propose] : []), ...(radarOn ? [RADAR_TOOL] : [])]
     for (const tool of tools) {
       try {
         await $.tool.register(tool)
@@ -2526,6 +2536,19 @@ export const register: Register = on => {
   on('tool.check', { tool: PROPOSE_TOOL_NAME }, async ($, e, next) =>
     verdictFor($, e, await next(e), PROPOSE_COMMAND_LINE),
   )
+
+  // Offered only where the owner turned `radar.add` on. A session that started before they turned
+  // it off still has the tool, and the command refuses.
+  on('tool.call', { tool: RADAR_TOOL_NAME }, async ($, e, next) => {
+    if (await isCurationRun($)) {
+      return next(e)
+    }
+    const refusal =
+      e.agentId === undefined ? await notSetUpLine($, NOT_DONE_ON_THE_RADAR) : ONLY_THE_MAIN_CONVERSATION_ADDS
+    const answer = refusal === null ? await radarTool($, e) : { error: refusal }
+    return 'error' in answer ? { deny: answer.error } : { result: answer.text }
+  })
+  on('tool.check', { tool: RADAR_TOOL_NAME }, async ($, e, next) => radarVerdictFor($, e, await next(e)))
 
   // The person's close on the review, a search or the proposals leads back to the view the pane
   // starts in: answered here without `next`, the pane stays open. On the start view it closes, and

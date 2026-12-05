@@ -12,6 +12,7 @@ export const NOW = Date.parse('2026-03-14T17:30:00Z')
 export const SESSION_ID = '0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c'
 /** A machine config in which the owner turned handing in on. */
 export const HANDING_IN_ON = JSON.stringify({ version: 1, sessions: { propose: true } })
+export const RADAR_ADD_ON = JSON.stringify({ version: 1, radar: { add: true } })
 
 export const ENGINES_OWN_DRAWING = 'engine'
 
@@ -336,6 +337,10 @@ export class FakeM2b {
   readonly handedIn: string[] = []
   /** How `m2b proposals add` ends. */
   handInAnswer: ProcessRunResult = ok('handed in; go on with the task\n')
+  /** What `m2b radar from-session` was handed: standard input and the variables, one entry per call. */
+  readonly radarCalls: { stdin: string; env: Record<string, string> | undefined }[] = []
+  /** How `m2b radar from-session` ends. */
+  radarAnswer: ProcessRunResult = ok('added promise-5bcc220552a6\n')
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -486,6 +491,10 @@ export class FakeM2b {
     }
     if (args[0] === 'curate') {
       return args.includes('--after-answers') ? this.afterAnswers() : this.curateAnswer
+    }
+    if (args[0] === 'radar' && args[1] === 'from-session') {
+      this.radarCalls.push({ stdin: stdin ?? '', env })
+      return this.radarAnswer
     }
     if (args[0] === 'proposals' && args[1] === 'add') {
       this.handedIn.push(stdin ?? '')

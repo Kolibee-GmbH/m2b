@@ -19,7 +19,7 @@ import {
   offered,
   openSettings,
   parseSettings,
-  pressTurnsHandingInOn,
+  pressTurnsSessionSwitchOn,
   restKey,
   settingsPane,
   startWriting,
@@ -1315,28 +1315,40 @@ test('the view offers every value of a switch but the one set, and the one that 
   expect(offered({ ...(settings[PROPOSE] as Setting), group: 'about', place: 9 }, 'mobile')).toEqual([])
 })
 
+test('the switch that lets sessions add to the radar is turned on by a press as handing in is, and only there', () => {
+  // Covers: B340
+  const settings = settingsOf()
+  const radarAdd = { ...(settings[PROPOSE] as Setting), key: 'radar.add', title: 'Sessions add to the radar' }
+  for (const surface of OFFERED_THE_TURN_ON) {
+    expect(pressTurnsSessionSwitchOn(radarAdd, true, surface)).toBe(true)
+  }
+  expect(pressTurnsSessionSwitchOn(radarAdd, true, 'mobile')).toBe(false)
+  expect(pressTurnsSessionSwitchOn({ ...radarAdd, scope: 'store' }, true, 'terminal')).toBe(false)
+  expect(offered(radarAdd, 'mobile')).toEqual([])
+})
+
 test('a press turns handing in on only for this machine, with the value the command takes for it, where it names one of the three surfaces', () => {
   // Covers: B199
   const settings = settingsOf()
   const propose = settings[PROPOSE] as Setting
 
   for (const surface of OFFERED_THE_TURN_ON) {
-    expect(pressTurnsHandingInOn(propose, true, surface)).toBe(true)
+    expect(pressTurnsSessionSwitchOn(propose, true, surface)).toBe(true)
     // As the command would be handed it, however the core spells it.
-    expect(pressTurnsHandingInOn(propose, 'true', surface)).toBe(true)
+    expect(pressTurnsSessionSwitchOn(propose, 'true', surface)).toBe(true)
   }
   // The mobile app, a surface the mod does not know, and names that only look like one it knows.
   for (const surface of ['mobile', 'watch', '', 'Terminal', 'terminal ', 'desktop\n']) {
-    expect(pressTurnsHandingInOn(propose, true, surface)).toBe(false)
+    expect(pressTurnsSessionSwitchOn(propose, true, surface)).toBe(false)
   }
   for (const choice of [false, 'on', ' true', 'TRUE', 'True', 1, 'false']) {
-    expect(pressTurnsHandingInOn(propose, choice, 'terminal')).toBe(false)
+    expect(pressTurnsSessionSwitchOn(propose, choice, 'terminal')).toBe(false)
   }
-  expect(pressTurnsHandingInOn({ ...propose, scope: 'store' }, true, 'terminal')).toBe(false)
-  expect(pressTurnsHandingInOn({ ...propose, scope: 'owner' }, true, 'terminal')).toBe(false)
-  expect(pressTurnsHandingInOn({ ...propose, key: 'sessions.propose ' }, true, 'terminal')).toBe(false)
-  expect(pressTurnsHandingInOn({ ...propose, key: 'sessions' }, true, 'terminal')).toBe(false)
-  expect(pressTurnsHandingInOn(settings[PAUSED] as Setting, true, 'terminal')).toBe(false)
+  expect(pressTurnsSessionSwitchOn({ ...propose, scope: 'store' }, true, 'terminal')).toBe(false)
+  expect(pressTurnsSessionSwitchOn({ ...propose, scope: 'owner' }, true, 'terminal')).toBe(false)
+  expect(pressTurnsSessionSwitchOn({ ...propose, key: 'sessions.propose ' }, true, 'terminal')).toBe(false)
+  expect(pressTurnsSessionSwitchOn({ ...propose, key: 'sessions' }, true, 'terminal')).toBe(false)
+  expect(pressTurnsSessionSwitchOn(settings[PAUSED] as Setting, true, 'terminal')).toBe(false)
 })
 
 test('a press is marked as the one that turns handing in on when it is made, by the surface it named, and only that one is', () => {
@@ -1348,7 +1360,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
   expect(beginChange('open', PROPOSE, 0, 't-0', 'watch')).toBe(false)
   expect(heldSettings('open').change).toBeNull()
   expect(beginChange('open', PROPOSE, 0, 't-1', 'desktop')).toBe(true)
-  expect(startWriting('t-1')).toEqual({ key: 'sessions.propose', argument: 'true', isTurningHandingInOn: true })
+  expect(startWriting('t-1')).toEqual({ key: 'sessions.propose', argument: 'true', isTurningSessionSwitchOn: true })
   endChange('t-1', null)
 
   // Any other switch, pressed in the terminal or in the mobile app, is written as a session's change.
@@ -1357,7 +1369,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
     ['t-3', 'mobile'],
   ] as const) {
     expect(beginChange('open', PAUSED, 0, token, surface)).toBe(true)
-    expect(startWriting(token)).toEqual({ key: 'curation.paused', argument: 'true', isTurningHandingInOn: false })
+    expect(startWriting(token)).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
     endChange(token, null)
   }
 
@@ -1366,7 +1378,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
   Object.assign(turnedOn[PROPOSE] ?? {}, { value: true, shows: 'on' })
   fill('open', readLook(turnedOn))
   expect(beginChange('open', PROPOSE, 1, 't-4', 'terminal')).toBe(true)
-  expect(startWriting('t-4')).toEqual({ key: 'sessions.propose', argument: 'false', isTurningHandingInOn: false })
+  expect(startWriting('t-4')).toEqual({ key: 'sessions.propose', argument: 'false', isTurningSessionSwitchOn: false })
   endChange('t-4', null)
 
   // The list read again meanwhile no longer names it for this machine: the press is dropped, not written.
@@ -1404,7 +1416,7 @@ test('a press is noted only where the view offers it, one at a time, and written
   expect(undoChange('other')).toBe(false)
   // The list was read again meanwhile, in another order: the press still names its setting.
   fill('open', readLook([...catalog()].reverse()))
-  expect(startWriting('t-1')).toEqual({ key: 'curation.paused', argument: 'true', isTurningHandingInOn: false })
+  expect(startWriting('t-1')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
   expect(startWriting('t-1')).toBeNull()
   // Being written, it is no longer taken back, by undo or by leaving.
   expect(undoChange('open')).toBe(false)
@@ -1456,7 +1468,7 @@ test('a press is not written when the list no longer offers its value, or the vi
   const twice = [fakeSetting('curation.paused', 'Paused elsewhere', 'about', 7, OF_OWNER), ...catalog()]
   fill('later', readLook(twice))
   expect(beginChange('later', PAUSED + 1, 0, 't-4', 'terminal')).toBe(true)
-  expect(startWriting('t-4')).toEqual({ key: 'curation.paused', argument: 'true', isTurningHandingInOn: false })
+  expect(startWriting('t-4')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
   endChange('t-4', null)
   forgetSettingsUnless(null)
 })

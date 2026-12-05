@@ -16,11 +16,11 @@ import { OLDER_CORE } from './session'
  * its groups and their order are the core's (`m2b settings --json`), and so is the one command a
  * press runs (`m2b settings set`), which refuses whatever is no switch.
  *
- * One switch a session's shell does not turn on: `sessions.propose`, with which a session hands in
- * proposals with words from what its agent read. The core refuses it while `CLAUDECODE` is set, as
+ * Two switches a session's shell does not turn on: `sessions.propose`, with which a session hands in
+ * proposals with words from what its agent read, and `radar.add`, with which it adds to the radar. The core refuses it while `CLAUDECODE` is set, as
  * it is for every command of a session's shell. No tool of Claude Code hands the mod a press: one
  * arrives as input on a client that draws the session. So a press on its value does turn it on;
- * `pressTurnsHandingInOn` is the one place that says which press that is.
+ * `pressTurnsSessionSwitchOn` is the one place that says which press that is.
  *
  * The values hold folders, the owner's name and what the store is called. This module hands them
  * to the pane's drawing alone: they stand in a variable of the module, never in the session's
@@ -77,7 +77,7 @@ export type SettingsLook = { state: 'reading' } | { state: 'read'; catalog: Cata
  * A press on a switch: it waits for undo, then it is written. It names its setting and the value
  * by what they are, never by a place in the list: the list is read again after every write, and a
  * place could then be another setting's. `press` is the opening of the view it was made in.
- * `isTurningHandingInOn` marks the one press `pressTurnsHandingInOn` names, settled when the
+ * `isTurningSessionSwitchOn` marks the one press `pressTurnsSessionSwitchOn` names, settled when the
  * press is made, from the surface the press itself said: the view can be drawn on several
  * surfaces at once.
  */
@@ -87,7 +87,7 @@ type Change = {
   scope: Scope
   key: string
   choice: Choice
-  isTurningHandingInOn: boolean
+  isTurningSessionSwitchOn: boolean
   phase: 'waiting' | 'writing'
 }
 /** What the command said to the last change it refused, with the setting it was about. */
@@ -189,7 +189,9 @@ export function dropWaitingChange(): void {
 }
 
 const HANDING_IN = 'sessions.propose'
-// The surfaces on which the view offers to turn handing in on. A surface is what the client that
+// The switches that let a session write by itself, which the core refuses to turn on from a session's shell.
+const SESSION_SWITCHES: readonly string[] = [HANDING_IN, 'radar.add']
+// The surfaces on which the view offers to turn a session's switch on. A surface is what the client that
 // draws names itself: a fact about drawing, no proof of who presses. The list keeps a tap in the
 // mobile app from turning it on, and holds out no client that names itself otherwise.
 const OFFERED_THE_TURN_ON: readonly string[] = ['terminal', 'desktop', 'vscode']
@@ -199,24 +201,24 @@ function argumentOf(choice: Choice): string {
   return typeof choice === 'string' ? choice : JSON.stringify(choice)
 }
 
-/** Whether `setting` is the switch for handing in of this machine's config, by its file and its key. */
-function isHandingInOfThisMachine(setting: Pick<Setting, 'scope' | 'key'>): boolean {
-  return setting.scope === 'machine' && setting.key === HANDING_IN
+/** Whether `setting` is one of this machine's switches that let a session write (`SESSION_SWITCHES`), by its file and its key. */
+function isSessionSwitchOfThisMachine(setting: Pick<Setting, 'scope' | 'key'>): boolean {
+  return setting.scope === 'machine' && SESSION_SWITCHES.includes(setting.key)
 }
 
 /**
- * Whether `value` is the one that turns handing in on, by what the command would be handed for
+ * Whether `value` is the one that turns such a switch on, by what the command would be handed for
  * `key`: whatever file the list names the key under, and however a core spells the value.
  */
-function turnsHandingInOn(key: string, value: unknown): boolean {
-  return key === HANDING_IN && isChoice(value) && argumentOf(value) === 'true'
+function turnsSessionSwitchOn(key: string, value: unknown): boolean {
+  return SESSION_SWITCHES.includes(key) && isChoice(value) && argumentOf(value) === 'true'
 }
 
 /**
  * Whether a press on `choice` of `setting`, from a client that names itself `surface`, turns
- * handing in on: this machine's switch, the value the command takes for it, a surface the view
- * offers it on. Only the write of such a press is handed to m2b as made outside a session; every
- * other write is handed on as a session's, and the core decides.
+ * handing in or adding to the radar on: this machine's switch, the value the command takes for it,
+ * a surface the view offers it on. Only the write of such a press is handed to m2b as made outside
+ * a session; every other write is handed on as a session's, and the core decides.
  *
  * What this stands on is that no tool of Claude Code hands the mod a press: a press arrives as
  * input on a client that draws the session. That is a threshold and no boundary. Claude Code
@@ -225,8 +227,8 @@ function turnsHandingInOn(key: string, value: unknown): boolean {
  * terminal or steers the screen presses as the person does, a model whose tools steer that
  * input among them.
  */
-export function pressTurnsHandingInOn(setting: Pick<Setting, 'scope' | 'key'>, choice: Choice, surface: string): boolean {
-  return isHandingInOfThisMachine(setting) && turnsHandingInOn(setting.key, choice) && OFFERED_THE_TURN_ON.includes(surface)
+export function pressTurnsSessionSwitchOn(setting: Pick<Setting, 'scope' | 'key'>, choice: Choice, surface: string): boolean {
+  return isSessionSwitchOfThisMachine(setting) && turnsSessionSwitchOn(setting.key, choice) && OFFERED_THE_TURN_ON.includes(surface)
 }
 
 /** The places of every value of a switch but the one that is set; none where the setting is no switch or was not read. */
@@ -239,12 +241,12 @@ function otherValues(setting: Setting): number[] {
 
 /**
  * The places, among a switch's choices, of the values the view offers on `surface`: every value
- * but the one that is set, and the one that turns handing in on only as the press that may.
+ * but the one that is set, and the one that turns a session's switch on only as the press that may.
  */
 export function offered(setting: Setting, surface: string): number[] {
   return otherValues(setting).filter(place => {
     const choice = setting.choices[place]
-    return choice !== undefined && (!turnsHandingInOn(setting.key, choice) || pressTurnsHandingInOn(setting, choice, surface))
+    return choice !== undefined && (!turnsSessionSwitchOn(setting.key, choice) || pressTurnsSessionSwitchOn(setting, choice, surface))
   })
 }
 
@@ -269,8 +271,8 @@ export function beginChange(press: string, at: number, place: number, token: str
     return false
   }
   // Asked of the rule itself, not taken from what `offered` let through.
-  const isTurningHandingInOn = pressTurnsHandingInOn(setting, choice, surface)
-  change = { token, press, scope: setting.scope, key: setting.key, choice, isTurningHandingInOn, phase: 'waiting' }
+  const isTurningSessionSwitchOn = pressTurnsSessionSwitchOn(setting, choice, surface)
+  change = { token, press, scope: setting.scope, key: setting.key, choice, isTurningSessionSwitchOn, phase: 'waiting' }
   held = { ...held, refusal: null, pressed: { scope: setting.scope, key: setting.key } }
   return true
 }
@@ -291,11 +293,11 @@ export function undoChange(press: string): boolean {
  * that value for that setting as one to change to; null where the press was taken back or the
  * view left meanwhile.
  */
-export function startWriting(token: string): { key: string; argument: string; isTurningHandingInOn: boolean } | null {
+export function startWriting(token: string): { key: string; argument: string; isTurningSessionSwitchOn: boolean } | null {
   if (change === null || change.token !== token || change.phase !== 'waiting') {
     return null
   }
-  const { scope, key, choice, isTurningHandingInOn } = change
+  const { scope, key, choice, isTurningSessionSwitchOn } = change
   // A press that waits is of the opening the module holds: every other way out took it back.
   const setting = held !== null && held.look.state === 'read' ? settingNamed(held.look.catalog, scope, key) : undefined
   if (setting === undefined || !otherValues(setting).some(place => setting.choices[place] === choice)) {
@@ -303,7 +305,7 @@ export function startWriting(token: string): { key: string; argument: string; is
     return null
   }
   change = { ...change, phase: 'writing' }
-  return { key, argument: argumentOf(choice), isTurningHandingInOn }
+  return { key, argument: argumentOf(choice), isTurningSessionSwitchOn }
 }
 
 /**
@@ -533,7 +535,9 @@ const READING = 'm2b is reading its settings…'
 const COULD_NOT_READ = 'm2b could not read its settings'
 const NOT_READ = 'not read'
 const NOTHING_HERE = 'This machine does not curate: the settings of the curation run do nothing here.'
-const IN_YOUR_OWN_TERMINAL = `Turned on in a terminal of your own: m2b settings set ${HANDING_IN} true`
+function inYourOwnTerminal(key: string): string {
+  return `Turned on in a terminal of your own: m2b settings set ${key} true`
+}
 const BY_YOUR_PRESS = 'Your press here turns it on, as a terminal of your own does.'
 const EVERY_MACHINE = 'Every machine that shares the store needs an m2b that knows handing in.'
 // The mod registers the tool when it loads, at a session's start and on a reload; the command takes a call at once.
@@ -661,18 +665,18 @@ export function settingsPane(
   /** A setting to choose: its title, what it does, and its values side by side. */
   const toChoose = (listed: Listed) => {
     const { setting } = listed
-    const isHandingIn = isHandingInOfThisMachine(setting) && setting.kind === 'switch' && setting.isRead
-    const isHandingInOn = isHandingIn && turnsHandingInOn(setting.key, setting.value)
-    const turnsOnHere = setting.choices.some(one => pressTurnsHandingInOn(setting, one, e.surface))
+    const isHandingIn = isSessionSwitchOfThisMachine(setting) && setting.kind === 'switch' && setting.isRead
+    const isHandingInOn = isHandingIn && turnsSessionSwitchOn(setting.key, setting.value)
+    const turnsOnHere = setting.choices.some(one => pressTurnsSessionSwitchOn(setting, one, e.surface))
     return (
       <Box key={`setting:${listed.at}`} flexDirection="column">
         {said(ui, plainLine(setting.title), idles(setting) ? 'quiet' : 'strong')}
         {said(ui, plainLine(setting.does), 'quiet')}
-        {isHandingIn && said(ui, EVERY_MACHINE, 'quiet')}
+        {isHandingIn && setting.key === HANDING_IN && said(ui, EVERY_MACHINE, 'quiet')}
         {isHandingInOn && said(ui, AT_ITS_START, 'quiet')}
         {refusal !== null && isAbout(refusal, setting) && said(ui, `not changed: ${plainLine(refusal.line)}`, 'trouble')}
         {/* How it is turned on stands above whatever is pressed, so it is on the screen for the press. */}
-        {isHandingIn && !isHandingInOn && said(ui, turnsOnHere ? BY_YOUR_PRESS : IN_YOUR_OWN_TERMINAL)}
+        {isHandingIn && !isHandingInOn && said(ui, turnsOnHere ? BY_YOUR_PRESS : inYourOwnTerminal(setting.key))}
         {valuesOrChange(listed)}
         {setting.kind !== 'switch' && under(ui, howItChanges(setting))}
       </Box>

@@ -260,6 +260,20 @@ declare module 'claude-code' {
     mcp__m2b__note: { text: string; follow_up?: string; quiet?: boolean }
     mcp__m2b__search: { terms: string[]; question_language: string; whole_words?: boolean }
     mcp__m2b__propose: { kind: string; text: string; quote: string; due?: string }
+    mcp__m2b__radar: {
+      action: 'add' | 'close'
+      kind?: string
+      who?: string
+      text?: string
+      quote?: string
+      topic?: string
+      due?: string
+      follow_up?: string
+      confirmed?: boolean
+      id?: string
+      outcome?: string
+      evidence?: string
+    }
   }
 
   interface PluginState {

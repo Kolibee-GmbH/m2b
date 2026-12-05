@@ -59,7 +59,11 @@ say what a session asked you. Nothing of what you typed is in it. `m2b radar` re
 session Claude Code no longer lists, and nothing of it reaches the store. Where `gh` is installed and
 logged in, `m2b radar` asks it for the open pull requests that wait on your review and your own
 (`gh search prs`, as you are logged in there); it reads them to show them and writes nothing, to
-GitHub or to the store. `radar.github` set to `false` in the machine config turns that off.
+GitHub or to the store. `radar.github` set to `false` in the machine config turns that off. With
+`radar.add` on, which only you turn on, a session adds to the radar through its tool, on words that
+stand in it (what you typed or pasted, or a tool's result, never only Claude's own answer) or on
+your yes, which Claude Code asks you for before the call runs; an entry is filed at once, and one
+session adds ten at most. A session that worked where m2b does not read adds nothing.
 
 The model runs only fenced: from an empty folder, without your settings or other plugins, with
 exactly the commands and store paths its step lists, and nothing else allowed. A tool call outside
