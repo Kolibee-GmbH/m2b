@@ -103,6 +103,9 @@ export type EditCopy = 'keep the edit' | 'discard'
 /** A press in the tab `Tasks` that changes a task of the owner's: a new title, or a new day. */
 export type TaskChange = 'rename' | 'redate'
 
+/** A press in the tab `Radar` that closes an entry with the words typed in its field `outcome`. The words are never in a press. */
+export type RadarClose = 'close'
+
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
 export type NoteDay = 'none' | 'today' | 'tomorrow' | 'week'
 
@@ -120,7 +123,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number
@@ -208,7 +211,7 @@ export type PaneSearch = {
  * null for the choices; `drawn` counts up when what the module holds changed, which draws the pane
  * again. A source a fact rests on names in `from` the opening of the fact file it was shown from,
  * which is where its way back leads; `from` is null for a note a current item names, which has no
- * fact file above it and leads back through the six tabs.
+ * fact file above it and leads back through the seven tabs.
  */
 export type PaneView =
   | { kind: 'review' }
@@ -216,6 +219,7 @@ export type PaneView =
   | { kind: 'proposals' }
   | { kind: 'topic'; press: string; isRead: boolean }
   | { kind: 'tasks'; press: string; drawn: number }
+  | { kind: 'radar'; press: string; drawn: number }
   | { kind: 'facts'; press: string; drawn: number }
   | { kind: 'fact'; press: string; drawn: number }
   | { kind: 'source'; press: string; from: string | null; drawn: number }

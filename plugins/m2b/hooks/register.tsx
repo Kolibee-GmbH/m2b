@@ -189,6 +189,23 @@ import {
   tasksPane,
 } from './tasks-tab'
 import type { OpenTask, TaskActions, TaskVerb } from './tasks-tab'
+import {
+  beginRadar,
+  cancelClosing,
+  fillRadar,
+  forgetRadarUnless,
+  heldRadar,
+  isOpenOn,
+  noteDoing as noteRadarDoing,
+  noteRefusal as noteRadarRefusal,
+  openClosing,
+  OUTCOME_FIELD,
+  radarPane,
+  radarPressKey,
+  readRadar,
+  takeOutcome,
+} from './radar-tab'
+import type { RadarActions, RadarRow } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -764,6 +781,10 @@ async function turnByTab($: EngineInterface, to: TabId): Promise<void> {
     await showTasks($, focusKey)
     return
   }
+  if (to === 'radar') {
+    await showRadar($, focusKey)
+    return
+  }
   if (to === 'facts') {
     await showFacts($, focusKey)
     return
@@ -798,6 +819,7 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTopicUnless(view, topicBehind(view))
   forgetSettingsUnless(view)
   forgetTasksUnless(view)
+  forgetRadarUnless(view)
   forgetFactsUnless(view)
   forgetSourceUnless(view)
   await update($, paneViewAtom, () => view)
@@ -938,6 +960,95 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
     return null
   }
   return NO_LONGER_OPEN
+}
+
+/**
+ * Turns the pane to the tab `Radar` and reads the radar as the store holds it now. As a task's
+ * title, who and what are kept by the module that draws them, for this opening alone.
+ */
+async function showRadar($: EngineInterface, focusKey: string | null): Promise<void> {
+  const opening = await newPressToken($)
+  beginRadar(opening)
+  await asDialog($, { kind: 'radar', press: opening, drawn: 0 })
+  const focusMoved = focusInPane($, focusKey)
+  await readRadarFor($, opening)
+  await focusMoved
+}
+
+/** Reads the radar for the opening `opening` names and draws the tab again; an answer for a tab that was left is dropped. */
+async function readRadarFor($: EngineInterface, opening: string): Promise<void> {
+  if (fillRadar(opening, await readRadar($))) {
+    await drawRadar($, opening)
+  }
+}
+
+async function drawRadar($: EngineInterface, opening: string): Promise<void> {
+  await update($, paneViewAtom, view =>
+    view !== null && view.kind === 'radar' && view.press === opening ? { ...view, drawn: view.drawn + 1 } : view,
+  )
+}
+
+/**
+ * The presses on an entry's row: `close` opens the field `outcome` and `cancel` closes it, both
+ * writing nothing; Enter in the field is the same press as keep on a candidate, five seconds of
+ * undo, then `m2b radar close <id> --outcome <words>` as the owner's own press, once the entry is
+ * still open. Written, the tab reads the radar again; refused, the row stays and says why.
+ */
+function radarActions($: EngineInterface, opening: string): RadarActions {
+  return {
+    open: async id => {
+      openClosing(opening, id)
+      await drawRadar($, opening)
+      await focusInPane($, OUTCOME_FIELD)
+    },
+    cancel: async id => {
+      cancelClosing(id)
+      await drawRadar($, opening)
+    },
+    close: async (row, value) => {
+      const outcome = takeOutcome(row.id, value)
+      if (outcome === null) {
+        return
+      }
+      noteRadarRefusal(opening, row.id, null)
+      noteRadarDoing(row.id, { words: 'closing', line: `${row.who}: ${row.text}` })
+      await press($, radarPressKey(row.id), 'close', radarCloseOf($, opening, row, outcome), undoKey(row.id))
+    },
+    undo: async id => {
+      await undo($, radarPressKey(id))
+      noteRadarDoing(id, null)
+      await drawRadar($, opening)
+    },
+  }
+}
+
+/** The write of a close: the entry is looked up again first, since another session may have closed it meanwhile. */
+function radarCloseOf($: EngineInterface, opening: string, row: Extract<RadarRow, { kind: 'entry' }>, outcome: string): PressWrite {
+  return async () => {
+    let refused: string | null = null
+    try {
+      const now = await readRadar($)
+      if (now.state === 'failed') {
+        refused = now.error
+      } else if (now.state === 'read' && !isOpenOn(now, row.id)) {
+        refused = 'it is no longer open on the radar; nothing was written'
+      } else {
+        const done = await runM2b($, ['radar', 'close', row.id, `--outcome=${outcome}`], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+        refused = done.ok ? null : done.error
+      }
+    } catch (error) {
+      refused = String(error)
+    }
+    noteRadarDoing(row.id, null)
+    if (refused !== null) {
+      noteRadarRefusal(opening, row.id, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    cancelClosing(row.id)
+    await readRadarFor($, opening)
+    return true
+  }
 }
 
 /**
@@ -1155,9 +1266,9 @@ async function showSettings($: EngineInterface, focusKey: string | null): Promis
 // Claude Code started the command, and it knows that by this variable. The mod names it itself,
 // so that refusal does not rest on what the child happens to inherit.
 const FROM_A_SESSION = { CLAUDECODE: '1' } as const
-// What the core is told for the one press that turns handing in on, on its value: an empty value,
-// which the core reads as a terminal of the owner's own, set over whatever the mod inherited. No
-// other call of the mod carries it.
+// What the core is told for the one press that turns handing in on, on its value, and for the close
+// of a radar entry in its tab: an empty value, which the core reads as a terminal of the owner's
+// own, set over whatever the mod inherited. No other call of the mod carries it.
 const BY_THE_PERSONS_PRESS = { CLAUDECODE: '' } as const
 
 /**
@@ -1316,6 +1427,8 @@ async function viewOfPane(
       return searchPane($, e, view.search, bodyColumns)
     case 'tasks':
       return tasksPane($, e, heldTasks(view.press), presses, taskActions($, view.press), bodyColumns)
+    case 'radar':
+      return radarPane($, e, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
     case 'facts':
       return factsPane($, e, factsOf(view.press), factsActions($, view.press), bodyColumns, await $.clock.now())
     case 'fact': {
@@ -2318,9 +2431,9 @@ export const register: Register = on => {
     lookTimers.clear()
     isOpeningDue = true
     await carryPressesOver($)
-    // A reload of the mod took the lines of a topic, the values of the settings, the open tasks and
-    // the facts with the old module: the pane starts over.
-    if (['topic', 'settings', 'tasks', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
+    // A reload of the mod took the lines of a topic, the values of the settings, the open tasks, the
+    // radar and the facts with the old module: the pane starts over.
+    if (['topic', 'settings', 'tasks', 'radar', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
       await turnTo($, null)
     }
     loadedVersion = await readLoadedVersion($)
@@ -2601,10 +2714,11 @@ export const register: Register = on => {
     return result
   }).catch(async (_, e, next) => {
     // The pane closes without its view being turned: a topic's lines, the settings' values and the
-    // tasks go all the same, and so do the seats, which the pane's next drawing notes anew.
+    // tasks and the radar go all the same, and so do the seats, which the pane's next drawing notes anew.
     forgetTopicUnless(null)
     forgetSettingsUnless(null)
     forgetTasksUnless(null)
+    forgetRadarUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)
     paneSeats.clear()

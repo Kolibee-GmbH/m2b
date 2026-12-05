@@ -447,7 +447,7 @@ for (const [to, label] of [
     await clock.advance(1)
 
     expect(await shownTab(ui)).toBe(to)
-    expect(await shownTabs(ui)).toHaveLength(6)
+    expect(await shownTabs(ui)).toHaveLength(7)
     expect(await everyText(ui)).not.toContain(LADDER)
     await ui.unmount()
   })

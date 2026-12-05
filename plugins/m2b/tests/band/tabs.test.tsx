@@ -39,6 +39,7 @@ const LONG_NAME_CUT = 'Riverside Community…'
 const LIST = ['settings', '--json']
 const TODOS = ['todos', '--json']
 const LADDER_TASK = 'Return the ladder to Sam'
+const RADAR_ENTRY = 'Dana: Send the offer'
 const DANA_FACT = 'Dana: my sister, birthday on 3 March'
 const DANA_LINE = 'My sister. Birthday on 3 March.'
 const DANA_NOTE = '20261012T081500Z-claude-3f2a.md'
@@ -46,12 +47,13 @@ const NOTE_WORDS = 'She starts at Northwind in April.'
 const FACTS = ['distillate', 'topics', '--json']
 
 /** The tabs that stay, in the order drawn. */
-const TABS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
+const TABS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
   review: 'Review',
   tasks: 'Tasks',
+  radar: 'Radar',
   facts: 'Facts',
   settings: 'Settings',
 }
@@ -76,6 +78,7 @@ const SHOWN: Readonly<Record<View, Shown>> = {
   proposals: 'proposals',
   review: 'review',
   tasks: 'tasks',
+  radar: 'radar',
   facts: 'facts',
   settings: 'settings',
   group: 'aside',
@@ -95,6 +98,7 @@ const SAYS: Readonly<Record<View, string>> = {
   proposals: 'said on 2026-03-12: "Dana runs IT at Northwind"',
   review: 'lint: broken link in a.md',
   tasks: LADDER_TASK,
+  radar: RADAR_ENTRY,
   // A fact that names its file is drawn as the row that opens it.
   facts: opening(DANA_FACT),
   settings: 'that only inform or are changed by a command',
@@ -110,6 +114,7 @@ const COMMANDS: Readonly<Record<View, string>> = {
   proposals: 'm2b-proposals',
   review: 'm2b-review',
   tasks: 'm2b-pane',
+  radar: 'm2b-pane',
   facts: 'm2b-pane',
   settings: 'm2b-settings',
   group: 'm2b-settings',
@@ -173,6 +178,19 @@ function fullFake(): FakeM2b {
     fakeSetting('sessions.propose', 'Sessions hand in proposals', 'reads', 1, onOff('sessions.propose', false)),
     fakeSetting('store.path', 'Store folder', 'about', 1, { value: NOTES, shows: NOTES }),
   ]).handle
+  fake.radarView = {
+    topics: [
+      {
+        topic: null,
+        promise: [{ id: 'promise-0a1b2c3d4e5f', kind: 'promise', who: 'Dana', text: 'Send the offer', due: null, follow_up: null, quotes: [], not_checked: [] }],
+        ask: [],
+        wait: [],
+        sessions: [],
+        pull_requests: { review_requested: [], authored: [] },
+      },
+    ],
+    not_read: [],
+  }
   return fake
 }
 
@@ -244,6 +262,7 @@ test('above the view the pane starts in stand Overview, Proposals with the numbe
     { label: 'Proposals 3', key: 'tab:proposals:in:overview' },
     { label: 'Review', key: 'tab:review:in:overview' },
     { label: 'Tasks', key: 'tab:tasks:in:overview' },
+    { label: 'Radar', key: 'tab:radar:in:overview' },
     { label: 'Facts', key: 'tab:facts:in:overview' },
     { label: 'Settings', key: 'tab:settings:in:overview' },
   ])
@@ -265,7 +284,7 @@ test("the six tabs stand above every view in the same order, each a button; a ta
     expect(await texts(ui)).toContain(SAYS[view])
     expect(await shownTabs(ui)).toEqual(rowOver(view))
     // No tab is drawn twice: the six are buttons, above a source or its own view the tab of a fact file too.
-    expect((await everyButton(ui)).filter(key => key.startsWith('tab:'))).toHaveLength(6 + (view === 'source' || view === 'fact' ? 1 : 0))
+    expect((await everyButton(ui)).filter(key => key.startsWith('tab:'))).toHaveLength(7 + (view === 'source' || view === 'fact' ? 1 : 0))
   }
   await ui.unmount()
 })
@@ -303,7 +322,7 @@ test("one of the six shown is a button in the accent, as is a fact file's tab sh
   await ui.unmount()
 })
 
-const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', facts: 'f', settings: 's' }
+const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', radar: 'a', facts: 'f', settings: 's' }
 
 test('each of the six tabs has its first letter as its key above every view, a tab beside them none, and no other button of the pane has a key', async ($, on) => {
   // Covers: B315
@@ -319,7 +338,7 @@ test('each of the six tabs has its first letter as its key above every view, a t
 
   for (const reach of [...VIEWS.map(view => () => arrive($, clock, ui, view)), fromTheTopic]) {
     await reach()
-    const [six, beside] = [elementsOfTheRow(await ui.findAll({ type: 'Button' })).slice(0, 6), elementsOfTheRow(await ui.findAll({ type: 'Button' })).slice(6)]
+    const [six, beside] = [elementsOfTheRow(await ui.findAll({ type: 'Button' })).slice(0, 7), elementsOfTheRow(await ui.findAll({ type: 'Button' })).slice(7)]
 
     expect(six.map(button => button.props['hotkey'])).toEqual(TABS.map(id => HOTKEYS[id]))
     // A tab beside the six that leads back, to a fact file above a source or to a topic above its fact file, has no letter.
@@ -463,7 +482,7 @@ test('the seventh tab, and the eighth above a source, stand there only while the
       await arrive($, clock, ui, view)
       // All six tabs that stay are buttons there, `Settings` above a folded group of the settings and `Facts` above a fact's file and its source too.
       expect(await shownTabs(ui)).toEqual(rowOver(view))
-      expect(await shownTabs(ui)).toHaveLength(view === 'source' ? 8 : 7)
+      expect(await shownTabs(ui)).toHaveLength(view === 'source' ? 9 : 8)
 
       await pressTab(ui, to)
 

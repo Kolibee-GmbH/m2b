@@ -375,7 +375,7 @@ got the topic may have changed them, and the view says so. A fact whose line nam
 is a row you press, ending in `›`, that opens the file as a fact in the tab `Facts` does, under a
 tab beside the topic's; the topic's tab leads back to the lines as they were drawn, with the focus
 on that fact. A current item is its words and since when it holds, and a row that opens the note
-it rests on ([What m2b knows](#what-m2b-knows)). The topic stands under a seventh tab
+it rests on ([What m2b knows](#what-m2b-knows)). The topic stands under an eighth tab
 that bears its name while the pane shows it; the tab `Overview`, Escape or `/m2b-pane` lead
 [back](#back-to-the-start-view).
 
@@ -463,7 +463,7 @@ machine and the folders m2b is left out of: each shows its value, marked, and be
 command that changes it (`change: m2b curate take-over`).
 
 **About this setup** is one row: the button `23 settings` and beside it `that only inform or are
-changed by a command`. A press on it turns the view to that group alone, under a seventh tab that
+changed by a command`. A press on it turns the view to that group alone, under an eighth tab that
 bears its title: each setting as its title with its value, and below it what changes it, the
 command, the setup skill, where it is edited by hand, or that m2b keeps it.
 
@@ -582,21 +582,21 @@ click may not reach it: `open` in the band shows the pane with its buttons.
 ### The tabs
 
 One row of tabs stands above every view of the pane, always in this order: `Overview`, the view
-the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Facts`; `Settings`. The tab of the
+the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Radar`; `Facts`; `Settings`. The tab of the
 view you look at is drawn in the accent, and a press on it reads that view again, the open tasks
 or the facts as they are now; every other turns the pane to its view. While the pane holds the
-keyboard, each of the six has its first letter as its key: `o`, `p`, `r`, `t`, `f`, `s`. A letter
+keyboard, each of the seven has a letter as its key, its first but for `Radar`: `o`, `p`, `r`, `t`, `a`, `f`, `s`. A letter
 typed into a field of the pane is typed there and turns nothing; no other tab and no other
 button has a letter. A topic's
 lines, a fact's file, a note a current item rests on, the hits of a search and the settings of
-`About this setup` stand under a seventh tab, which
-is there only while the pane shows them. A note or a document a fact rests on stands under an
-eighth, beside the seventh, which then bears the fact's file and leads back to it; a fact's file
-opened from a topic's lines stands under an eighth too, beside the seventh, which then bears the
+`About this setup` stand under an eighth tab, which
+is there only while the pane shows them. A note or a document a fact rests on stands under a
+ninth, beside the eighth, which then bears the fact's file and leads back to it; a fact's file
+opened from a topic's lines stands under a ninth too, beside the eighth, which then bears the
 topic's name and leads back to its lines. A fact's file, while its view is shown, has a tab that is
-a button in the accent, as the shown one of the six is: a press on it reads the file again, and
+a button in the accent, as the shown one of the seven is: a press on it reads the file again, and
 the band its counts, so you see what became of [its editing copy](#what-m2b-knows). Every other
-tab beside the six, while its view is shown, is its name alone and no button. No view has a
+tab beside the seven, while its view is shown, is its name alone and no button. No view has a
 button that leads back: the tabs are the one way from a view to another. `Tasks` and `Facts` have
 no command of their own; their tabs open them. Where the pane is too narrow for the row, it breaks
 between two tabs.
@@ -625,6 +625,23 @@ to another day is added anew and gets a new id; the tab shows it as before. A ta
 here: they wait under "Waits for you" in the overview. The titles are held by the pane alone, for
 as long as the tab is shown, and never in the session's state, which other plugins can read.
 
+
+### What you promised, what waits on you
+
+The tab `Radar` shows the radar, read with `m2b radar --json` the moment you turn the
+pane to it, in three parts: `You promised`, `Waits on you` and `You wait on`, a part with nothing
+in it left out, then under `Not read` each source that was not read and why. An entry is the
+person and what it is about, then in the quiet color its day (`due 2030-03-08`, `follow up
+2030-03-01`) and its topic, and `close`. A session that waits on you and a pull request that waits
+on your review stand under `Waits on you`, your own pull requests under `You wait on`, without a
+button: what ends them is the session or GitHub.
+
+A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
+Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with
+those words if it is still open, as your own press in a terminal would (`m2b radar close`), and the
+tab reads the radar again; a promise's task is completed with it. Undo gives the words back into
+the field; an outcome of blanks closes nothing. Who and what are held by the pane alone, for as
+long as it shows the tab.
 ### What m2b knows
 
 The tab `Facts` shows what m2b knows, read with `m2b distillate topics --json` the moment you
@@ -637,7 +654,7 @@ session" does, with the focus on the tab `Facts`, which leads back.
 Above the two parts stands a field `search`, also while the distillate is read and where it could
 not be. Type what to look for and press Enter: the store is searched as
 [`/m2b-search`](#the-whole-review-and-search-in-a-pane) searches it, with `searching…` below the
-field meanwhile. Hits turn the pane to the search's view under the seventh tab `Search`, with the
+field meanwhile. Hits turn the pane to the search's view under the eighth tab `Search`, with the
 focus on the tab `Facts`, which leads back to the field with your text as it was. No hit says
 `no hits for <text>` below the field, a search m2b could not make says why in the error color, and
 the pane stays on `Facts`. Until Enter, what you type is in no state another plugin reads; the
@@ -721,7 +738,7 @@ name is not drawn in the line.
  2026-11-10)
 ```
 
-The press opens the note, document or picture in the same view under a seventh tab, which reads
+The press opens the note, document or picture in the same view under an eighth tab, which reads
 `note` while m2b reads it and then what it is and its day, or a document's or a picture's
 original file name. No fact file
 stands above it: the tab `Facts` leads back, and from a topic's lines the tab the topic was

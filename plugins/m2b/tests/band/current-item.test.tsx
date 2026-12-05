@@ -183,7 +183,7 @@ test("an item's row opens its note under a seventh tab as a source of a fact fil
 
   expect(fake.calls.slice(callsBefore).filter(call => call[0] === 'source')).toEqual([READ_NOTE])
   const tabs = await shownTabs(ui)
-  expect(tabs).toHaveLength(7)
+  expect(tabs).toHaveLength(8)
   expect(tabs.at(-1)).toEqual({ label: 'note 2026-11-17', key: null })
   expect(tabs.map(tab => tab.key)).not.toContain(BACK_TO_THE_FACT_FILE_KEY)
   // The tab Facts stands above the note as a button: the way back.
