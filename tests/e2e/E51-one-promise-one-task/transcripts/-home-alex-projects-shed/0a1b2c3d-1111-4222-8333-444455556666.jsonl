@@ -1,0 +1,2 @@
+{"type": "user", "timestamp": "<an-hour-ago>", "cwd": "/home/alex/projects/shed", "entrypoint": "cli", "promptSource": "typed", "origin": {"kind": "human"}, "message": {"role": "user", "content": "I promised Dana I would send her the offer by Friday, keep that for me."}}
+{"type": "assistant", "timestamp": "<an-hour-ago>", "cwd": "/home/alex/projects/shed", "isSidechain": false, "message": {"role": "assistant", "content": [{"type": "text", "text": "Noted: the offer for Dana, due Friday."}]}}
