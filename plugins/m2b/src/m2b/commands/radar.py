@@ -10,21 +10,23 @@ from pathlib import Path, PurePath
 from typing import Any
 
 from m2b.commands import Context, ProblemError, UsageError
-from m2b.commands.backends import configured_store
+from m2b.commands.backends import configured_store, configured_tasks
 from m2b.commands.output import iso, print_json
 from m2b.commands.settings import CLAUDE_CODE_VARIABLE
 from m2b.commands.times import parse_day
+from m2b.config.errors import ConfigError
 from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
-from m2b.radar import entries, from_session, pulls, sessions, view
+from m2b.radar import entries, from_session, pulls, sessions, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
-from m2b.store.base import Store
+from m2b.store.base import Store, StoreError
+from m2b.tasks.base import Tasks, TasksError
 from m2b.topic_match import names_topic_in_path, project_place
 
 NONE = "none"
@@ -35,6 +37,26 @@ QUESTION_SHOWN = 120
 
 def _store(context: Context) -> Store:
     return configured_store(load_machine_config(context.machine), context.machine)
+
+
+def _tasks(context: Context) -> Tasks | None:
+    """The task list, or None where it cannot be opened: the radar works without it, and its tasks
+    wait for the next read."""
+    try:
+        config = load_machine_config(context.machine)
+        # Settling writes entries and tasks: never into a store of a newer format.
+        require_store_writable(configured_store(config, context.machine))
+        return configured_tasks(config, context.machine)
+    except (TasksError, ConfigError, StoreError):
+        return None
+
+
+def _settle(store: Store, context: Context) -> None:
+    """Before the radar is read: the tasks ticked or dropped close their entries, and a promise with a
+    day that has no task yet gets one."""
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.settle(store, tasks)
 
 
 def _refuse_inside_claude_code(context: Context, what: str) -> None:
@@ -51,6 +73,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     """The open entries in three lists per topic, then the sources not read and why."""
     config = load_machine_config(context.machine)
     store = configured_store(config, context.machine)
+    _settle(store, context)
     radar = Radar(store)
     today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
     waiting = sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
@@ -277,6 +300,7 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     spends no model request on asking for it."""
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
+    _settle(store, context)
     radar = Radar(store)
     found = radar.due(datetime.date.today())
     _name_unreadable(radar)
@@ -369,7 +393,9 @@ def radar_from_session(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_list(arguments: argparse.Namespace, context: Context) -> int:
-    radar = Radar(_store(context))
+    store = _store(context)
+    _settle(store, context)
+    radar = Radar(store)
     found = radar.entries(include_closed=arguments.include_closed)
     _name_unreadable(radar)
     if arguments.json:
@@ -410,6 +436,9 @@ def radar_add(arguments: argparse.Namespace, context: Context) -> int:
         raise ProblemError(str(error)) from error
     except ValueError as error:
         raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.link(store, tasks, Radar(store).get(added.id))
     if arguments.json:
         print_json({"id": added.id, "added": added.added})
     else:
@@ -424,17 +453,25 @@ def radar_close(arguments: argparse.Namespace, context: Context) -> int:
     store = _store(context)
     require_store_writable(store)
     evidence_at = _time(arguments.evidence_at, "--evidence-at") if arguments.evidence_at is not None else None
+    radar = Radar(store)
     try:
-        Radar(store).close(arguments.id, arguments.outcome, arguments.evidence, evidence_at)
+        radar.close(arguments.id, arguments.outcome, arguments.evidence, evidence_at)
     except ValueError as error:
         raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.complete(tasks, radar.get(arguments.id))
     return 0
 
 
 def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
     store = _store(context)
     require_store_writable(store)
-    Radar(store).reopen(arguments.id)
+    radar = Radar(store)
+    radar.reopen(arguments.id)
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.reopen(store, tasks, radar.get(arguments.id))
     return 0
 
 
@@ -453,10 +490,15 @@ def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
             changes[name] = None if value == NONE else parse_day(value, option)
     if not changes:
         raise UsageError("an edit names what changes: --text, --who, --topic, --due or --follow-up")
+    radar = Radar(store)
     try:
-        Radar(store).edit(arguments.id, **changes)
+        radar.edit(arguments.id, **changes)
     except ValueError as error:
         raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if "due" in changes and tasks is not None:
+        entry = radar.get(arguments.id)
+        task_link.redate(store, tasks, entry, entry.due)
     return 0
 
 

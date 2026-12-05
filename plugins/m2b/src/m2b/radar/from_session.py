@@ -43,16 +43,21 @@ from pathlib import Path
 from typing import Any
 
 from m2b import session_places
+from m2b.config.errors import ConfigError
 from m2b.config.machine import MachineConfig
+from m2b.config.store_settings import load_store_settings
 from m2b.glean import AGENT
 from m2b.handed_in import RefusedError, form_problem, locate, refuse_left_out
 from m2b.notes.characters import without_hidden
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.paths import MachinePaths
 from m2b.prompt_hook import CURATION_RUN_VARIABLE
+from m2b.radar import task_link
 from m2b.radar.entries import KINDS, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import BUILT_IN, Sources, SourcesError
-from m2b.store.base import Store
+from m2b.store.base import Store, StoreError
+from m2b.tasks.base import Tasks, TasksError
+from m2b.tasks.factory import open_tasks
 
 SWITCH = "radar.add"
 PER_SESSION = 10
@@ -175,6 +180,9 @@ def _add(call: _Call, raw: Mapping[str, Any], topics: tuple[str, ...]) -> Done:
         raise
     if not added.added:
         _free(slot)
+    tasks = _tasks(call)
+    if tasks is not None:
+        task_link.link(call.store, tasks, Radar(call.store).get(added.id))
     return Done(added.id, added.added)
 
 
@@ -193,11 +201,24 @@ def _close(call: _Call, raw: Mapping[str, Any]) -> Done:
         evidence_at = _no_later(call, written, _where(call, evidence, "evidence"))
     else:
         _check_form(call, outcome, None, "evidence")
+    radar = Radar(call.store)
     try:
-        Radar(call.store).close(entry_id, outcome, evidence, evidence_at)
+        radar.close(entry_id, outcome, evidence, evidence_at)
     except (ValueError, RadarError) as error:
         raise FromSessionError(f"{call.refused}: {error}") from error
+    tasks = _tasks(call)
+    if tasks is not None:
+        task_link.complete(tasks, radar.get(entry_id))
     return Done(entry_id, True)
+
+
+def _tasks(call: _Call) -> Tasks | None:
+    """The task list a promise's task goes to, or None where it cannot be opened: the entry stands,
+    and its task waits for the next read of the radar."""
+    try:
+        return open_tasks(load_store_settings(call.store, for_writing=True).tasks, call.store, call.config.executables)
+    except (TasksError, ConfigError, StoreError):
+        return None
 
 
 def _check_form(call: _Call, text: str, quote: str | None, field: str) -> None:

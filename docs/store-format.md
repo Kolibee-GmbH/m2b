@@ -209,7 +209,9 @@ marker, never by title: `m2b:review` for the review task, `m2b:candidate` for a 
 `m2b:current` for a "Still current? ..." question about a current item, `m2b:lesson <key>` for a
 "Still needed? ..." question about a lesson, `m2b:proposals` for the
 one task that says proposals from your sessions wait for an answer, and
-`m2b:capture <file> <key>` for a task ingest made from a capture. On Apple Reminders, which has
+`m2b:capture <file> <key>` for a task ingest made from a capture, and `m2b:radar <entry id>` for
+the task of a promise on the radar, which is yours and listed with your todos; the entry names its
+task (`task: <id>`), whichever marker the task has. On Apple Reminders, which has
 no dropped state, a dropped curator task carries the line `m2b:dropped` in its notes.
 
 With the `markdown` backend each task is `tasks/<id>.md`, the id twelve random hex characters:

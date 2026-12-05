@@ -224,6 +224,13 @@ class Radar:
             )
         )
 
+    def link_task(self, entry_id: str, task_id: str | None) -> None:
+        """Names the task of an entry, or none: a promise with a day has one, and the link lies in the
+        entry alone."""
+        if task_id is not None and (not task_id or any(character.isspace() for character in task_id)):
+            raise ValueError(f"a task id is one word, got {task_id!r}")
+        self._write(replace(self.get(entry_id), task=task_id))
+
     def reopen(self, entry_id: str) -> None:
         """Undoes a close: the entry is open again, without its outcome."""
         entry = self.get(entry_id)

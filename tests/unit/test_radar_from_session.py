@@ -220,6 +220,25 @@ class SourceTest(FromSessionTest):
         self.assertEqual(closed["evidence_at"], "2026-03-03T08:30:00+01:00")
 
 
+class PromiseTaskTest(FromSessionTest):
+    def test_a_promise_with_a_day_from_the_tool_gets_its_task_and_closing_it_completes_it(self) -> None:
+        """Covers: B342"""
+        self.session(*self.read_notes(f"Alex wrote: {SAID}."))
+
+        code, _, err = self.call(quote=SAID, due="2026-03-09")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        (entry,) = self.entries()
+        (task,) = self.run_json("tasks", "list")
+        self.assertEqual((entry["task"], task["due"]), (task["id"], "2026-03-09"))
+
+        self.session(*self.read_notes(f"Alex wrote: {SAID}.\n\nKim: got the slides, thanks"))
+        code, _, err = self.call(action="close", id=entry["id"], outcome="sent", evidence="got the slides, thanks")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        self.assertEqual(self.run_json("tasks", "list"), [])
+
+
 class CloseTest(FromSessionTest):
     def test_an_entry_closes_with_words_that_stand_in_the_session_or_with_the_yes(self) -> None:
         """Covers: B339"""

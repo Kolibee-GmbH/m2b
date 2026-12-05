@@ -17,7 +17,9 @@ PROPOSALS = "proposals"
 # A question to the owner whether a lesson that went quiet still holds: one about a command that has
 # not fired, or one of the block not corrected again.
 LESSON = "lesson"
-KINDS = (REVIEW, CANDIDATE, CAPTURE, CURRENT, PROPOSALS, LESSON)
+# The task of a promise on the radar, named with its entry: the owner's own, listed with their todos.
+RADAR = "radar"
+KINDS = (REVIEW, CANDIDATE, CAPTURE, CURRENT, PROPOSALS, LESSON, RADAR)
 # The curator's own tasks: never listed as the owner's todos, never journaled as the owner's work.
 CURATOR = frozenset({REVIEW, CANDIDATE, CURRENT, PROPOSALS, LESSON})
 # Where a backend has no state for it (Apple Reminders), a dropped task carries this line in its notes.
