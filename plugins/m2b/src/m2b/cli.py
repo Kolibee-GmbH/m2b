@@ -37,6 +37,7 @@ from m2b.commands import launcher as launcher_commands
 from m2b.commands import lesson as lesson_commands
 from m2b.commands import lint as lint_commands
 from m2b.commands import proposals as proposals_commands
+from m2b.commands import radar as radar_commands
 from m2b.commands import rediscover as rediscover_commands
 from m2b.commands import refresh as refresh_commands
 from m2b.commands import search as search_commands
@@ -51,6 +52,7 @@ from m2b.curate.take_over import RunInProgressError
 from m2b.hook_input import HookInput, read_hook_input
 from m2b.notes.frontmatter import NoteFormatError
 from m2b.paths import MachinePaths, machine_paths
+from m2b.radar.entries import RadarError
 from m2b.store.base import StoreError, UnsupportedStoreError
 from m2b.tasks import markers
 from m2b.tasks.base import (
@@ -93,6 +95,7 @@ _EXIT_CODES: tuple[tuple[type[BaseException], int], ...] = (
     (ProblemError, EXIT_PROBLEM),
     (RunInProgressError, EXIT_PROBLEM),
     (UnknownTaskError, EXIT_PROBLEM),
+    (RadarError, EXIT_PROBLEM),
     (TaskStateError, EXIT_PROBLEM),
     (UnconfirmedTaskError, EXIT_PROBLEM),
     (NoteFormatError, EXIT_PROBLEM),
@@ -414,6 +417,40 @@ def _parser() -> argparse.ArgumentParser:
     )
     tasks_due.add_argument("id")
     tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
+
+    radar_group = _group(commands, "radar", "what you promised, what waits on you and what you wait on")
+    radar_list = _command(radar_group, "list", radar_commands.radar_list, "the open entries", json_flag=True)
+    radar_list.add_argument("--include-closed", action="store_true")
+    radar_add = _command(radar_group, "add", radar_commands.radar_add, "add an entry and print its id", json_flag=True)
+    radar_add.add_argument("--kind", required=True, choices=("promise", "ask", "wait"))
+    radar_add.add_argument("--who", required=True, help="the other side: a person, a role or a session")
+    radar_add.add_argument("--text", required=True, help="what it is about, one line")
+    radar_add.add_argument("--quote", help="the words it stands on, as written")
+    radar_add.add_argument("--source", required=True, help="where the words were read")
+    radar_add.add_argument("--at", required=True, help="when they were written, with offset: 2026-11-28T14:02:00+01:00")
+    radar_add.add_argument("--topic", help="a topic of the distillate, as its heading names it")
+    radar_add.add_argument("--due", help="YYYY-MM-DD: the day a promise is due")
+    radar_add.add_argument("--follow-up", help="YYYY-MM-DD: the day to look whether a wait came")
+    radar_add.add_argument("--confirmed", action="store_true", help="your yes in place of a quote")
+    radar_add.add_argument("--same-as", help="the id of the entry this quote is further evidence of")
+    radar_add.add_argument("--new", action="store_true", help="a new entry beside an open one of the same day")
+    radar_close = _command(radar_group, "close", radar_commands.radar_close, "close an entry with what became of it")
+    radar_close.add_argument("id")
+    radar_close.add_argument("--outcome", required=True, help="what became of it, one line")
+    radar_close.add_argument("--evidence", help="the words that show it")
+    radar_close.add_argument("--evidence-at", help="when they were written, with offset")
+    _command(radar_group, "reopen", radar_commands.radar_reopen, "undo the close of an entry").add_argument("id")
+    radar_edit = _command(radar_group, "edit", radar_commands.radar_edit, "change an entry's text, who, topic or day")
+    radar_edit.add_argument("id")
+    radar_edit.add_argument("--text")
+    radar_edit.add_argument("--who")
+    radar_edit.add_argument("--topic", help="a topic of the distillate, or none")
+    radar_edit.add_argument("--due", help="YYYY-MM-DD or none")
+    radar_edit.add_argument("--follow-up", help="YYYY-MM-DD or none")
+    radar_due = _command(
+        radar_group, "due", radar_commands.radar_due, "the waits to hold against their source", json_flag=True
+    )
+    radar_due.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
 
     calendar = _group(commands, "calendar", "calendar access")
     _command(calendar, "list", calendar_commands.calendar_list, "the calendars", json_flag=True).add_argument(

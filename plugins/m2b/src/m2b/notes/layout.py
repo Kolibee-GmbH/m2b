@@ -9,6 +9,8 @@ INBOX = "inbox"
 CORPUS = "corpus"
 MEMORY = "memory"
 TASKS = "tasks"
+# The radar: what the owner promised, what waits on him and what he waits on, one file per entry.
+RADAR = "radar"
 STATE = "state"
 # Where a proposal a session handed in waits for a curation run, one file each (``handed_in``).
 HANDED_IN = f"{STATE}/core/handed-in"

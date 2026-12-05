@@ -130,6 +130,21 @@ so does the mark `○` before it in the m2b pane's tab `Tasks`.
 | `m2b calendar events [--from <day>] [--to <day>] [--json]` | the events of some days, today without options |
 | `m2b calendar add --calendar <name> --title <title> --start <start> [--end <end>] [--all-day] [--json]` | creates an event in the calendar you name |
 
+### The radar
+
+The radar holds what you promised (`promise`), what waits on you (`ask`) and what you wait on
+(`wait`), each entry with the words it stands on. Its id comes from its kind and those words, so
+the same words read twice are one entry.
+
+| Command | What it does |
+|---|---|
+| `m2b radar list [--include-closed] [--json]` | the open entries with their ids |
+| `m2b radar add --kind <kind> --who <who> --text <text> --quote <words> --source <source> --at <time> [--topic <topic>] [--due <day>] [--follow-up <day>] [--same-as <id> \| --new] [--json]` | adds an entry and prints its id; the same words again print the id of the entry that has them. An open entry of the same kind with the same person from the same day is refused with `exists as <id>`: add the words to it with `--same-as <id>`, or a new entry with `--new`. `--confirmed` in place of `--quote` adds one on your yes, refused inside Claude Code |
+| `m2b radar close <id> --outcome <what became of it> [--evidence <words> --evidence-at <time>]` | closes an entry; refused without an outcome, and inside Claude Code |
+| `m2b radar reopen <id>` | undoes a close |
+| `m2b radar edit <id> [--text] [--who] [--topic] [--due] [--follow-up]` | changes an entry; when the words were written and the words stay |
+| `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came or that were not held against their source for three days |
+
 ### Curation
 
 | Command | What it does |

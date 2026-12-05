@@ -148,6 +148,20 @@ class WhatGoesInTest(RunCommitTest):
         )
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_the_radar_entries_a_run_changes_go_in_with_it(self) -> None:
+        """Covers: B328"""
+        self.repository_with_a_commit()
+        self.write("radar/wait-0123456789ab.md", "---\nkind: wait\nstate: open\n---\nThe signed plan\n")
+        self.git("add", "radar")
+        self.git("commit", "-q", "-m", "an entry")
+        before = run_commit.listing(self.store)
+        self.write("radar/wait-0123456789ab.md", "---\nkind: wait\nstate: closed\n---\nThe signed plan\n")
+        self.write("radar/promise-0123456789ab.md", "---\nkind: promise\nstate: open\n---\nCall Dana\n")
+
+        self.commit(before)
+
+        self.assertEqual(self.committed_paths(), ["A\tradar/promise-0123456789ab.md", "M\tradar/wait-0123456789ab.md"])
+
     def test_what_the_owner_left_uncommitted_or_staged_stays_out_and_stays_as_it_is(self) -> None:
         """Covers: B139, B140"""
         self.repository_with_a_commit()
