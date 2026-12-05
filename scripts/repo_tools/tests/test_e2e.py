@@ -875,6 +875,48 @@ class ModelSandboxTest(unittest.TestCase):
         self.assertEqual(code, e2e.EXIT_FAILED)
         self.assertIn("end of turn 1", out)
 
+    def watched(self, content: str, **more: Any) -> dict[str, Any]:
+        watch = {"glob": "{m2b_home}/.local/state/m2b/sessions/*.json", "content": content, "then": "\u001b"}
+        return self.session(["make a file"], **{"env": {"CLAUDE_INTERACTIVE_MODE": "asks"}, "watch": watch, **more})
+
+    def test_a_watched_session_types_its_keys_once_the_file_is_there_and_then_ends(self) -> None:
+        refused = {"run": ["test", "-e", "refused"], "cwd": "repo-a"}
+        self.given([self.watched('"status":"waiting","waitingFor":"permission prompt"'), refused])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+        self.assertEqual(list((self.real_claude / "projects").iterdir()), [])
+
+    def test_a_watched_file_that_never_holds_the_content_fails_and_names_the_file(self) -> None:
+        self.given([self.watched('"status":"idle"', turn_seconds=2)])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("sessions/*.json", out)
+        self.assertIn('"status":"idle"', out)
+
+    def test_a_file_that_held_the_content_before_the_turn_does_not_end_it(self) -> None:
+        sessions = "$M2B_HOME/.local/state/m2b/sessions"
+        earlier = {"run": ["sh", "-c", f'mkdir -p "{sessions}" && echo waiting > "{sessions}/old.json"']}
+        self.given([earlier, self.watched("waiting", env={"CLAUDE_INTERACTIVE_MODE": "silent"}, turn_seconds=2)])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("sessions/*.json", out)
+
+    def test_a_watch_takes_one_turn_and_a_file_a_pattern_and_keys(self) -> None:
+        whole = {"glob": "{m2b_home}/x.json", "content": "waiting", "then": "\u001b"}
+        self.assertIsNone(e2e.watch_problem(whole, ["one"]))
+        self.assertIn("one turn", e2e.watch_problem(whole, ["one", "two"]) or "")
+        for missing in whole:
+            partial = {name: value for name, value in whole.items() if name != missing}
+            self.assertIn(missing, e2e.watch_problem(partial, ["one"]) or "")
+        self.assertIn("content", e2e.watch_problem({**whole, "content": "("}, ["one"]) or "")
+        self.assertIsNotNone(e2e.watch_problem("waiting", ["one"]))
+
     def test_a_session_without_a_login_is_reported_as_a_missing_token_not_as_a_failed_scenario(self) -> None:
         self.given([self.session(["run scripts/check"], env={"CLAUDE_INTERACTIVE_MODE": "logged-out"})])
 

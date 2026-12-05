@@ -53,6 +53,11 @@ started one a child session that writes no transcript.
 A step ``{"session": [claude arguments...], "turns": ["...", ...], "cwd": "<name>"}`` runs Claude Code
 interactively in a hidden terminal and types each turn once the one before has ended, because the
 reading of sessions passes over every transcript of a headless run. ``turn_seconds`` bounds a turn.
+``"watch": {"glob": "<path>", "content": "<regex>", "then": "<keys>"}`` ends its one turn early, once a
+file the glob finds holds the content, and types the keys there before the session ends: a turn that
+waits on a permission prompt never ends, and the Enter of the next turn would grant it, so an Escape
+in ``then`` refuses. ``{m2b_home}`` in the glob is the scenario's ``M2B_HOME``, where m2b's mod writes
+the file of a session that waits.
 
 A ``model.json`` can hold ``"wordings": [{"<name>": "<text>", ...}, ...]``: three ways to say what
 the owner says, one marked ``"language": "de"``. A run plays one of them, ``{name}`` put in for its
@@ -74,6 +79,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -142,6 +148,10 @@ SESSION_TURN_SECONDS = 600
 SESSION_EXIT_SECONDS = 15
 # Text typed and its Enter go apart, or Claude Code takes the two as one paste and sends nothing.
 TYPING_PAUSE_SECONDS = 1
+# After the keys a watch types, until the prompt takes a command again: an Escape that refuses a
+# permission closes the dialog and ends the turn first.
+WATCH_SETTLE_SECONDS = 3
+WATCH_KEYS = ("glob", "content", "then")
 # Claude Code draws its prompt with this sign once the session takes input.
 PROMPT_SIGN = "\u276f".encode()
 TURN_END_SUBTYPE = "turn_duration"
@@ -511,26 +521,23 @@ def _run_session(
     step: Mapping[str, Any], environment: Mapping[str, str], folder: Path, saved: Mapping[str, str]
 ) -> str | None:
     """Runs Claude Code interactively in ``folder`` and types the step's turns, each once the turn
-    before has ended in the transcript; a problem, or None. A session that says it is not logged in
-    raises ``NotLoggedInError``."""
+    before has ended in the transcript, or, for a step with a ``watch``, its one turn and the watch's
+    keys once the watched file holds its content; a problem, or None. A session that says it is not
+    logged in raises ``NotLoggedInError``."""
     claude_config = Path(environment[CLAUDE_CONFIG_VARIABLE])
     trust_folder(claude_config, folder)
-    projects = claude_config / "projects"
-    ended_before = turn_ends(projects, folder)
     turns = [str(turn) for turn in step.get("turns", [])]
     if not turns:
         return "a session step needs at least one turn"
     turn_seconds = float(step.get("turn_seconds", SESSION_TURN_SECONDS))
-
-    def ended(count: int) -> Callable[[], bool]:
-        return lambda: turn_ends(projects, folder) >= ended_before + count
-
-    # Each wait reads, then types: the first turn once the prompt is drawn, each later one, and at
-    # last the command that ends the session, once the turn before has ended.
-    waits = [Wait(SESSION_READY_SECONDS, turns[0], until=PROMPT_SIGN)]
-    for number, following in enumerate([*turns[1:], EXIT_COMMAND], 1):
-        waits.append(Wait(TYPING_PAUSE_SECONDS, ENTER))
-        waits.append(Wait(turn_seconds, following, done=ended(number), waits_for=f"end of turn {number}"))
+    watch = step.get("watch")
+    if watch is not None:
+        problem = watch_problem(watch, turns)
+        if problem:
+            return problem
+        waits = _watched_turn(turns[0], watch, saved, turn_seconds)
+    else:
+        waits = _turns_to_their_ends(turns, claude_config / "projects", folder, turn_seconds)
     waits += [Wait(TYPING_PAUSE_SECONDS, ENTER), Wait(SESSION_EXIT_SECONDS)]
     command = ["claude", *(_with_saved(str(argument), saved) for argument in step["session"])]
     account = account_in(environment)
@@ -548,6 +555,79 @@ def _run_session(
     if len(recording.typed_at) < len(waits) - 1:
         return f"Claude Code ended before its last turn; it drew last: {_last_lines(drawn)}"
     return None
+
+
+def _turns_to_their_ends(turns: Sequence[str], projects: Path, folder: Path, turn_seconds: float) -> list[Wait]:
+    """Each wait reads, then types: the first turn once the prompt is drawn, each later one, and at
+    last the command that ends the session, once the turn before has ended in the transcript."""
+    ended_before = turn_ends(projects, folder)
+
+    def ended(count: int) -> Callable[[], bool]:
+        return lambda: turn_ends(projects, folder) >= ended_before + count
+
+    waits = [Wait(SESSION_READY_SECONDS, turns[0], until=PROMPT_SIGN)]
+    for number, following in enumerate([*turns[1:], EXIT_COMMAND], 1):
+        waits.append(Wait(TYPING_PAUSE_SECONDS, ENTER))
+        waits.append(Wait(turn_seconds, following, done=ended(number), waits_for=f"end of turn {number}"))
+    return waits
+
+
+def _watched_turn(turn: str, watch: Mapping[str, str], saved: Mapping[str, str], turn_seconds: float) -> list[Wait]:
+    """The turn once the prompt is drawn, the watch's keys once its file holds its content, and the
+    command that ends the session once the prompt takes it again. Only a file written after this
+    point counts: an earlier session's file can still say it waits, because a session that ends
+    right after its Escape is not looked at again."""
+    pattern = _with_saved(watch["glob"], saved)
+    content = re.compile(watch["content"])
+    before = _written_at(pattern)
+    seen = f"file {watch['glob']} holding {watch['content']!r}"
+    return [
+        Wait(SESSION_READY_SECONDS, turn, until=PROMPT_SIGN),
+        Wait(TYPING_PAUSE_SECONDS, ENTER),
+        Wait(turn_seconds, watch["then"], done=lambda: _a_file_holds(pattern, content, before), waits_for=seen),
+        Wait(WATCH_SETTLE_SECONDS, EXIT_COMMAND),
+    ]
+
+
+def watch_problem(watch: Any, turns: Sequence[str]) -> str | None:
+    """What is wrong with a session step's ``watch``, or None. It ends the one turn it is for, so a
+    step with a watch has one turn."""
+    if not isinstance(watch, dict):
+        return f"a watch is an object with {', '.join(WATCH_KEYS)}"
+    for key in WATCH_KEYS:
+        if not isinstance(watch.get(key), str) or not watch[key]:
+            return f"a watch needs {key!r} as text"
+    if len(turns) != 1:
+        return "a session step with a watch has one turn"
+    try:
+        re.compile(watch["content"])
+    except re.error as error:
+        return f"the watch's content is no regular expression: {error}"
+    return None
+
+
+def _written_at(pattern: str) -> dict[str, int]:
+    written = {}
+    for path in glob.glob(pattern):
+        try:
+            written[path] = os.stat(path).st_mtime_ns
+        except OSError:
+            continue  # removed between the listing and the look: it is not there before
+    return written
+
+
+def _a_file_holds(pattern: str, content: re.Pattern[str], before: Mapping[str, int]) -> bool:
+    """Whether a file the glob finds, new or written again since ``before``, holds the content."""
+    for path, written in _written_at(pattern).items():
+        if before.get(path) == written:
+            continue
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue  # written or removed between the listing and the read: the next look sees it
+        if content.search(text):
+            return True
+    return False
 
 
 def _last_lines(drawn: str) -> str:
@@ -725,7 +805,7 @@ def run_scenario(
             json.dumps(isolated_machine_config(store, level, location.backend), indent=2) + "\n", encoding="utf-8"
         )
 
-        saved = {"store": str(store)}
+        saved = {"store": str(store), "m2b_home": str(home)}
         environment = dict(environ)
         environment[HOME_VARIABLE] = str(home)
         environment["M2B_CORE_ROOT"] = str(plugin)

@@ -7,7 +7,10 @@ Claude Code 2.1.330 wrote for a typed turn on 2026-11-21 into a transcript under
 command ``scripts/check``, and the record of the turn's end. ``/exit`` ends it.
 
 ``CLAUDE_INTERACTIVE_MODE`` changes that: ``silent`` never ends a turn, ``logged-out`` draws Claude
-Code's message for a session without a login and ends the turn without an answer.
+Code's message for a session without a login and ends the turn without an answer, and ``asks`` waits
+on a permission prompt: it writes the file m2b's mod writes for a waiting session under
+``$M2B_HOME/.local/state/m2b/sessions/`` and leaves the turn open; an Escape typed then refuses, and
+leaves a file ``refused`` in the session's folder as the sign.
 
 Usage: python3 claude_interactive.py <claude arguments...>
 """
@@ -22,6 +25,7 @@ import uuid
 from pathlib import Path
 
 NOT_LOGGED_IN = "Not logged in · Please run /login"
+ESCAPE = "\x1b"
 
 
 def main() -> None:
@@ -33,9 +37,15 @@ def main() -> None:
     print("\u276f ", end="", flush=True)
     for line in sys.stdin:
         typed = line.strip()
+        if typed.startswith(ESCAPE):
+            Path("refused").touch()
+            typed = typed.lstrip(ESCAPE)
         if typed == "/exit":
             return
         if mode == "silent":
+            continue
+        if mode == "asks":
+            _write_waiting(session)
             continue
         records = [_record("user", cwd, session, message={"role": "user", "content": typed}, origin={"kind": "human"})]
         if mode == "logged-out":
@@ -47,6 +57,13 @@ def main() -> None:
         with transcript.open("a", encoding="utf-8") as handle:
             handle.writelines(json.dumps(record) + "\n" for record in records)
         print("done\n\u276f ", end="", flush=True)
+
+
+def _write_waiting(session: str) -> None:
+    folder = Path(os.environ["M2B_HOME"]) / ".local" / "state" / "m2b" / "sessions"
+    folder.mkdir(parents=True, exist_ok=True)
+    state = {"session": session, "status": "waiting", "waitingFor": "permission prompt"}
+    (folder / f"{session}.json").write_text(json.dumps(state, separators=(",", ":")), encoding="utf-8")
 
 
 def _record(kind: str, cwd: str, session: str, **fields: object) -> dict[str, object]:

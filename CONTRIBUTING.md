@@ -169,6 +169,7 @@ scripts/e2e --level model E39-start-stays-small             # after a change to 
 scripts/e2e --level model E40-task-on-friday                # after a change to ingest or the note tool
 scripts/e2e --level model E41-project-elsewhere             # after a change to ingest or the topics
 scripts/e2e --level model E42-words-kept                    # after a change to ingest or the note tool
+scripts/e2e --level model E45-session-waits                 # after each Claude Code minor update
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -202,7 +203,15 @@ hidden terminal and types each turn once the one before has ended, which it tell
 Claude Code writes into the transcript at a turn's end. The reading of sessions passes over every
 transcript of a headless run, so only such a session shows what a curation run reads from what the
 owner typed. The invariant `sessions_read` checks that: the prompts it finds, in order, each with
-the Bash commands of the turn before it.
+the Bash commands of the turn before it. A turn that asks for a permission never ends, and the Enter
+of a next turn would grant it; a step with `"watch": {"glob": "...", "content": "...", "then":
+"..."}` has one turn, which ends once a file the glob finds holds the content, and the keys of
+`then` are typed there (an Escape refuses). `{m2b_home}` in the glob is the scenario's `M2B_HOME`.
+
+`E45-session-waits` asks a session in the default permission mode for a shell command that creates
+a file. It passes when the band writes the session's file with the status `waiting` on a
+`permission prompt` while Claude Code asks, and the file the command would create is missing after
+the Escape. One turn on Haiku, bounded at three minutes, because the band looks every 30 seconds.
 
 `E35-correction-kept` and `E36-correction-read` are the cases of the promise that a correction
 you keep you do not repeat. In two invented repositories the owner asks for the checks and corrects

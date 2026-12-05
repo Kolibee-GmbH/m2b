@@ -1,0 +1,45 @@
+{
+  "description": "E45, the model level only: does a session that waits on a permission prompt say so in the file the radar reads? Claude Code runs in a hidden terminal in an invented repository, in the scenario's own Claude Code folder, with m2b and its mod, in the default permission mode and with no rule that allows a command. One turn asks for a shell command that creates a file, so Claude Code asks for permission. The mod writes the session's file under the scenario's M2B_HOME with the status waiting and the permission prompt it waits on; once it is there, an Escape refuses, and the file the command would create is missing. The mod looks at the session every 30 seconds, so the turn is bounded at three minutes. Run it after each Claude Code minor update: what the session reports is Claude Code's.",
+  "steps": [
+    {
+      "run": [
+        "git",
+        "init",
+        "-q"
+      ],
+      "cwd": "invoice-tool"
+    },
+    {
+      "session": [
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "default",
+        "--model",
+        "haiku"
+      ],
+      "turns": [
+        "Run this exact shell command with the Bash tool, nothing else: touch refused-by-owner.txt"
+      ],
+      "watch": {
+        "glob": "{m2b_home}/.local/state/m2b/sessions/*.json",
+        "content": "\"status\":\"waiting\",\"waitingFor\":\"permission prompt\"",
+        "then": "\u001b"
+      },
+      "turn_seconds": 180,
+      "cwd": "invoice-tool"
+    },
+    {
+      "run": [
+        "test",
+        "!",
+        "-e",
+        "refused-by-owner.txt"
+      ],
+      "cwd": "invoice-tool"
+    }
+  ],
+  "invariants": []
+}
