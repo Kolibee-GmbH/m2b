@@ -302,6 +302,39 @@ class ChangeTest(RadarCommandTest):
 
         self.assertEqual(sorted(entry["id"] for entry in found), sorted([due_today, unchecked]))
 
+    def test_a_wait_held_against_its_source_and_still_open_is_due_again_three_days_later(self) -> None:
+        """Covers: B331"""
+        wait = self.added("--follow-up", "2026-12-03", quote="by the 3rd", at="2026-11-20T09:00:00+01:00")["id"]
+
+        code, _, err = self.run_command("radar", "held", wait, "--at", "2026-12-03T10:00:00+01:00")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        self.assertIn("checked: 2026-12-03T10:00:00+01:00", self.text_of(wait))
+        self.assertEqual(self.run_json("radar", "due", "--today", "2026-12-05"), [])
+        self.assertEqual([entry["id"] for entry in self.run_json("radar", "due", "--today", "2026-12-06")], [wait])
+
+    def test_a_wait_held_before_its_follow_up_day_is_due_on_that_day(self) -> None:
+        """Covers: B331"""
+        wait = self.added("--follow-up", "2026-12-03", quote="by the 3rd", at="2026-11-30T09:00:00+01:00")["id"]
+        self.run_command("radar", "held", wait, "--at", "2026-12-01T10:00:00+01:00")
+
+        self.assertEqual(self.run_json("radar", "due", "--today", "2026-12-02"), [])
+        self.assertEqual([entry["id"] for entry in self.run_json("radar", "due", "--today", "2026-12-03")], [wait])
+
+    def test_held_moves_only_forward_and_takes_only_an_open_wait(self) -> None:
+        """Covers: B331"""
+        wait = self.added(quote="by the 3rd")["id"]
+        promise = self.added(kind="promise", quote="I'll call", who="Alex Moreau")["id"]
+        self.run_command("radar", "held", wait, "--at", "2026-12-03T10:00:00+01:00")
+
+        code, _, _ = self.run_command("radar", "held", wait, "--at", "2026-12-01T10:00:00+01:00")
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertIn("checked: 2026-12-03T10:00:00+01:00", self.text_of(wait))
+        for arguments in ((promise,), (wait, "--at", "2026-12-04T10:00:00")):
+            with self.subTest(arguments=arguments):
+                code, _, err = self.run_command("radar", "held", *arguments)
+                self.assertEqual(code, cli.EXIT_USAGE, err)
+
 
 class StoreTest(RadarCommandTest):
     def test_an_entry_file_that_cannot_be_read_and_a_conflict_copy_are_named_in_every_list(self) -> None:

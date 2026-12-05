@@ -171,6 +171,8 @@ scripts/e2e --level model E41-project-elsewhere             # after a change to 
 scripts/e2e --level model E42-words-kept                    # after a change to ingest or the note tool
 scripts/e2e --level model E45-session-waits                 # after each Claude Code minor update
 scripts/e2e --level model E47-screenshot-promise            # the same, and after a change to the radar tool
+scripts/e2e --level model E48-radar-week-away               # after a change to the radar skill or tool
+scripts/e2e --level model E49-radar-stale-wait              # the same
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -190,7 +192,9 @@ the model level stops before the first session and says how to add one; a sessio
 not logged in is reported as that, not as a failed scenario, and the run ends there. A token's value
 never shows in the report. After each scenario the runner looks in your Claude Code folder for
 transcripts of its sessions and fails the scenario when it finds one. The test config pauses
-curation, so a run comes only from a step that starts one, never from a session's start.
+curation, so a run comes only from a step that starts one, never from a session's start. `gh` runs
+logged out, in a config folder of the scenario's own and without a GitHub token, so `m2b radar`
+names none of your pull requests in a transcript; a scenario that needs one brings a stand-in.
 
 A `model.json` can hold three `wordings` of what the owner says, one marked `"language": "de"`;
 a run plays one of them (`--wording 2`), its texts put in for `{name}` in the steps and invariants.

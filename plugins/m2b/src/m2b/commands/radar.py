@@ -1,4 +1,4 @@
-"""``radar`` (the view), ``radar list / add / close / reopen / edit / due / sources / checked``."""
+"""``radar`` (the view), ``radar list / add / close / reopen / edit / due / held / sources / checked``."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from m2b.store.base import Store
 from m2b.topic_match import names_topic_in_path, project_place
 
 NONE = "none"
+NOW = "now"
 # How much of the question a waiting session asked one line of `m2b radar` shows.
 QUESTION_SHOWN = 120
 
@@ -296,8 +297,10 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     """Moves a source's cursor forward; a time earlier than the one it holds leaves it where it is."""
     store = _store(context)
     require_store_writable(store)
-    until = _time(arguments.until, "--until")
-    outgoing = _time(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
+    until = _time_or_now(arguments.until, "--until")
+    outgoing = (
+        _time_or_now(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
+    )
     try:
         _, stayed = Sources(store).check(arguments.source, until, outgoing)
     except ValueError as error:
@@ -433,6 +436,17 @@ def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
     return 0
 
 
+def radar_held(arguments: argparse.Namespace, context: Context) -> int:
+    when = _time(arguments.at, "--at") if arguments.at is not None else datetime.datetime.now().astimezone()
+    store = _store(context)
+    require_store_writable(store)
+    try:
+        Radar(store).held(arguments.id, when)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    return 0
+
+
 def radar_due(arguments: argparse.Namespace, context: Context) -> int:
     today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
     radar = Radar(_store(context))
@@ -506,6 +520,14 @@ def _time(text: str, option: str) -> datetime.datetime:
     if value.utcoffset() is None:
         raise UsageError(f"{option} takes a time with its offset, like 2026-11-28T14:02:00+01:00, not {text!r}")
     return value
+
+
+def _time_or_now(text: str, option: str) -> datetime.datetime:
+    """A time with its offset, or ``now``: a skill that reads a source to its end has no clock of its
+    own, and a source read today was read until the moment of the reading."""
+    if text == NOW:
+        return datetime.datetime.now().astimezone().replace(microsecond=0)
+    return _time(text, option)
 
 
 def _day(text: str | None, option: str) -> datetime.date | None:

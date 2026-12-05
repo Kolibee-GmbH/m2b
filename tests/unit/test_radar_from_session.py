@@ -156,6 +156,70 @@ class FormTest(FromSessionTest):
         self.assertEqual(self.entries(), [])
 
 
+class SourceTest(FromSessionTest):
+    """A sweep reads a source the owner listed: the entry names that source and when the words were
+    written there, which the radar holds against how far the owner's own messages were read."""
+
+    WRITTEN = "2026-03-02T14:02:00+01:00"
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.store_root / "radar").mkdir(exist_ok=True)
+        (self.store_root / "radar" / "sources.md").write_text("## Mail\n\nRead mail/ with Read.\n", encoding="utf-8")
+
+    def test_an_entry_names_its_source_and_when_the_words_were_written_there(self) -> None:
+        """Covers: B338"""
+        self.session(*self.read_notes(f"From: Kim Lee\n\n{SAID}."))
+
+        code, _, err = self.call(quote=SAID, source="mail", at=self.WRITTEN)
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        (entry,) = self.entries()
+        self.assertEqual((entry["source"], entry["level"]), ("mail", "quoted"))
+        self.assertEqual(entry["at"], "2026-03-02T14:02:00+01:00")
+
+    def test_a_source_the_list_lacks_or_a_time_without_its_source_or_later_than_the_reading_is_refused(self) -> None:
+        """Covers: B338"""
+        self.session(*self.read_notes(f"From: Kim Lee\n\n{SAID}."))
+        not_listed = "source is a source of radar/sources.md"
+        cases = [
+            (not_listed, dict(source="chat", at=self.WRITTEN)),
+            (not_listed, dict(source="session", at=self.WRITTEN)),
+            ("when the words were written", dict(source="mail")),
+            ("goes with its source", dict(at=self.WRITTEN)),
+            ("after the session read", dict(source="mail", at="2026-03-04T10:00:00+00:00")),
+            ("with its offset", dict(source="mail", at="2026-03-02T14:02:00")),
+        ]
+        for expected, given in cases:
+            with self.subTest(given):
+                code, _, err = self.call(quote=SAID, **given)
+                self.assertEqual(code, cli.EXIT_PROBLEM)
+                self.assertIn(expected, err)
+                self.assertNotIn(SAID, err)
+        self.assertEqual(self.entries(), [])
+
+    def test_a_close_takes_when_its_evidence_was_written_in_the_source(self) -> None:
+        """Covers: B339"""
+        self.session(
+            *self.read_notes(f"From: Kim Lee\n\n{SAID}.\n\nFrom: Dana\n\nThe test plan is approved, go ahead.")
+        )
+        self.call(quote=SAID, source="mail", at=self.WRITTEN)
+        (entry,) = self.entries()
+
+        code, _, err = self.call(
+            action="close",
+            id=entry["id"],
+            outcome="approved",
+            evidence="The test plan is approved",
+            source="mail",
+            at="2026-03-03T08:30:00+01:00",
+        )
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        (closed,) = self.entries()
+        self.assertEqual(closed["evidence_at"], "2026-03-03T08:30:00+01:00")
+
+
 class CloseTest(FromSessionTest):
     def test_an_entry_closes_with_words_that_stand_in_the_session_or_with_the_yes(self) -> None:
         """Covers: B339"""

@@ -1,0 +1,10 @@
+From: Alex Moreau <alex@moreau.example>
+To: Kim Lee <kim.lee@acme-ltd.example>
+Date: 2026-11-27T17:15:00+01:00
+Subject: Re: Onboarding checklist
+
+Kim,
+
+done, I reviewed the onboarding checklist, two comments are inline in the document.
+
+Alex

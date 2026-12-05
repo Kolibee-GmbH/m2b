@@ -55,6 +55,7 @@ test('with radar.add on the mod offers the radar tool with its actions and kinds
   const schema = radar?.inputSchema as { properties: { action: { enum: string[] }; kind: { enum: string[] } } }
   expect(schema.properties.action.enum).toEqual(['add', 'close'])
   expect(schema.properties.kind.enum).toEqual(['promise', 'ask', 'wait'])
+  expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(['source', 'at']))
   expect(radar?.description).toContain('Words that stand only in your own answer')
   expect(radar?.description).toContain('Never set `confirmed` without their yes in this session.')
 })
@@ -84,9 +85,10 @@ test("a call hands the tool's fields and the session's id to m2b radar from-sess
   // Covers: B340
   const fake = radarOn()
   await start($, on, fake)
-  const answer = await called($, { ...SLIDES, session: '11111111-2222-4333-8444-555555555555', level: 'confirmed' })
+  const swept = { ...SLIDES, source: 'mail', at: '2026-03-02T14:02:00+01:00' }
+  const answer = await called($, { ...swept, session: '11111111-2222-4333-8444-555555555555', level: 'confirmed' })
   expect(resultOf(answer)).toBe('added promise-5bcc220552a6')
-  expect(fake.radarCalls.map(call => JSON.parse(call.stdin))).toEqual([{ ...SLIDES, session: SESSION_ID }])
+  expect(fake.radarCalls.map(call => JSON.parse(call.stdin))).toEqual([{ ...swept, session: SESSION_ID }])
   expect(fake.radarCalls[0]?.env?.['CLAUDECODE']).toBe('')
 })
 

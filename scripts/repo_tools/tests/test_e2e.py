@@ -795,6 +795,19 @@ class ModelSandboxTest(unittest.TestCase):
         self.assertEqual(code, e2e.EXIT_PASSED, out)
         self.assertEqual(list(self.sandboxes.iterdir()), [])
 
+    def test_gh_runs_logged_out_in_the_scenario_s_own_folder_and_without_a_token(self) -> None:
+        self.environ.update({"GH_TOKEN": "sb-test-gh", "GITHUB_TOKEN": "sb-test-github", "GH_CONFIG_DIR": "/nowhere"})
+        probe = (
+            "import os, sys; folder = os.environ.get('GH_CONFIG_DIR', ''); "
+            "sys.exit(0 if 'sb-test-e2e-' in folder and os.path.isdir(folder) and not os.listdir(folder) "
+            "and 'GH_TOKEN' not in os.environ and 'GITHUB_TOKEN' not in os.environ else 1)"
+        )
+        self.given([{"run": [sys.executable, "-c", probe]}])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
     def test_the_keychain_gives_the_token_when_the_environment_has_none(self) -> None:
         del self.environ[e2e.TOKEN_VARIABLE]
         self.given([self.probe(e2e.TOKEN_VARIABLE, "sb-test-from-keychain", e2e.API_KEY_VARIABLE)])

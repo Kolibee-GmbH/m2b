@@ -239,17 +239,31 @@ class Radar:
         _check(entry)
         self._write(entry)
 
+    def held(self, entry_id: str, when: datetime.datetime) -> None:
+        """Notes that an open wait was held against its source at ``when`` and is still open; the time
+        only moves forward."""
+        entry = self.get(entry_id)
+        if entry.kind != WAIT or entry.state != OPEN:
+            raise ValueError("only an open wait is held against its source; a promise or an ask is closed or kept")
+        if entry.checked is not None and entry.checked >= when:
+            return
+        self._write(replace(entry, checked=when))
+
     def due(self, today: datetime.date) -> list[Entry]:
-        """The open waits to hold against their source: their follow-up day came, or nobody held them
-        against it for ``UNCHECKED_DAYS`` days (counted from the day the words were written while
-        nobody has)."""
+        """The open waits to hold against their source: their follow-up day came and nobody held them
+        since, or nobody held them against it for ``UNCHECKED_DAYS`` days (counted from the day the
+        words were written while nobody has)."""
         stale = today - datetime.timedelta(days=UNCHECKED_DAYS)
         return [
             entry
             for entry in self.entries()
             if entry.kind == WAIT
             and (
-                (entry.follow_up is not None and entry.follow_up <= today)
+                (
+                    entry.follow_up is not None
+                    and entry.follow_up <= today
+                    and (entry.checked is None or entry.checked.date() < entry.follow_up)
+                )
                 or (entry.checked or entry.at).date() <= stale
             )
         ]

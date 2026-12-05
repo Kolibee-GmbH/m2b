@@ -1,0 +1,10 @@
+From: Dana Whitfield <dana.whitfield@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-23T10:00:00+01:00
+Subject: Test plan
+
+Alex,
+
+I will send you the approval of the test plan once our QA lead has signed it off.
+
+Dana

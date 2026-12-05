@@ -1,0 +1,10 @@
+From: Acme Weekly <newsletter@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-24T08:00:00+01:00
+Subject: Acme Weekly: the new canteen
+
+Newsletter.
+
+The new canteen opens on Monday. Please reply to this newsletter with your menu wishes!
+
+Unsubscribe: https://acme-ltd.example/unsubscribe

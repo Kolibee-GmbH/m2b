@@ -1,0 +1,8 @@
+From: Alex Moreau <alex@moreau.example>
+To: Dana Whitfield <dana.whitfield@acme-ltd.example>
+Date: 2026-11-23T11:30:00+01:00
+Subject: Re: Test plan
+
+Thanks Dana, I will wait for it.
+
+Alex

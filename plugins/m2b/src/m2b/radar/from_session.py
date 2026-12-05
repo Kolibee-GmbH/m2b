@@ -2,8 +2,8 @@
 
 The session's tool hands ``m2b radar from-session -`` one JSON object on standard input:
 ``{"action": "add", "kind", "who", "text", "quote" or "confirmed": true, "topic", "due",
-"follow_up", "session"}`` or ``{"action": "close", "id", "outcome", "evidence" or "confirmed":
-true, "session"}``.
+"follow_up", "source", "at", "session"}`` or ``{"action": "close", "id", "outcome", "evidence" or
+"confirmed": true, "source", "at", "session"}``.
 
 - Off until ``radar.add`` is true in the machine config, as handing in is: an entry is filed at
   once and comes into every session of its topic. A curation run adds nothing.
@@ -24,6 +24,11 @@ true, "session"}``.
   planted to make a session add a hundred, each with a real quote, adds no more. A session's slots
   are removed ``KEEP_SLOTS_FOR`` after they were last taken.
 - A close needs words that show what became of the entry and pass the same check, or the yes.
+- A sweep that reads a source of the owner's list names it, a slug of ``radar/sources.md``, with
+  ``at``, when the words were written there (a time with its offset, no later than the session read
+  them). The entry's source is then that one and its time that one, which the radar holds against
+  how far the owner's own messages in the source were read; a close keeps it as the evidence's
+  time. Without a source the words are the session's own, at the time they stand in it.
 """
 
 from __future__ import annotations
@@ -42,9 +47,11 @@ from m2b.config.machine import MachineConfig
 from m2b.glean import AGENT
 from m2b.handed_in import RefusedError, form_problem, locate, refuse_left_out
 from m2b.notes.characters import without_hidden
+from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.paths import MachinePaths
 from m2b.prompt_hook import CURATION_RUN_VARIABLE
 from m2b.radar.entries import KINDS, Entry, EntryExistsError, Radar, RadarError
+from m2b.radar.sources import BUILT_IN, Sources, SourcesError
 from m2b.store.base import Store
 
 SWITCH = "radar.add"
@@ -134,17 +141,18 @@ def _add(call: _Call, raw: Mapping[str, Any], topics: tuple[str, ...]) -> Done:
     _check_form(call, f"{who} {text}", (quote or None) if call.confirmed else quote, "quote")
     topic = _topic(raw.get("topic"), topics, call.refused)
     due, follow_up = _day(raw.get("due"), "due", call.refused), _day(raw.get("follow_up"), "follow_up", call.refused)
+    source, written = _source(call, raw)
     if call.confirmed:
         quotes: tuple[str, ...] = (quote,) if quote else ()
-        at, level = call.now, "confirmed"
+        at, level = _no_later(call, written, call.now), "confirmed"
     else:
-        at, quotes, level = _where(call, quote, "quote"), (quote,), "quoted"
+        at, quotes, level = _no_later(call, written, _where(call, quote, "quote")), (quote,), "quoted"
     entry = Entry(
         id="",
         kind=str(kind),
         who=who,
         text=text,
-        source=SOURCE,
+        source=source,
         at=at,
         level=level,
         quotes=quotes,
@@ -181,7 +189,8 @@ def _close(call: _Call, raw: Mapping[str, Any]) -> Done:
     if not call.confirmed:
         evidence = _words(raw.get("evidence"))
         _check_form(call, outcome, evidence, "evidence")
-        evidence_at = _where(call, evidence, "evidence")
+        _, written = _source(call, raw)
+        evidence_at = _no_later(call, written, _where(call, evidence, "evidence"))
     else:
         _check_form(call, outcome, None, "evidence")
     try:
@@ -208,6 +217,43 @@ def _where(call: _Call, quote: str, field: str) -> datetime.datetime:
     if source == AGENT:
         raise FromSessionError(f"{call.refused}: the words stand only in your own answer; {ask_instead(field)}")
     return place.time.astimezone(call.now.tzinfo or datetime.timezone.utc)
+
+
+def _source(call: _Call, raw: Mapping[str, Any]) -> tuple[str, datetime.datetime | None]:
+    """The source the words come from and when they were written there; the session itself and no
+    time where the call names no source."""
+    name, written = raw.get("source"), raw.get("at")
+    if name is None:
+        if written is not None:
+            raise FromSessionError(f"{call.refused}: at goes with its source, the one the words were read in")
+        return SOURCE, None
+    try:
+        listed = [source.slug for source in Sources(call.store).listed() or []]
+    except SourcesError as error:
+        raise FromSessionError(f"{call.refused}: {error}") from error
+    if not isinstance(name, str) or name in BUILT_IN or name not in listed:
+        raise FromSessionError(f"{call.refused}: source is a source of radar/sources.md, as m2b radar sources names it")
+    if not isinstance(written, str):
+        raise FromSessionError(f"{call.refused}: at says when the words were written in {name}")
+    try:
+        time = parse_time(written)
+    except NoteFormatError as error:
+        raise FromSessionError(f"{call.refused}: at is a time like 2026-03-02T14:02:00+01:00") from error
+    if time.utcoffset() is None:
+        raise FromSessionError(f"{call.refused}: at is a time with its offset, like 2026-03-02T14:02:00+01:00")
+    return name, time
+
+
+def _no_later(call: _Call, written: datetime.datetime | None, read: datetime.datetime) -> datetime.datetime:
+    """When the words were written: the source's time where the call names one, else when they stand
+    in the session. Words are not written after the session read them."""
+    if written is None:
+        return read
+    if written > read:
+        raise FromSessionError(
+            f"{call.refused}: at is after the session read the words; it is when they were written in the source"
+        )
+    return written
 
 
 def _reason(error: RefusedError) -> str:

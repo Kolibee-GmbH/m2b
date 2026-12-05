@@ -41,6 +41,8 @@ adds to it: how a model step files, or how Claude Code passes things on. That is
 | `E41-project-elsewhere` | no | promise 6: a session in another repository knows where a kept project lies |
 | `E42-words-kept` | no | promise 4: the fact file behind a distillate line points to the note with the owner's words |
 | `E45-session-waits` | no | a real session that asks for a permission is written by the band as waiting on a permission prompt, the file the radar reads |
+| `E48-radar-week-away` | no | case 1 of the radar: a real sweep over an invented week of mail and chat adds one promise, one ask and one wait, each with its source and time, and nothing from noise, from what was answered or from before the cursor |
+| `E49-radar-stale-wait` | no | case 2 of the radar: a real sweep closes an old wait whose answer came, with the answer's words as evidence |
 | `E47-screenshot-promise` | no | a promise whose words stand only in a screenshot reaches the radar through Claude Code's permission dialog, as `confirmed`, never as `quoted` |
 
 Checked once, not twice:

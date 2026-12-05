@@ -158,6 +158,8 @@ TYPING_PAUSE_SECONDS = 1
 WATCH_SETTLE_SECONDS = 3
 WATCH_KEYS = ("glob", "content", "then")
 ANSWER_KEYS = ("screen", "keys")
+GH_CONFIG_VARIABLE = "GH_CONFIG_DIR"
+GITHUB_TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 # Claude Code draws a permission dialog before it takes keys: an Enter typed at once is lost.
 ANSWER_SETTLE_SECONDS = 1
 # Claude Code draws its prompt with this sign once the session takes input.
@@ -837,6 +839,13 @@ def run_scenario(
         saved = {"store": str(store), "m2b_home": str(home), "scenario": str(scenario.resolve())}
         environment = dict(environ)
         environment[HOME_VARIABLE] = str(home)
+        # `m2b radar` asks gh for the person's pull requests: in a scenario gh is logged out, so no
+        # name of theirs reaches a transcript; a scenario that needs a pull request brings a stand-in.
+        for name in GITHUB_TOKEN_VARIABLES:
+            environment.pop(name, None)
+        gh_config = sandbox / "gh-config"
+        gh_config.mkdir()
+        environment[GH_CONFIG_VARIABLE] = str(gh_config)
         environment["M2B_CORE_ROOT"] = str(plugin)
         environment["PATH"] = os.pathsep.join([str(plugin / "bin"), environ.get("PATH", "")])
         if level == MODEL:

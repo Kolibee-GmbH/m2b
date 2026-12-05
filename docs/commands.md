@@ -48,6 +48,7 @@ There are two spellings, and they are two different things:
 | `/m2b:capture` | captures a note, a task, a file you name with its path or a calendar entry; saying "remember ..." does the same |
 | `/m2b:search` | searches archive, memory and inbox in full text |
 | `/m2b:todos` | open tasks by due date, and today's events; ticks a task you say is done |
+| `/m2b:radar` | sweeps the radar: reads the sources `radar/sources.md` lists from where the last sweep stopped, adds what you promised, what waits on you and what you wait on, closes the waits that came, and shows the radar; reads only, never sends or moves anything in a source |
 | `/m2b:rediscover` | brings one or a few old notes back into view |
 | `/m2b:worklog-setup` | sets up the worklog add-on on the curating machine; `/m2b:worklog-setup remove` turns it off and takes its parts out again ([Worklog](addons/worklog.md)) |
 
@@ -144,9 +145,10 @@ the same words read twice are one entry.
 | `m2b radar close <id> --outcome <what became of it> [--evidence <words> --evidence-at <time>]` | closes an entry; refused without an outcome, and inside Claude Code |
 | `m2b radar reopen <id>` | undoes a close |
 | `m2b radar edit <id> [--text] [--who] [--topic] [--due] [--follow-up]` | changes an entry; when the words were written and the words stay |
-| `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came or that were not held against their source for three days |
+| `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came and that were not held against their source since, or that were not held against it for three days |
+| `m2b radar held <id> [--at <time>]` | notes that an open wait was held against its source and is still open |
 | `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`) |
-| `m2b radar checked <source> --until <time> [--outgoing-until <time>]` | moves how far a source was read forward, never back |
+| `m2b radar checked <source> --until <time> [--outgoing-until <time>]` | moves how far a source was read forward, never back; `now` is the moment it runs |
 | `m2b radar from-session -` | one call of a session's tool, as JSON on standard input: adds an entry on words that stand in the session, typed, pasted or in a tool's result, or on your yes, and closes one with the words that show it; off until `radar.add` is on, at most 10 entries a session |
 
 `--source` of an entry is a heading of `radar/sources.md` as `m2b radar sources` writes it, or a

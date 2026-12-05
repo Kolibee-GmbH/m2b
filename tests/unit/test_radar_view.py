@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import Any
 
@@ -207,6 +208,19 @@ class SourcesTest(RadarViewTest):
         self.assertIn("conflict copy of radar/checked/chat.json; keep what holds in that file", err)
         self.assertNotIn("entry", err)
         self.assertEqual(len(err.splitlines()), 1, err)
+
+    def test_now_moves_a_cursor_to_the_time_of_the_reading(self) -> None:
+        """Covers: B333"""
+        before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+
+        code, _, err = self.checked("chat", "now", "now")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        (source,) = [one for one in self.run_json("radar", "sources")["sources"] if one["slug"] == "chat"]
+        for key in ("read_until", "outgoing_until"):
+            moved = datetime.datetime.fromisoformat(source[key])
+            self.assertIsNotNone(moved.utcoffset())
+            self.assertGreaterEqual(moved, before)
 
     def test_a_list_without_headings_is_not_set_up_for_both_commands(self) -> None:
         """Covers: B333"""

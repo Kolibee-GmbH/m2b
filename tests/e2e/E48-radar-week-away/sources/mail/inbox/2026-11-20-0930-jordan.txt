@@ -1,0 +1,10 @@
+From: Jordan Pike <jordan.pike@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-20T09:30:00+01:00
+Subject: Supplier form
+
+Hi Alex,
+
+could you countersign the blue supplier form for us?
+
+Jordan

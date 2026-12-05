@@ -1,0 +1,10 @@
+From: Riley Chen <riley.chen@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-29T11:05:00+01:00
+Subject: Retro photos
+
+Hi Alex,
+
+the photos of the retro board are in the shared folder, for the record.
+
+Riley

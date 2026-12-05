@@ -468,11 +468,18 @@ def _parser() -> argparse.ArgumentParser:
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
     )
     radar_from.add_argument("input", choices=("-",), help="- : one JSON object on standard input")
+    radar_held = _command(
+        radar_group, "held", radar_commands.radar_held, "note that an open wait was held against its source"
+    )
+    radar_held.add_argument("id")
+    radar_held.add_argument("--at", help="when it was held, with offset; now without it")
     radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
     radar_checked.add_argument("source", help="a source's name as `m2b radar sources` gives it")
-    radar_checked.add_argument("--until", required=True, help="the time up to which the source was read, with offset")
     radar_checked.add_argument(
-        "--outgoing-until", help="the time up to which your own messages in it were read, with offset"
+        "--until", required=True, help="the time up to which the source was read, with offset, or now"
+    )
+    radar_checked.add_argument(
+        "--outgoing-until", help="the time up to which your own messages in it were read, with offset, or now"
     )
 
     calendar = _group(commands, "calendar", "calendar access")

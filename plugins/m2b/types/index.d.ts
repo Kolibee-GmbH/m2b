@@ -273,6 +273,8 @@ declare module 'claude-code' {
       id?: string
       outcome?: string
       evidence?: string
+      source?: string
+      at?: string
     }
   }
 
