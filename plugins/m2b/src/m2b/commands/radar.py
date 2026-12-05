@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import sys
+from pathlib import Path, PurePath
 from typing import Any
 
 from m2b.commands import Context, ProblemError, UsageError
@@ -16,13 +17,16 @@ from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
-from m2b.notes.memory_index import split_topics
-from m2b.radar import entries, view
+from m2b.notes.memory_index import Topic, split_topics
+from m2b.radar import entries, sessions, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Sources, SourcesError
 from m2b.store.base import Store
+from m2b.topic_match import names_topic_in_path, project_place
 
 NONE = "none"
+# How much of the question a waiting session asked one line of `m2b radar` shows.
+QUESTION_SHOWN = 120
 
 
 def _store(context: Context) -> Store:
@@ -41,9 +45,11 @@ LIST_TITLES = ((PROMISE, "You promised"), (ASK, "Waits on you"), (WAIT, "You wai
 
 def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     """The open entries in three lists per topic, then the sources not read and why."""
-    store = _store(context)
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
     radar = Radar(store)
     today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
+    waiting = sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
     try:
         sources = Sources(store)
         listed = sources.listed()
@@ -51,9 +57,15 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         problems = sources.problems()
     except SourcesError as error:
         raise ProblemError(str(error)) from error
-    shown = view.build(radar.entries(), listed, cursors, today, topic=arguments.topic)
+    topics = [block.topic for block in split_topics(_distillate(store)).blocks]
+    home = context.environ.get("HOME")
+    placed = [(_topic_of(session.folder, topics, home), session) for session in waiting.sessions]
+    shown = view.build(radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed)
+    if not waiting.checked:
+        shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
     _name_unreadable(radar)
-    _name_problems(problems)
+    _name_problems(problems + waiting.unreadable)
+    now = datetime.datetime.now(datetime.timezone.utc)
     if arguments.json:
         print_json(
             {
@@ -67,6 +79,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                             ]
                             for kind, _ in LIST_TITLES
                         },
+                        "sessions": [_session_json(session, now) for session in topic.sessions],
                     }
                     for topic in shown.topics
                 ],
@@ -79,10 +92,13 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     for topic in shown.topics:
         print(topic.topic or "No topic")
         for kind, title in LIST_TITLES:
-            if topic.lists[kind]:
+            if topic.lists[kind] or (kind == ASK and topic.sessions):
                 print(f"  {title}")
                 for one in topic.lists[kind]:
                     print(f"    {_line(one)}")
+                if kind == ASK:
+                    for session in topic.sessions:
+                        print(f"    {_session_line(session, now)}")
     if shown.not_read:
         print(f"Sources not read: {_not_read_text(shown.not_read)}")
     return 0
@@ -99,6 +115,77 @@ def _line(one: view.Shown) -> str:
     )
     unchecked = f"  (not checked whether you answered: {', '.join(one.not_checked)})" if one.not_checked else ""
     return f"{entry.id}  {entry.who}: {entry.text}{day}{unchecked}"
+
+
+def _session_json(session: sessions.SessionRecord, now: datetime.datetime) -> dict[str, Any]:
+    return {
+        "session": session.session,
+        "folder": session.folder,
+        "status": session.status,
+        "waiting_for": session.waiting_for,
+        "since": iso(session.since),
+        "minutes": _minutes(session, now),
+        "question": session.answer if session.ends_in_question else None,
+    }
+
+
+def _session_line(session: sessions.SessionRecord, now: datetime.datetime) -> str:
+    """`session 0f6a3c1e  acme-export: waits on a permission prompt, for 2 h`, or what it asked."""
+    place = PurePath(session.folder).name if session.folder else "a session"
+    age = _age(_minutes(session, now))
+    if session.status == sessions.WAITING:
+        what = f"{_waits_on(session.waiting_for)}, for {age}"
+    else:
+        what = f'asked, {age} ago: "{_one_line(session.answer)[-QUESTION_SHOWN:]}"'
+    return f"session {session.session[:8]}  {place}: {what}"
+
+
+def _minutes(session: sessions.SessionRecord, now: datetime.datetime) -> int:
+    return max(0, int((now - session.since).total_seconds() // 60))
+
+
+def _age(minutes: int) -> str:
+    if minutes < 60:
+        return f"{minutes} min"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} h"
+    return f"{minutes // (24 * 60)} days"
+
+
+# What a session waits on, in the words of a line: Claude Code names six.
+WAITING_FOR = {
+    "permission prompt": "waits on a permission prompt",
+    "input needed": "needs your input",
+    "dialog open": "waits on an open dialog",
+    "goal proposal": "waits on a goal it proposed",
+    "sandbox request": "waits on a sandbox request",
+    "worker request": "waits on a worker's request",
+}
+
+
+def _waits_on(waiting_for: str | None) -> str:
+    if waiting_for is None:
+        return "waits on you"
+    return WAITING_FOR.get(waiting_for, f"waits: {waiting_for}")
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _topic_of(folder: str | None, topics: list[Topic], home: str | None) -> str | None:
+    """The first topic the session's folder names, as a session started there is given it."""
+    if folder is None:
+        return None
+    place = project_place(Path(folder), home)
+    return next((topic.name for topic in topics if names_topic_in_path(topic, place)), None)
+
+
+def _distillate(store: Store) -> str:
+    try:
+        return store.read_bytes(f"{MEMORY}/{MEMORY_INDEX}").decode("utf-8")
+    except FileNotFoundError:
+        return ""
 
 
 def _not_read_text(items: list[view.NotRead]) -> str:
@@ -340,10 +427,7 @@ def _topic(store: Store, name: str | None) -> str | None:
     waits under a topic no session is ever given."""
     if name is None:
         return None
-    try:
-        text = store.read_bytes(f"{MEMORY}/{MEMORY_INDEX}").decode("utf-8")
-    except FileNotFoundError:
-        text = ""
+    text = _distillate(store)
     wanted = name.strip().casefold()
     for block in split_topics(text).blocks:
         if block.topic.name.casefold() == wanted:

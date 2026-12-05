@@ -109,8 +109,8 @@ class CatalogTest(CatalogFolderTestCase):
     def test_the_real_catalog_is_read_with_every_testable_behavior(self) -> None:
         catalog = coverage_check.read_catalog(coverage_check.BEHAVIOR_CATALOG)
 
-        self.assertEqual(len(catalog), 348)
-        self.assertEqual(sum(i.startswith("B") for i in catalog), 327)
+        self.assertEqual(len(catalog), 350)
+        self.assertEqual(sum(i.startswith("B") for i in catalog), 329)
         self.assertNotIn("X15", catalog)
         self.assertEqual(set(catalog.values()), {"band", "core", "curation", "worklog"})
 

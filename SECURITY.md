@@ -52,7 +52,11 @@ proposes, and as the repository a lesson or a fix is kept for. The folder itself
 store. The days a repository was worked in are kept on this machine, in
 `~/.local/state/m2b/project-days.json`. For leaving work out a note counts for 30 days after it was last
 renewed; the note itself stays while its folder is there and is removed at a session start once
-the folder is gone and no session start renewed it for 30 days.
+the folder is gone and no session start renewed it for 30 days. For the radar, the band writes for
+each session `~/.local/state/m2b/sessions/<session id>.json`: its folder, whether it works, waits on
+you or is idle, since when, and the last 300 characters of its last answer, so that `m2b radar` can
+say what a session asked you. Nothing of what you typed is in it. `m2b radar` removes the file of a
+session Claude Code no longer lists, and nothing of it reaches the store.
 
 The model runs only fenced: from an empty folder, without your settings or other plugins, with
 exactly the commands and store paths its step lists, and nothing else allowed. A tool call outside

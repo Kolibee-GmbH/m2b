@@ -1128,7 +1128,12 @@ for one where an app starts Claude Code without the access to Reminders your ter
 However many turns end while `m2b` is slow, at most one more refresh waits.
 That folder holds titles, findings and the proposals with the words they stand on, so m2b keeps it readable by
 you only. At each session start
-it writes `~/.local/state/m2b/band-seen.json`, which `m2b doctor` reads. That you closed the pane
+it writes `~/.local/state/m2b/band-seen.json`, which `m2b doctor` reads. Every 30 seconds and at the
+end of each of your turns it looks at what the session does, and where that changed it writes
+`~/.local/state/m2b/sessions/<session id>.json` for `m2b radar`: the session's folder, whether it
+works, waits on you (and on what) or is idle, since when, and the last 300 characters of its last
+answer. A Claude Code whose session info holds no state, as 2.1.325 and earlier, gets no such file,
+and the band runs as before. That you closed the pane
 beside the chat by hand is one value, `paneClosedByHand`, in the store Claude Code keeps for the
 plugin under its own configuration folder. Apart from keep, drop, `ok` and a task's mark, which
 change that one task in your task list (with the `markdown` backend, its file in `tasks/` of the

@@ -138,7 +138,7 @@ the same words read twice are one entry.
 
 | Command | What it does |
 |---|---|
-| `m2b radar [--topic <topic>] [--json]` | the open entries in three lists per topic, `You promised`, `Waits on you`, `You wait on`, then the sources not read and why; a request names the sources not yet read past it, where you may have answered |
+| `m2b radar [--topic <topic>] [--json]` | the open entries in three lists per topic, `You promised`, `Waits on you`, `You wait on`, with the sessions on this machine that wait on you under `Waits on you`, then the sources not read and why; a request names the sources not yet read past it, where you may have answered |
 | `m2b radar list [--include-closed] [--json]` | the open entries with their ids |
 | `m2b radar add --kind <kind> --who <who> --text <text> --quote <words> --source <source> --at <time> [--topic <topic>] [--due <day>] [--follow-up <day>] [--same-as <id> \| --new] [--json]` | adds an entry and prints its id; the same words again print the id of the entry that has them. An open entry of the same kind with the same person from the same day is refused with `exists as <id>`: add the words to it with `--same-as <id>`, or a new entry with `--new`. `--confirmed` in place of `--quote` adds one on your yes, refused inside Claude Code |
 | `m2b radar close <id> --outcome <what became of it> [--evidence <words> --evidence-at <time>]` | closes an entry; refused without an outcome, and inside Claude Code |

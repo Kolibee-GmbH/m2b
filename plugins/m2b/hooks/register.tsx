@@ -169,6 +169,7 @@ import {
   topicOfFactFile,
 } from './facts-tab'
 import type { Evidence, FactsActions, FromTopic } from './facts-tab'
+import { LOOK_EVERY_MS, lookAtState, noteAnswer } from './session-file'
 import {
   NO_LONGER_OPEN,
   TASK_DAYS,
@@ -1961,6 +1962,8 @@ async function isCurationRun($: EngineInterface): Promise<boolean> {
 
 // This module's timers. A reload of the mod cancels them; session start, which runs again then, starts them anew.
 let minuteTimer: Timer | null = null
+// The look at what the session does, for the radar (`session-file.ts`).
+let sessionTimer: Timer | null = null
 const undoTimers = new Map<string, Timer>()
 const lockTimers = new Map<string, Timer>()
 
@@ -2297,6 +2300,7 @@ export const register: Register = on => {
     }
     // A reload of the mod runs this again and cancels the old module's timers.
     minuteTimer?.cancel()
+    sessionTimer?.cancel()
     for (const timer of [...undoTimers.values(), ...lockTimers.values(), ...lookTimers]) {
       timer.cancel()
     }
@@ -2329,6 +2333,7 @@ export const register: Register = on => {
       }
     }
     minuteTimer = $.clock.every(REFRESH_EVERY_MS, inBackground($, () => refresh($)))
+    sessionTimer = $.clock.every(LOOK_EVERY_MS, inBackground($, () => lookAtState($)))
     $.clock.after(0, inBackground($, () => refresh($)))
     lookLater($, 0, true)
     void noteSeen($)
@@ -2338,6 +2343,7 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (e.agentId === undefined && !(await isCurationRun($))) {
+      await noteAnswer($, e.answer)
       $.clock.after(0, inBackground($, () => refresh($, true)))
       lookLater($, 0)
     }

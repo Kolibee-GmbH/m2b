@@ -12,12 +12,14 @@ import datetime
 from dataclasses import dataclass, field
 
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, WAIT, Entry
+from m2b.radar.sessions import SessionRecord
 from m2b.radar.sources import Cursor, Source
 
 # A listed source whose cursor is older than this many days is named as not read.
 STALE_DAYS = 3
 NOT_SET_UP = "not set up"
 NEVER_CHECKED = "never checked"
+SESSIONS_NOT_CHECKED = "could not check which still run"
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ class Shown:
 class TopicView:
     topic: str | None
     lists: dict[str, list[Shown]] = field(default_factory=lambda: {PROMISE: [], ASK: [], WAIT: []})
+    # The sessions that wait on the owner, which "Waits on you" lists after the entries.
+    sessions: list[SessionRecord] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -51,8 +55,10 @@ def build(
     cursors: dict[str, Cursor],
     today: datetime.date,
     topic: str | None = None,
+    sessions: list[tuple[str | None, SessionRecord]] | None = None,
 ) -> RadarView:
-    """The view of ``open_entries``, by topic in the order the topics first appear, the entries without one last."""
+    """The view of ``open_entries`` and the waiting ``sessions``, each with its topic, by topic in the
+    order the topics first appear, what has none last."""
     by_topic: dict[str | None, TopicView] = {}
     wanted = topic.casefold() if topic is not None else None
     for entry in open_entries:
@@ -60,6 +66,10 @@ def build(
             continue
         view = by_topic.setdefault(entry.topic, TopicView(entry.topic))
         view.lists[entry.kind].append(Shown(entry, _not_checked(entry, sources or [], cursors)))
+    for session_topic, session in sessions or []:
+        if wanted is not None and (session_topic or "").casefold() != wanted:
+            continue
+        by_topic.setdefault(session_topic, TopicView(session_topic)).sessions.append(session)
     ordered = [view for key, view in by_topic.items() if key is not None]
     if None in by_topic:
         ordered.append(by_topic[None])
