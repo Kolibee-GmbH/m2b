@@ -138,12 +138,18 @@ the same words read twice are one entry.
 
 | Command | What it does |
 |---|---|
+| `m2b radar [--topic <topic>] [--json]` | the open entries in three lists per topic, `You promised`, `Waits on you`, `You wait on`, then the sources not read and why; a request names the sources not yet read past it, where you may have answered |
 | `m2b radar list [--include-closed] [--json]` | the open entries with their ids |
 | `m2b radar add --kind <kind> --who <who> --text <text> --quote <words> --source <source> --at <time> [--topic <topic>] [--due <day>] [--follow-up <day>] [--same-as <id> \| --new] [--json]` | adds an entry and prints its id; the same words again print the id of the entry that has them. An open entry of the same kind with the same person from the same day is refused with `exists as <id>`: add the words to it with `--same-as <id>`, or a new entry with `--new`. `--confirmed` in place of `--quote` adds one on your yes, refused inside Claude Code |
 | `m2b radar close <id> --outcome <what became of it> [--evidence <words> --evidence-at <time>]` | closes an entry; refused without an outcome, and inside Claude Code |
 | `m2b radar reopen <id>` | undoes a close |
 | `m2b radar edit <id> [--text] [--who] [--topic] [--due] [--follow-up]` | changes an entry; when the words were written and the words stay |
 | `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came or that were not held against their source for three days |
+| `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`) |
+| `m2b radar checked <source> --until <time> [--outgoing-until <time>]` | moves how far a source was read forward, never back |
+
+`--source` of an entry is a heading of `radar/sources.md` as `m2b radar sources` writes it, or a
+built-in source.
 
 ### Curation
 

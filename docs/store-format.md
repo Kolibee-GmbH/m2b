@@ -256,6 +256,33 @@ added again. An entry file m2b cannot read is left out of every list and named o
 and so is a sync service's conflict copy of one, which two machines that changed the same entry
 leave: keep what holds in the entry and remove the copy.
 
+`radar/sources.md` is yours: one `## ` heading per source, and below it how a session reads that
+source with its own tools, where your outgoing messages are and what is noise. m2b takes from it
+the headings, each as a name of lower case letters and digits of any script and dashes
+(`## Mail (work)` is `mail-work`); a heading that gives no name, or the name of one above it, is
+no source and is named when the radar is shown; and whether a source has an outgoing side: it has one unless its section holds a
+line `Outgoing: none`.
+
+```markdown
+# Sources
+
+## Mail (work)
+
+Read the folder mail/ with Read and Glob; what you sent is under mail/sent/.
+Noise: build notices, newsletters.
+
+## Newsletter digest
+
+Read digest/.
+Outgoing: none
+```
+
+How far a source was read lies in `radar/checked/<source>.json`, written by `m2b radar checked`:
+`read_until`, the time up to which the source was read, and `outgoing_until`, the time up to which
+your own messages in it were read: the time of the reading, not of the last message found, so a
+source with nothing new read today was read until today. Both are times with offset, and both
+only ever move forward.
+
 ## Proposals from your sessions
 
 A curation run that reads your sessions ([Curation](curation.md#reading-your-sessions)) keeps what
@@ -402,7 +429,7 @@ The session start only reads the fixes.
 | `memory/` | ingest; harvest (a lesson under `memory/lessons/`) | ingest, refresh, the sorting step, a migration after an update, harvest (only `## Current`, from "Still current?" answers, and a fact file an edit you kept replaces), lint (a broken link it repairs, a current item it moves under its topic), the reading of your sessions (`kept_at` of a lesson a source states) | harvest (a lesson a kept one replaces) and the curation run (a lesson whose "Still needed?" you dropped) |
 | `state/core/` | the curation run; any client adds an answer to a proposal under `proposal-answers/`, a proposal a session hands in under `handed-in/`, and a fix and what became of it under `fixes/` | the curating machine | harvest prunes settled candidates and removes the answers it settled; the run removes the handed-in proposals it took in; every curation run removes the proposals kept, dropped or expired 90 days ago or longer |
 | tasks (`tasks/` with the `markdown` backend, or the Reminders list) | you, integrations, capture (a follow-up), ingest, `m2b tasks add --candidate` (a memory candidate), the curation run (review, "Still current?" and "Still needed?" questions, the task for waiting proposals) | you, also through the todos skill, which ticks a task you say is done, and through the m2b pane, which ticks one of your tasks with its mark `○` and ticks or drops a curator task with keep, drop or `ok`; the curation run completes its review task when nothing needs you, and the task for waiting proposals when none waits | harvest and the refresh step, once a curator task is settled or its item is gone; lint, with the `markdown` backend, only conflict copies of task files identical to their original; you |
-| `radar/` | you, with `m2b radar add` | you, with `m2b radar close`, `reopen` and `edit`; a close and an entry on your yes only outside Claude Code | nothing in m2b: a closed entry stays |
+| `radar/` | you: an entry with `m2b radar add`, `sources.md` by hand; how far a source was read, `checked/`, with `m2b radar checked` | you, with `m2b radar close`, `reopen` and `edit`, a close and an entry on your yes only outside Claude Code; `sources.md` by hand; `checked/` only forward | nothing in m2b: a closed entry stays |
 | `state/addons/<a>/`, `state/integrations/<i>/` | that add-on or integration | the same | the same |
 
 Nothing captured is ever deleted by m2b.

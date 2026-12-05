@@ -154,6 +154,8 @@ class Radar:
                 f"{copy.path} is a conflict copy of {copy.original}; keep what holds in the entry and remove the copy",
             )
             for copy in copies
+            if copy.original.rpartition("/")[0] == layout.RADAR
+            and is_entry_id(copy.original.rpartition("/")[2].removesuffix(".md"))
         ]
 
     def get(self, entry_id: str) -> Entry:

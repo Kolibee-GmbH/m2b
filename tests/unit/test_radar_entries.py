@@ -10,6 +10,8 @@ from test_commands import CommandTest
 
 ACME = "### Acme Ltd (Acme, Kim Lee)\n- Kim Lee leads Acme's IT (kim-lee.md)\n"
 DISTILLATE = f"# Memory\n\n## Facts\n\n{ACME}"
+# The sources an entry can name, besides the built-in ones.
+SOURCES = "# Sources\n\n## Mail (work)\n\nRead mail/.\n\n## Chat\n\nRead chat/.\n"
 QUOTE = "I'll send the signed plan by Wednesday"
 AT = "2026-11-28T14:02:00+01:00"
 
@@ -20,6 +22,8 @@ class RadarCommandTest(CommandTest):
         self.set_up()
         (self.store_root / "memory").mkdir()
         (self.store_root / "memory" / "MEMORY.md").write_text(DISTILLATE, encoding="utf-8")
+        (self.store_root / "radar").mkdir()
+        (self.store_root / "radar" / "sources.md").write_text(SOURCES, encoding="utf-8")
         (self.store_root / "memory" / "kim-lee.md").write_text("# Kim Lee\n\n- Leads Acme's IT.\n", encoding="utf-8")
 
     def add(self, *extra: str, kind: str = "wait", quote: str | None = QUOTE, **options: str) -> tuple[int, str, str]:
@@ -45,7 +49,7 @@ class RadarCommandTest(CommandTest):
 
     def files(self) -> list[str]:
         folder = self.store_root / "radar"
-        return sorted(path.name for path in folder.glob("*.md")) if folder.exists() else []
+        return sorted(path.name for path in folder.glob("*.md") if path.name != "sources.md")
 
     def text_of(self, entry_id: str) -> str:
         return (self.store_root / "radar" / f"{entry_id}.md").read_text(encoding="utf-8")

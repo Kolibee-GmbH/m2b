@@ -418,7 +418,13 @@ def _parser() -> argparse.ArgumentParser:
     tasks_due.add_argument("id")
     tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
 
-    radar_group = _group(commands, "radar", "what you promised, what waits on you and what you wait on")
+    # Named alone, `m2b radar` shows the radar rather than its help: what it is for.
+    radar = commands.add_parser("radar", help="what you promised, what waits on you and what you wait on")
+    radar.set_defaults(handler=radar_commands.radar_view, curator=False)
+    radar.add_argument("--json", action="store_true")
+    radar.add_argument("--topic", help="one topic of the distillate alone")
+    radar.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
+    radar_group = radar.add_subparsers(dest="action")
     radar_list = _command(radar_group, "list", radar_commands.radar_list, "the open entries", json_flag=True)
     radar_list.add_argument("--include-closed", action="store_true")
     radar_add = _command(radar_group, "add", radar_commands.radar_add, "add an entry and print its id", json_flag=True)
@@ -451,6 +457,19 @@ def _parser() -> argparse.ArgumentParser:
         radar_group, "due", radar_commands.radar_due, "the waits to hold against their source", json_flag=True
     )
     radar_due.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
+    _command(
+        radar_group,
+        "sources",
+        radar_commands.radar_sources,
+        "the sources the list names and how far each was read",
+        json_flag=True,
+    )
+    radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
+    radar_checked.add_argument("source", help="a source's name as `m2b radar sources` gives it")
+    radar_checked.add_argument("--until", required=True, help="the time up to which the source was read, with offset")
+    radar_checked.add_argument(
+        "--outgoing-until", help="the time up to which your own messages in it were read, with offset"
+    )
 
     calendar = _group(commands, "calendar", "calendar access")
     _command(calendar, "list", calendar_commands.calendar_list, "the calendars", json_flag=True).add_argument(

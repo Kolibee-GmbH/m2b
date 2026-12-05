@@ -1,4 +1,4 @@
-"""``radar list / add / close / reopen / edit / due`` over the radar's entries in the store."""
+"""``radar`` (the view), ``radar list / add / close / reopen / edit / due / sources / checked``."""
 
 from __future__ import annotations
 
@@ -17,8 +17,9 @@ from m2b.config.store_settings import require_store_writable
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import split_topics
-from m2b.radar import entries
-from m2b.radar.entries import CONFIRMED, QUOTED, Entry, EntryExistsError, Radar
+from m2b.radar import entries, view
+from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
+from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Sources, SourcesError
 from m2b.store.base import Store
 
 NONE = "none"
@@ -33,6 +34,134 @@ def _refuse_inside_claude_code(context: Context, what: str) -> None:
     Claude Code starts with ``CLAUDECODE`` set: a session could otherwise close what it was told to."""
     if context.environ.get(CLAUDE_CODE_VARIABLE):
         raise UsageError(f"{what} is refused inside Claude Code; run it in a terminal of your own")
+
+
+LIST_TITLES = ((PROMISE, "You promised"), (ASK, "Waits on you"), (WAIT, "You wait on"))
+
+
+def radar_view(arguments: argparse.Namespace, context: Context) -> int:
+    """The open entries in three lists per topic, then the sources not read and why."""
+    store = _store(context)
+    radar = Radar(store)
+    today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
+    try:
+        sources = Sources(store)
+        listed = sources.listed()
+        cursors = {source.slug: sources.cursor(source.slug) for source in listed or []}
+        problems = sources.problems()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    shown = view.build(radar.entries(), listed, cursors, today, topic=arguments.topic)
+    _name_unreadable(radar)
+    _name_problems(problems)
+    if arguments.json:
+        print_json(
+            {
+                "topics": [
+                    {
+                        "topic": topic.topic,
+                        **{
+                            kind: [
+                                {**entry_json(one.entry), "not_checked": list(one.not_checked)}
+                                for one in topic.lists[kind]
+                            ]
+                            for kind, _ in LIST_TITLES
+                        },
+                    }
+                    for topic in shown.topics
+                ],
+                "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
+            }
+        )
+        return 0
+    if not shown.topics:
+        print("Nothing open on the radar.")
+    for topic in shown.topics:
+        print(topic.topic or "No topic")
+        for kind, title in LIST_TITLES:
+            if topic.lists[kind]:
+                print(f"  {title}")
+                for one in topic.lists[kind]:
+                    print(f"    {_line(one)}")
+    if shown.not_read:
+        print(f"Sources not read: {_not_read_text(shown.not_read)}")
+    return 0
+
+
+def _line(one: view.Shown) -> str:
+    entry = one.entry
+    day = (
+        f"  (due {entry.due.isoformat()})"
+        if entry.due
+        else f"  (follow up {entry.follow_up.isoformat()})"
+        if entry.follow_up
+        else ""
+    )
+    unchecked = f"  (not checked whether you answered: {', '.join(one.not_checked)})" if one.not_checked else ""
+    return f"{entry.id}  {entry.who}: {entry.text}{day}{unchecked}"
+
+
+def _not_read_text(items: list[view.NotRead]) -> str:
+    if len(items) == 1 and items[0].reason == view.NOT_SET_UP:
+        return f"{view.NOT_SET_UP} ({SOURCES_FILE} names none)"
+    return ", ".join(f"{item.source} ({item.reason})" for item in items)
+
+
+def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
+    """The sources the owner's list names, with their cursors, and the built-in ones."""
+    sources = Sources(_store(context))
+    try:
+        listed = sources.listed()
+        rows = [(source, sources.cursor(source.slug)) for source in listed or []]
+        problems = sources.problems()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    _name_problems(problems)
+    if arguments.json:
+        print_json(
+            {
+                "sources": [
+                    {
+                        "slug": source.slug,
+                        "name": source.name,
+                        "text": source.text,
+                        "outgoing": source.outgoing,
+                        "read_until": iso(cursor.read_until),
+                        "outgoing_until": iso(cursor.outgoing_until),
+                    }
+                    for source, cursor in rows
+                ],
+                "not_set_up": not listed,
+                "built_in": list(BUILT_IN),
+            }
+        )
+        return 0
+    if not listed:
+        print(f"no source is set up: {SOURCES_FILE} names none")
+    for source, cursor in rows:
+        outgoing = "" if source.outgoing else ", nothing goes out"
+        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}")
+    print(f"built in: {', '.join(BUILT_IN)}")
+    return 0
+
+
+def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
+    """Moves a source's cursor forward; a time earlier than the one it holds leaves it where it is."""
+    store = _store(context)
+    require_store_writable(store)
+    until = _time(arguments.until, "--until")
+    outgoing = _time(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
+    try:
+        _, stayed = Sources(store).check(arguments.source, until, outgoing)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    for line in stayed:
+        print(
+            f"m2b: {arguments.source}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr
+        )
+    return 0
 
 
 def radar_list(arguments: argparse.Namespace, context: Context) -> int:
@@ -57,6 +186,7 @@ def radar_add(arguments: argparse.Namespace, context: Context) -> int:
         raise UsageError("--same-as and --new exclude each other")
     store = _store(context)
     require_store_writable(store)
+    _check_source(store, arguments.source)
     entry = Entry(
         id="",
         kind=arguments.kind,
@@ -140,6 +270,11 @@ def radar_due(arguments: argparse.Namespace, context: Context) -> int:
     return 0
 
 
+def _name_problems(problems: list[str]) -> None:
+    for problem in problems:
+        print(f"m2b: {problem}", file=sys.stderr)
+
+
 def _name_unreadable(radar: Radar) -> None:
     """Could not read is never nothing there: each entry file a list leaves out is named."""
     for _, problem in radar.unreadable():
@@ -167,6 +302,21 @@ def entry_json(entry: Entry) -> dict[str, Any]:
         "evidence": entry.evidence,
         "evidence_at": iso(entry.evidence_at),
     }
+
+
+def _check_source(store: Store, source: str) -> None:
+    """An entry names a source of the owner's list or a built-in one, so the view can tell where it was read."""
+    if source in BUILT_IN:
+        return
+    try:
+        known = Sources(store).known()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    if source not in known:
+        raise UsageError(
+            f"--source is one of {', '.join(known)}: the headings of {SOURCES_FILE} and the built-in ones, "
+            f"not {source!r}"
+        )
 
 
 def _time(text: str, option: str) -> datetime.datetime:
