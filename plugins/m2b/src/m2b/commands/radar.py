@@ -21,7 +21,7 @@ from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.radar import entries, from_session, pulls, sessions, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
-from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Sources, SourcesError
+from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
 from m2b.store.base import Store
@@ -258,31 +258,9 @@ def _not_read_text(items: list[view.NotRead]) -> str:
 def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     """The sources the owner's list names, with their cursors, and the built-in ones."""
     sources = Sources(_store(context))
-    try:
-        listed = sources.listed()
-        rows = [(source, sources.cursor(source.slug)) for source in listed or []]
-        problems = sources.problems()
-    except SourcesError as error:
-        raise ProblemError(str(error)) from error
-    _name_problems(problems)
+    listed, rows = _sources_and_cursors(sources)
     if arguments.json:
-        print_json(
-            {
-                "sources": [
-                    {
-                        "slug": source.slug,
-                        "name": source.name,
-                        "text": source.text,
-                        "outgoing": source.outgoing,
-                        "read_until": iso(cursor.read_until),
-                        "outgoing_until": iso(cursor.outgoing_until),
-                    }
-                    for source, cursor in rows
-                ],
-                "not_set_up": not listed,
-                "built_in": list(BUILT_IN),
-            }
-        )
+        print_json(_sources_json(listed, rows))
         return 0
     if not listed:
         print(f"no source is set up: {SOURCES_FILE} names none")
@@ -293,8 +271,53 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     return 0
 
 
+def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
+    """What a sweep starts from, in one answer: the time now, the sources with their cursors and the
+    waits to hold against their source. The skill loads it with its text, so a sweep with nothing new
+    spends no model request on asking for it."""
+    store = _store(context)
+    listed, rows = _sources_and_cursors(Sources(store))
+    radar = Radar(store)
+    found = radar.due(datetime.date.today())
+    _name_unreadable(radar)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    print_json({"now": iso(now), **_sources_json(listed, rows), "due": [entry_json(entry) for entry in found]})
+    return 0
+
+
+def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tuple[Source, Cursor]]]:
+    try:
+        listed = sources.listed()
+        rows = [(source, sources.cursor(source.slug)) for source in listed or []]
+        problems = sources.problems()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    _name_problems(problems)
+    return listed, rows
+
+
+def _sources_json(listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+    return {
+        "sources": [
+            {
+                "slug": source.slug,
+                "name": source.name,
+                "text": source.text,
+                "outgoing": source.outgoing,
+                "read_until": iso(cursor.read_until),
+                "outgoing_until": iso(cursor.outgoing_until),
+            }
+            for source, cursor in rows
+        ],
+        "not_set_up": not listed,
+        "built_in": list(BUILT_IN),
+    }
+
+
 def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
-    """Moves a source's cursor forward; a time earlier than the one it holds leaves it where it is."""
+    """Moves the cursors of one or more sources forward to the same times; a time earlier than the one
+    a cursor holds leaves it where it is. A source the list does not name moves none of them. With
+    ``--show`` the radar follows, so a sweep ends in one call that cannot show the sources unread."""
     store = _store(context)
     require_store_writable(store)
     until = _time_or_now(arguments.until, "--until")
@@ -302,15 +325,16 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
         _time_or_now(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
     )
     try:
-        _, stayed = Sources(store).check(arguments.source, until, outgoing)
+        moved = Sources(store).check_all(arguments.source, until, outgoing)
     except ValueError as error:
         raise UsageError(str(error)) from error
     except SourcesError as error:
         raise ProblemError(str(error)) from error
-    for line in stayed:
-        print(
-            f"m2b: {arguments.source}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr
-        )
+    for name, stayed in moved:
+        for line in stayed:
+            print(f"m2b: {name}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr)
+    if arguments.show:
+        return radar_view(arguments, context)
     return 0
 
 

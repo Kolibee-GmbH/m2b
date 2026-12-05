@@ -513,6 +513,64 @@ class FailedStepTest(unittest.TestCase):
         self.assertEqual(e2e._answer_or_start("[1, 2]"), "[1, 2]")
 
 
+class UsageInvariantTest(unittest.TestCase):
+    """What a session cost, read from the usage its transcript records for each model request."""
+
+    def usage(self, temp: str, requests: list[tuple[str, int, int]]) -> dict[str, str]:
+        """A transcript with one assistant record per (request id, context tokens, output tokens), the
+        first request's record twice, as Claude Code writes one per content block."""
+        claude_config = Path(temp) / "claude"
+        transcript = claude_config / "projects" / "-work-quiet-week" / "0a1b2c3d.jsonl"
+        transcript.parent.mkdir(parents=True)
+        lines = [json.dumps({"type": "user", "message": {"role": "user", "content": "Sweep my radar."}})]
+        for number, (request, context, output) in enumerate(requests):
+            usage = {
+                "input_tokens": 3,
+                "cache_creation_input_tokens": 100,
+                "cache_read_input_tokens": context - 103,
+                "output_tokens": output,
+            }
+            record = {
+                "type": "assistant",
+                "timestamp": f"2026-12-05T21:00:{number:02d}Z",
+                "requestId": request,
+                "message": {"id": f"msg_{request}", "role": "assistant", "content": [], "usage": usage},
+            }
+            lines.extend([json.dumps(record)] * (2 if number == 0 else 1))
+        transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return {"claude_config": str(claude_config)}
+
+    def test_requests_are_counted_once_each_and_the_context_grows_by_what_the_last_one_saw(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [("req_1", 26000, 50), ("req_2", 27000, 80), ("req_3", 29500, 400)])
+
+            self.assertEqual(e2e.session_usage(Path(saved["claude_config"]) / "projects"), (3, 3900))
+            fits = {"model_requests_at_most": 3, "added_tokens_at_most": 3900}
+            self.assertEqual(e2e.check_invariants([fits], {}, saved), [])
+            problems = e2e.check_invariants([{"model_requests_at_most": 2, "added_tokens_at_most": 3000}], {}, saved)
+
+        (problem,) = problems
+        self.assertIn("3 model requests, at most 2", problem)
+        self.assertIn("3900 tokens added, at most 3000", problem)
+
+    def test_two_sessions_add_up_each_from_its_own_first_request(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [("req_1", 26000, 50), ("req_2", 28000, 100)])
+            second = Path(saved["claude_config"]) / "projects" / "-work-quiet-week" / "4e5f6a7b.jsonl"
+            first = second.with_name("0a1b2c3d.jsonl")
+            second.write_text(first.read_text(encoding="utf-8").replace("req_", "other_"), encoding="utf-8")
+
+            self.assertEqual(e2e.session_usage(Path(saved["claude_config"]) / "projects"), (4, 4200))
+
+    def test_without_a_request_the_usage_invariant_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [])
+
+            (problem,) = e2e.check_invariants([{"model_requests_at_most": 4}], {}, saved)
+
+        self.assertIn("no model request", problem)
+
+
 class SessionStartInvariantTest(unittest.TestCase):
     """What a real session start handed the model, read from the outputs its transcript records."""
 

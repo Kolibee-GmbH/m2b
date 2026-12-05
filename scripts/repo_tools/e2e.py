@@ -158,6 +158,8 @@ TYPING_PAUSE_SECONDS = 1
 WATCH_SETTLE_SECONDS = 3
 WATCH_KEYS = ("glob", "content", "then")
 ANSWER_KEYS = ("screen", "keys")
+# What a model request read: its new input and what came from the prompt cache.
+USAGE_READ_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 GH_CONFIG_VARIABLE = "GH_CONFIG_DIR"
 GITHUB_TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 # Claude Code draws a permission dialog before it takes keys: an Enter typed at once is lost.
@@ -921,7 +923,10 @@ def check_invariants(
     - ``{"session_start": "<regex>", "matches": ..., "lacks": ..., "measure": "<regex with one
       group>", "at_most_bytes": n}``: every output of a session-start hook whose command matches, as
       a session's transcript in the scenario's Claude Code folder records it, reached the model whole,
-      holds ``matches``, not ``lacks``, and the part ``measure`` picks out has at most n bytes.
+      holds ``matches``, not ``lacks``, and the part ``measure`` picks out has at most n bytes;
+    - ``{"model_requests_at_most": n, "added_tokens_at_most": m}``: the sessions in the scenario's
+      Claude Code folder made at most n model requests together and added at most m tokens to their
+      contexts (``session_usage``), what a sweep with nothing new may cost.
     """
     problems = []
     for invariant in invariants:
@@ -938,6 +943,8 @@ def _invariant_problem(invariant: Mapping[str, Any], files: Mapping[str, str], s
 
     if "session_start" in invariant:
         return _session_start_problem(invariant, saved)
+    if "model_requests_at_most" in invariant or "added_tokens_at_most" in invariant:
+        return _usage_problem(invariant, saved)
     if "count" in invariant or "at_least" in invariant:
         names = matching(invariant["glob"])
         if "content" in invariant:
@@ -991,6 +998,56 @@ def _sessions_read_problem(expected: Sequence[Mapping[str, str]], saved: Mapping
             return f"no prompt like {wanted} after the ones before; read: {read}"
         position += 1
     return None
+
+
+def session_usage(projects: Path) -> tuple[int, int]:
+    """The model requests the transcripts under ``projects`` record, each counted once by its request
+    id (Claude Code writes a record per content block), and the tokens the contexts grew by, summed
+    over the transcripts: in each, what its last request read, cached or not, less what its first
+    read, plus what the last one wrote. A transcript a scenario brings counts as one of its own."""
+    count, added = 0, 0
+    for path in sorted(projects.rglob("*.jsonl")):
+        requests = _requests_in(path)
+        if requests:
+            ordered = sorted(requests.values())
+            count += len(ordered)
+            added += ordered[-1][1] - ordered[0][1] + ordered[-1][2]
+    return count, added
+
+
+def _requests_in(path: Path) -> dict[str, tuple[str, int, int]]:
+    """Each model request of one transcript by its id: when, what it read and what it wrote."""
+    requests: dict[str, tuple[str, int, int]] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") != "assistant":
+            continue
+        message = record.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("usage"), dict):
+            continue
+        usage = message["usage"]
+        request = str(record.get("requestId") or message.get("id"))
+        read = sum(int(usage.get(key) or 0) for key in USAGE_READ_KEYS)
+        requests.setdefault(request, (str(record.get("timestamp", "")), read, int(usage.get("output_tokens") or 0)))
+    return requests
+
+
+def _usage_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:
+    claude_config = saved.get("claude_config")
+    if claude_config is None:
+        return "no Claude Code folder of the scenario's own at this level"
+    count, added = session_usage(Path(claude_config) / "projects")
+    if count == 0:
+        return "no model request in the scenario's transcripts"
+    over = []
+    if count > invariant.get("model_requests_at_most", count):
+        over.append(f"{count} model requests, at most {invariant['model_requests_at_most']}")
+    if added > invariant.get("added_tokens_at_most", added):
+        over.append(f"{added} tokens added, at most {invariant['added_tokens_at_most']}")
+    return "; ".join(over) or None
 
 
 def _session_start_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:

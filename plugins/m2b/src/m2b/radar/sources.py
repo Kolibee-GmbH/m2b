@@ -170,6 +170,21 @@ class Sources:
             raise SourcesError(f"the cursor of {source_slug} could not be written: {error}") from error
         return after, stayed
 
+    def check_all(
+        self, source_slugs: list[str], until: datetime.datetime, outgoing_until: datetime.datetime | None = None
+    ) -> list[tuple[str, list[str]]]:
+        """Moves the cursors of several listed sources to the same times, each with what stayed. A
+        source the list does not name, or a cursor that cannot be read, moves none of them."""
+        listed = {source.slug for source in self.listed() or []}
+        unknown = [name for name in source_slugs if name not in listed]
+        if unknown:
+            names = ", ".join(sorted(listed)) or "none"
+            raise ValueError(f"{SOURCES_FILE} names no source {', '.join(unknown)}; it names {names}; nothing moved")
+        named = list(dict.fromkeys(source_slugs))
+        for name in named:
+            self.cursor(name)
+        return [(name, self.check(name, until, outgoing_until)[1]) for name in named]
+
 
 def _cursor_path(source_slug: str) -> str:
     return f"{CHECKED_FOLDER}/{source_slug}.json"

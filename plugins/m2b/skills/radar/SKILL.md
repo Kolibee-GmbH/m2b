@@ -28,16 +28,14 @@ anything in a source, and write nothing anywhere but through `m2b radar` and the
 
 ## 1. Where to start
 
-The sources and the waits, as m2b gave them when this skill loaded:
+Everything a sweep starts from, as m2b gave it when this skill loaded: `now`, the sources and the
+waits. Do not ask for it again; only where the block below is missing or shows an error, run it
+yourself, alone in its Bash call.
 
-!`m2b radar sources --json`
-
-!`m2b radar due --json`
-
-Where either is missing or shows an error, run it yourself, alone in its Bash call:
+!`m2b radar sweep`
 
 ```bash
-m2b radar sources --json
+m2b radar sweep
 ```
 
 - `not_set_up` is true: there is no list. Say that the radar reads no mail or chat until the owner
@@ -48,14 +46,8 @@ m2b radar sources --json
 - Otherwise each source has its `slug`, its `text` (how to read it, in the owner's words),
   `outgoing`, and `read_until` and `outgoing_until`: how far it was read, or null where it never
   was.
-
-```bash
-m2b radar due --json
-```
-
-The waits are open ones to hold against their source first: each with its `id`, `who`, `text`,
-`source` and `quotes`. Read every source in one message where you can: a Glob or Read for each at
-once.
+- `due` lists the open waits to hold against their source: each with its `id`, `who`, `text`,
+  `source` and `quotes`.
 
 Where this session has no tool `mcp__m2b__radar`, the owner has not let sessions add to the
 radar: read nothing, say that `radar.add` is off and that they turn it on in the m2b pane's
@@ -64,10 +56,13 @@ settings or with `m2b settings set radar.add true` in a terminal of their own, t
 
 ## 2. Read each source, only what is new
 
-For each source, read it the way its `text` says, with the tools this session has.
+For each source, read it the way its `text` says, with the tools this session has. Send the first
+look at every source in one message: a Glob or Read for each at once.
 
 - Read only items written after `read_until` (all of them where it is null), by the time the item
-  gives. Never quote or use an item from before it, even when you see one.
+  gives. Never quote or use an item from before it, even when you see one. Where the source's text
+  says that a listing names each item's time, such as a file name that starts with it, an item the
+  listing puts before `read_until` needs no opening.
 - At most 30 new items per source, the oldest first. Where there are more, read the 30 oldest,
   say how many wait for the next sweep, and in step 4 move the cursor only to the time of the last
   item you read.
@@ -123,19 +118,23 @@ For each wait `m2b radar due` gave: look in its source for what came since it wa
 m2b radar held <id>
 ```
 
-Then move each source you read to the moment of this reading. With more than 30 new items, both
-`--until` and `--outgoing-until` are the time of the last item you read, never `now`: an answer the
-owner sent after it belongs to an item the next sweep reads. Send these calls and `m2b radar` (step 5) in one message,
-`m2b radar` last: they run in that order, and the radar then shows the sources as read.
+Then move each source you read to the moment of this reading, all in one call that shows the radar
+after: name every such source, and `--show`.
 
 ```bash
-m2b radar checked <slug> --until now --outgoing-until now
+m2b radar checked <slug> <slug> --until now --outgoing-until now --show
 ```
 
-Leave out `--outgoing-until` where the source has no outgoing side, or where you did not read the
-owner's own messages. A source you could not read keeps its cursor: say which and why.
+Where nothing was new and no wait was due, this call comes right after your first look at the
+sources. Leave out `--outgoing-until` where you did not read the owner's own messages. A source with
+more than 30 new items gets a call of its own, in the same message before the one that shows: both
+its times are the time of the last item you read, never `now`, since an answer the owner sent after
+it belongs to an item the next sweep reads. A source you could
+not read keeps its cursor: say which and why.
 
 ## 5. Show the radar
+
+The call with `--show` printed the radar. Where you moved no cursor, ask for it:
 
 ```bash
 m2b radar

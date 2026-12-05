@@ -173,6 +173,7 @@ scripts/e2e --level model E45-session-waits                 # after each Claude 
 scripts/e2e --level model E47-screenshot-promise            # the same, and after a change to the radar tool
 scripts/e2e --level model E48-radar-week-away               # after a change to the radar skill or tool
 scripts/e2e --level model E49-radar-stale-wait              # the same
+scripts/e2e --level model E50-radar-nothing-new             # the same
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -216,7 +217,10 @@ A step with `"answer": {"screen": "...", "keys": "..."}` keeps its turns and typ
 a second after Claude Code draws the text, in whichever turn that is, and fails when it never draws
 it: the person's reply to a permission dialog that a model may raise in one turn or the next. The
 text is matched without its spaces, because Claude Code moves the cursor where a space would stand.
-`{scenario}` in any argument is the scenario's own folder, for a file it brings.
+`{scenario}` in any argument is the scenario's own folder, for a file it brings. The invariant
+`{"model_requests_at_most": n, "added_tokens_at_most": m}` reads the scenario's transcripts: each
+model request once by its request id, and the tokens the context grew by from the first to the last;
+`E50-radar-nothing-new` holds a sweep with nothing new to 4 requests and 15,000 tokens.
 
 `E45-session-waits` asks a session in the default permission mode for a shell command that creates
 a file. It passes when the band writes the session's file with the status `waiting` on a

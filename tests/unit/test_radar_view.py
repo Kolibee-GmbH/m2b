@@ -222,6 +222,50 @@ class SourcesTest(RadarViewTest):
             self.assertIsNotNone(moved.utcoffset())
             self.assertGreaterEqual(moved, before)
 
+    def test_one_call_moves_several_sources_and_shows_the_radar_after(self) -> None:
+        """Covers: B333"""
+        code, out, err = self.run_command("radar", "checked", "mail-work", "chat", "--until", "now", "--show")
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        read = {one["slug"]: one["read_until"] for one in self.run_json("radar", "sources")["sources"]}
+        self.assertIsNotNone(read["mail-work"])
+        self.assertEqual(read["chat"], read["mail-work"])
+        self.assertIn("Sources not read: newsletter-digest (never checked)\n", out)
+
+    def test_a_cursor_that_cannot_be_read_among_several_moves_none_of_them(self) -> None:
+        """Covers: B333"""
+        (self.store_root / "radar" / "checked").mkdir()
+        (self.store_root / "radar" / "checked" / "chat.json").write_text("not json", encoding="utf-8")
+
+        code, _, err = self.run_command("radar", "checked", "mail-work", "chat", "--until", "now")
+
+        self.assertEqual(code, cli.EXIT_PROBLEM, err)
+        self.assertFalse((self.store_root / "radar" / "checked" / "mail-work.json").exists())
+
+    def test_a_source_the_list_lacks_among_several_moves_none_of_them(self) -> None:
+        """Covers: B333"""
+        code, _, err = self.run_command("radar", "checked", "chat", "phone", "--until", "2026-11-30T09:00:00+01:00")
+
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertIn("phone", err)
+        self.assertFalse((self.store_root / "radar" / "checked").exists())
+
+    def test_a_sweep_starts_from_the_time_the_sources_and_the_waits_in_one_answer(self) -> None:
+        """Covers: B341"""
+        self.checked("chat", "2026-11-29T18:00:00+01:00")
+        wait = self.added(quote="by the 3rd", at="2026-11-20T09:00:00+01:00")["id"]
+        before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+
+        code, out, err = self.run_command("radar", "sweep")
+        self.assertEqual(code, cli.EXIT_OK, err)
+        start = json.loads(out)
+
+        self.assertGreaterEqual(datetime.datetime.fromisoformat(start["now"]), before)
+        chat = [one for one in start["sources"] if one["slug"] == "chat"]
+        self.assertEqual(chat[0]["read_until"], "2026-11-29T18:00:00+01:00")
+        self.assertEqual(start["not_set_up"], False)
+        self.assertEqual([entry["id"] for entry in start["due"]], [wait])
+
     def test_a_list_without_headings_is_not_set_up_for_both_commands(self) -> None:
         """Covers: B333"""
         (self.store_root / "radar" / "sources.md").write_text("# Sources\n\nNothing yet.\n", encoding="utf-8")

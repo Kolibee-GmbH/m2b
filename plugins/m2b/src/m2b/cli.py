@@ -464,6 +464,12 @@ def _parser() -> argparse.ArgumentParser:
         "the sources the list names and how far each was read",
         json_flag=True,
     )
+    _command(
+        radar_group,
+        "sweep",
+        radar_commands.radar_sweep,
+        "what a sweep starts from, as JSON: the time, the sources with how far each was read, the waits to hold",
+    )
     radar_from = _command(
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
     )
@@ -474,13 +480,14 @@ def _parser() -> argparse.ArgumentParser:
     radar_held.add_argument("id")
     radar_held.add_argument("--at", help="when it was held, with offset; now without it")
     radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
-    radar_checked.add_argument("source", help="a source's name as `m2b radar sources` gives it")
+    radar_checked.add_argument("source", nargs="+", help="one or more sources' names as `m2b radar sources` gives them")
     radar_checked.add_argument(
         "--until", required=True, help="the time up to which the source was read, with offset, or now"
     )
     radar_checked.add_argument(
         "--outgoing-until", help="the time up to which your own messages in it were read, with offset, or now"
     )
+    radar_checked.add_argument("--show", action="store_true", help="then show the radar, as m2b radar does")
 
     calendar = _group(commands, "calendar", "calendar access")
     _command(calendar, "list", calendar_commands.calendar_list, "the calendars", json_flag=True).add_argument(
