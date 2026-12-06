@@ -199,6 +199,7 @@ import {
   heldRadar,
   isOpenOn,
   noteDoing as noteRadarDoing,
+  noteRadarTool,
   noteRefusal as noteRadarRefusal,
   noteSourcesAsked,
   noteTurnOnRefusal,
@@ -2513,13 +2514,17 @@ export const register: Register = on => {
     const radarOn = await isRadarAddOn($)
     const propose = radarOn ? PROPOSE_TOOL_BESIDE_THE_RADAR : PROPOSE_TOOL
     const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [propose] : []), ...(radarOn ? [RADAR_TOOL] : [])]
+    let isRadarOffered = false
     for (const tool of tools) {
       try {
         await $.tool.register(tool)
+        isRadarOffered ||= tool === RADAR_TOOL
       } catch {
         // Without the tool the model runs the skill's command, as where no mod runs.
       }
     }
+    // What the session got, not what it was meant to get: the tab says so where the two differ.
+    noteRadarTool(isRadarOffered)
     minuteTimer = $.clock.every(REFRESH_EVERY_MS, inBackground($, () => refresh($)))
     sessionTimer = $.clock.every(LOOK_EVERY_MS, inBackground($, () => lookAtState($)))
     $.clock.after(0, inBackground($, () => refresh($)))

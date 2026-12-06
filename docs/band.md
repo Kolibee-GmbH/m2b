@@ -649,7 +649,9 @@ the settings does: after five seconds of `[ undo ] turning on`, and only in the 
 the desktop app; elsewhere the line names the command for a terminal of your own. `set up sources`
 puts a request in your prompt box, after what you had typed, and sends nothing: sent, the session asks you which mail, chats
 and other places to read and shows you the list before it writes it. Each line goes once its step
-is done.
+is done. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+the part says so until you start a new one. A radar with nothing open then shows an example of how
+a promise gets on it.
 
 A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
 Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with

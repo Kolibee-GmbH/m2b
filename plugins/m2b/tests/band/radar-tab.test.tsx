@@ -22,6 +22,9 @@ const TURN_ON = 'radar:add-on'
 const SET_UP_SOURCES = 'radar:sources'
 const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
 const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+const NOT_HERE =
+  'Sessions that start from now on add to the radar; this one does not. In a new session, say what you promised whom, or type /m2b:radar to sweep your sources.'
+const EXAMPLE = 'Say in a session: "I\'ll send Dana the offer by Friday." The promise lands here.'
 
 /** A radar with one entry in each list, a session that waits and two pull requests, on a machine where sessions add to it. */
 function aRadar(): FakeM2b {
@@ -103,8 +106,8 @@ test('the tab draws the three lists from m2b radar --json: each row its title, t
   await ui.unmount()
 })
 
-test('while radar.add is off the tab says above the lists how the radar fills, with on; the press turns it on as the owner\'s own after the undo window, and the hint goes', async ($, on) => {
-  // Covers: B352
+test('while radar.add is off the tab says above the lists how the radar fills, with on; the press turns it on as the owner\'s own after the undo window, and the part then says from when it holds', async ($, on) => {
+  // Covers: B352, B354
   const fake = aRadar()
   fake.machineConfigText = null
   const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
@@ -125,7 +128,41 @@ test('while radar.add is off the tab says above the lists how the radar fills, w
   await clock.advance(2)
 
   expect(sets).toEqual([{ args: ['set', '--', 'radar.add', 'true'], env: { CLAUDECODE: '' } }])
+  // This session started without the tool: the part says from when it holds and how an entry comes.
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', NOT_HERE])
+  await ui.unmount()
+})
+
+test('radar.add turned on after the session started, in the settings or a terminal, says the same; a session that started with it says nothing', async ($, on) => {
+  // Covers: B354
+  const fake = aRadar()
+  fake.machineConfigText = null
+  await start($, on, fake)
+  fake.machineConfigText = ADD_ON
+
+  let ui = await radarView($)
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', NOT_HERE])
+  await ui.unmount()
+
+  // The next start, as a new session or a reload of the mod, is offered the tool.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  ui = await radarView($)
   expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('an empty radar on a machine where sessions add to it shows an example of how an entry comes', async ($, on) => {
+  // Covers: B354
+  const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
+  await start($, on, fake)
+  let ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'Nothing open on the radar.', EXAMPLE])
+  await ui.unmount()
+
+  fake.machineConfigText = null
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'Nothing open on the radar.'])
   await ui.unmount()
 })
 

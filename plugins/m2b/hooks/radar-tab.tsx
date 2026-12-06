@@ -62,6 +62,15 @@ let held: { press: string; look: RadarLook } | null = null
 const refusals = new Map<string, string>()
 let closing: Closing | null = null
 const doing = new Map<string, Doing>()
+// Whether this session was offered the radar tool when it started: the mod offers it only then, so a
+// `radar.add` turned on later holds for the sessions that start after it. Null until the start said.
+let toolOffered: boolean | null = null
+
+/** Notes whether the session start offered the radar tool, each time it registers the tools. */
+export function noteRadarTool(offered: boolean): void {
+  toolOffered = offered
+}
+
 // What the last press on `on` or `set up sources` came to, said below its line until the next press there.
 let turnOnRefusal: string | null = null
 let lastSourcesAsk: SourcesAsked | null = null
@@ -365,6 +374,10 @@ const SET_UP_SOURCES_KEY = 'radar:sources'
 const FILLS_TITLE = 'How the radar fills'
 const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
 const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+const NOT_HERE =
+  'Sessions that start from now on add to the radar; this one does not. In a new session, say what you promised whom, or type /m2b:radar to sweep your sources.'
+// Below `Nothing open on the radar.` where sessions add to it: how an entry comes, with an invented person.
+const EXAMPLE = 'Say in a session: "I\'ll send Dana the offer by Friday." The promise lands here.'
 /** The switch `on` turns on, as the settings name it: the rule of who may turn it on and the write both take it from here. */
 export const RADAR_ADD = { scope: 'machine', key: 'radar.add' } as const
 
@@ -397,8 +410,9 @@ export function sourcesAsked(isFilled: boolean, refusal: string | undefined): So
 
 /**
  * Above the lists, while a step is missing: that sessions add to the radar, with `on` where this
- * surface turns it on and the command where it does not; and that no source is set up, with
- * `set up sources`. Each goes once its step is done, the part with both.
+ * surface turns it on and the command where it does not, and once it is on while this session
+ * started without the tool, from when it holds; and that no source is set up, with `set up
+ * sources`. Each goes once its step is done, the part with both.
  */
 function fillsPart(
   $: EngineInterface,
@@ -409,10 +423,14 @@ function fillsPart(
   columns: number,
 ) {
   const ui = $.ui.resolve(e)
-  if (look.isAddOn && look.hasSources) {
+  const isOnForLaterSessions = look.isAddOn && toolOffered === false
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions) {
     return null
   }
   const body = []
+  if (isOnForLaterSessions) {
+    body.push(said(ui, NOT_HERE))
+  }
   if (!look.isAddOn) {
     body.push(said(ui, ADD_LINE))
     if (pressed?.phase === 'writing') {
@@ -579,7 +597,7 @@ export function radarPane(
   const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
   const parts =
     shown.length === 0
-      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet')])]
+      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
       : shown.map(({ list, title }) =>
           part(
             ui,

@@ -42,8 +42,9 @@ comes into the sessions of that topic. The file format is in
 - **You add it** in a terminal: `m2b radar add --kind promise --who "Kim Lee" --text "The
   workshop slides" --quote "I'll have the slides to you by the 12th" --source chat --at
   2026-12-05T10:00:00+01:00 --due 2026-12-12` ([commands](commands.md#the-radar)).
-- **A session adds it**, once you turn on `radar.add`
-  ([configuration](configuration.md)): Claude gets the tool `mcp__m2b__radar` and adds an entry
+- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Radar`, in the settings
+  or in [configuration](configuration.md)): a session that starts after that gets the tool
+  `mcp__m2b__radar`, the one you are in does not, and Claude adds an entry
   on words that stand in the session, what you typed or pasted or what a tool read, never on
   Claude's own answer alone. Where the words stand only in a picture, Claude Code asks you first,
   and the entry is `confirmed`. At most 10 entries a session. The tool and its checks are in
