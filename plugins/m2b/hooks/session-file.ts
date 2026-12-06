@@ -1,4 +1,4 @@
-import type { EngineInterface, SessionState } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 
 import { m2bHome } from './m2b'
 import { sessionIdOf } from './session'
@@ -24,6 +24,12 @@ const FOLDER = '.local/state/m2b/sessions'
 export const ANSWER_KEPT = 300
 /** How often the status is looked at: a session that starts to wait is in the radar this much later at most. */
 export const LOOK_EVERY_MS = 30_000
+
+/**
+ * What the session info's `state` holds. Claude Code exports a type for it only from 2.1.334 on,
+ * and m2b loads from 2.1.326, so the module describes it itself.
+ */
+type SessionState = { status: 'busy' | 'waiting' | 'idle'; waitingFor?: string }
 
 type Known = { status: SessionState['status']; waitingFor: string | undefined; sinceMs: number; answer: string }
 
@@ -105,7 +111,7 @@ async function stateOf($: EngineInterface): Promise<SessionState | null> {
   if (status !== 'busy' && status !== 'waiting' && status !== 'idle') {
     return null
   }
-  return typeof waitingFor === 'string' ? ({ status, waitingFor } as SessionState) : { status }
+  return typeof waitingFor === 'string' ? { status, waitingFor } : { status }
 }
 
 /** The folder the session runs in, or null where the engine cannot say: the file is written all the same. */

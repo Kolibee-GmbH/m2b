@@ -111,6 +111,8 @@ store; `m2b radar reopen <id>` opens it again.
   words of an entry.
 - **Which sessions wait** comes from the m2b band and from `claude agents --json`, neither a
   documented interface of Claude Code. When they change, the radar names `sessions (could not
-  check which still run)` under `Sources not read`.
+  check which still run)` under `Sources not read`. The band can tell that a session waits from
+  Claude Code 2.1.334 on; under an older one the radar lists no session, while entries and pull
+  requests stand as before.
 - **A session that ends while it waits** leaves no entry: a routine `/clear` after a question
   would leave one each time.

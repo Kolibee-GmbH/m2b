@@ -6,6 +6,9 @@
     "name": "Kolibee GmbH"
   },
   "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.326"
+  },
   "keywords": [
     "m2b",
     "second-brain",

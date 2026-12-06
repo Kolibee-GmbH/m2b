@@ -60,10 +60,14 @@ SEEN, NOT_SEEN = "seen", "not seen"
 # The band and the launcher hook start within moments of each other in one session.
 SAME_SESSION = datetime.timedelta(minutes=5)
 BAND_PAGE = "https://github.com/Kolibee-GmbH/m2b/blob/main/docs/band.md"
+# The band hooks `tool.run`, which Claude Code knows from 2.1.326 on; an older one refuses the whole
+# module, and where it runs the plugin's command hooks all the same, that looks here like mods off.
+BAND_NEEDS = "2.1.326"
 MODS_OFF = (
-    "ran m2b's hooks but not the band: Claude Code loaded no mods there, most often because an earlier "
-    "session saved its rollout switch off without network access; start claude once with network access, "
-    "then a new session. Everything else in m2b works without the band"
+    "ran m2b's hooks but not the band: Claude Code loaded no mods there, either because it is older than "
+    f"{BAND_NEEDS}, the first version the band runs in (claude --version tells, claude update updates it), "
+    "or because an earlier session saved its rollout switch off without network access; then start claude "
+    "once with network access, then a new session. Everything else in m2b works without the band"
 )
 NO_HOOKS = (
     "no Claude Code session has run m2b's hooks on this machine since setup: Claude Code runs no plugin "

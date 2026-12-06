@@ -673,6 +673,7 @@ class DoctorTest(CommandTest):
         self.assertTrue(line.startswith("band: not seen (the latest session"), line)
         self.assertIn("ran m2b's hooks but not the band", line)
         self.assertIn("rollout switch", line)
+        self.assertIn("older than 2.1.326", line)
         self.assertIn("the band last ran 2026-03-10", line)
 
     def test_no_session_with_m2bs_hooks_names_the_cases_that_turn_all_hooks_off(self) -> None:

@@ -173,7 +173,8 @@ manifest_checks() {
         echo "claude not installed; skipped"
         return 0
     fi
-    claude plugin validate --strict . && claude plugin validate --strict "$PLUGIN"
+    # Strict, with one warning let through: the one about the programs in bin/ (see the module).
+    PYTHONPATH="$repo_root/scripts" python3 -m repo_tools.manifest_check . "$PLUGIN"
 }
 
 # The band is a mod in TypeScript; its tests run in Claude Code's own test kit.
