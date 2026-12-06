@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar } from '../../hooks/radar-tab'
-import { FakeM2b, linesAt, pane, pressTab, start, viewButtons } from './harness'
+import { FakeM2b, inView, linesAt, pane, pressTab, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -11,8 +11,8 @@ const OFFER = 'promise-0a1b2c3d4e5f'
 const SIGN_OFF = 'ask-1a2b3c4d5e6f'
 const INVOICE = 'wait-2a3b4c5d6e7f'
 
-function entry(id: string, kind: string, who: string, text: string, day: Record<string, string> = {}) {
-  return { id, kind, who, text, due: null, follow_up: null, ...day, quotes: [], not_checked: [] }
+function entry(id: string, kind: string, who: string, text: string, more: Record<string, string> = {}) {
+  return { id, kind, who, text, source: 'session', due: null, follow_up: null, ...more, quotes: [], not_checked: [] }
 }
 
 /** A radar with one entry in each list, a session that waits and two pull requests. */
@@ -22,8 +22,8 @@ function aRadar(): FakeM2b {
     topics: [
       {
         topic: 'Acme portal',
-        promise: [entry(OFFER, 'promise', 'Dana', 'Send the offer', { due: '2030-03-08' })],
-        ask: [entry(SIGN_OFF, 'ask', 'Kim Lee', 'Sign off the export')],
+        promise: [entry(OFFER, 'promise', 'Dana', 'Send the offer', { due: '2030-03-08', source: 'chat' })],
+        ask: [entry(SIGN_OFF, 'ask', 'Kim Lee', 'Sign off the export', { source: 'mail' })],
         wait: [],
         sessions: [
           { session: '0f6a3c1e-5b7d', folder: '/home/alex/acme-portal', status: 'waiting', waiting_for: 'permission prompt', minutes: 3, question: null },
@@ -66,21 +66,26 @@ async function typeOutcome(ui: Pane, text: string): Promise<void> {
   await ui.input({ key: FIELD, text })
 }
 
-test('the tab draws the three lists from m2b radar --json: entries with close, sessions and pull requests without, then the sources not read', async ($, on) => {
+test('the tab draws the three lists from m2b radar --json: each row its title, then where it comes from below; entries with close, sessions and pull requests under a line of their own, then the sources not read', async ($, on) => {
   // Covers: B344
   const fake = aRadar()
   await start($, on, fake)
   const ui = await radarView($)
 
   expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json']])
-  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer due 2030-03-08 · Acme portal [close]'])
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer [close]', 'due 2030-03-08 · Acme portal · chat'])
   expect(await linesAt(ui, 'part:radar:ask')).toEqual([
     'Waits on you',
-    'Kim Lee: Sign off the export Acme portal [close]',
-    'session acme-portal: waits on permission prompt Acme portal',
-    'pull request acme/portal#12 Add the CSV export: waits on your review Acme portal',
+    'Kim Lee: Sign off the export [close]',
+    'Acme portal · mail',
+    'Sessions',
+    'acme-portal: waits on permission prompt',
+    'Acme portal',
+    'Pull requests',
+    'Add the CSV export',
+    'portal#12 · by dana · Acme portal',
   ])
-  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Sam: The invoice for the shed follow up 2030-03-01 [close]'])
+  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Sam: The invoice for the shed [close]', 'follow up 2030-03-01 · session'])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'mail: never checked'])
   expect(await viewButtons(ui)).toEqual([`close:${OFFER}`, `close:${SIGN_OFF}`, `close:${INVOICE}`])
   await ui.unmount()
@@ -109,10 +114,35 @@ test('a waiting session shows the end of its question, as the core does, and a d
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).toContain(`asked: "${question.slice(-120)}"`)
+  expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).toContain(`garden-site: asked "${question.slice(-120)}"`)
   expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).not.toContain('Earlier today')
-  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'pull request alex/garden-site#7 Fix the gallery: your pull request, open, draft'])
+  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Pull requests', 'Fix the gallery', 'garden-site#7 · draft'])
   await ui.unmount()
+})
+
+test('a title stands out and where it comes from steps back, below it and indented, at 36 and at 24 columns', async ($, on) => {
+  // Covers: B344
+  await start($, on, aRadar())
+  for (const columns of [36, 24]) {
+    const ui = await radarView($, columns)
+    const drawn = await inView(ui, 'Text')
+    const textOf = (words: string) => drawn.find(found => found.text.trim() === words)
+
+    for (const title of ['Dana: Send the offer', 'acme-portal: waits on permission prompt', 'Add the CSV export']) {
+      expect(textOf(title)?.props).toMatchObject({ weight: 'bold', wrap: 'wrap' })
+    }
+    for (const origin of ['due 2030-03-08 · Acme portal · chat', 'Acme portal', 'portal#12 · by dana · Acme portal']) {
+      expect(textOf(origin)?.props).toMatchObject({ dimColor: true, wrap: 'wrap' })
+    }
+    for (const heading of ['Sessions', 'Pull requests']) {
+      expect(textOf(heading)?.props).toMatchObject({ dimColor: true })
+    }
+    for (const key of [`origin:${OFFER}`, 'origin:session:0f6a3c1e-5b7d', 'origin:pull:acme/portal#12']) {
+      expect((await ui.find({ key }))?.props['paddingLeft']).toBe(2)
+    }
+    expect(drawn.map(found => found.text).join(' ')).not.toMatch(/pull request |your pull request|acme\//)
+    await ui.unmount()
+  }
 })
 
 test('a pressed row draws who and what as plain text, whatever the entry holds', async ($, on) => {
@@ -197,7 +227,8 @@ test('a close the core refuses leaves the row and says why below it', async ($, 
   await clock.advance(UNDO_MS + 1)
 
   expect(await linesAt(ui, `radar:${OFFER}`)).toEqual([
-    'Dana: Send the offer due 2030-03-08 · Acme portal [cancel]',
+    'Dana: Send the offer [cancel]',
+    'due 2030-03-08 · Acme portal · chat',
     'outcome: sent on Thursday',
     'm2b could not close it: the store is not writable on this machine',
   ])

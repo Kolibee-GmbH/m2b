@@ -1,4 +1,4 @@
-import type { EngineInterface, ResolveInput } from 'claude-code'
+import type { ElementTable, EngineInterface, ResolveInput } from 'claude-code'
 
 import type { BandPress, PaneView } from '../types'
 import { button, part, pressLine, said, styleOf, under } from './look'
@@ -20,10 +20,22 @@ import { undoKey } from './rows'
  * read. An entry's id is a hash of its kind and words, so a press may stand under it there.
  */
 
-/** One row of a list: an entry, which `close` ends, or a session or pull request, which only says. */
+/**
+ * One row of a list: an entry, which `close` ends, or a session or pull request, which only says.
+ * Each is drawn as its title and, below it in the quiet color, where it comes from: an entry's
+ * day, topic and source; a session's or pull request's `origin`, then its topic.
+ */
 export type RadarRow =
-  | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null }
-  | { kind: 'said'; key: string; text: string; topic: string | null }
+  | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null; source: string | null }
+  | { kind: 'said'; group: SaidGroup; key: string; title: string; origin: string[]; topic: string | null }
+
+/** What a row that only says is: they stand after a list's entries, each group under its own line. */
+type SaidGroup = 'sessions' | 'pulls'
+
+const GROUPS: readonly { group: SaidGroup; title: string }[] = [
+  { group: 'sessions', title: 'Sessions' },
+  { group: 'pulls', title: 'Pull requests' },
+]
 
 export type RadarList = 'promise' | 'ask' | 'wait'
 
@@ -184,10 +196,10 @@ function entryOf(value: unknown, topic: string | null): RadarRow | null {
   const due = text(value['due'])
   const followUp = text(value['follow_up'])
   const when = due !== null ? `due ${due}` : followUp !== null ? `follow up ${followUp}` : null
-  return { kind: 'entry', id, who, text: what, when, topic }
+  return { kind: 'entry', id, who, text: what, when, topic, source: text(value['source']) }
 }
 
-/** A waiting session as the line the list shows: its folder's name and what it waits on, or what it asked. */
+/** A waiting session as the row the list shows: its folder's name and what it waits on, or what it asked. */
 function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   if (!isFields(value) || text(value['session']) === null) {
     return null
@@ -197,11 +209,16 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const place = folder === null ? 'a session' : (folder.split('/').filter(Boolean).at(-1) ?? 'a session')
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
-  const what = question !== null ? `asked: "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', key: `session:${session}`, text: `session ${place}: ${what}`, topic }
+  const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
+  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic }
 }
 
-function pullOf(value: unknown, topic: string | null, what: string): RadarRow | null {
+/**
+ * A pull request as the row the list shows: its title, and below it the repository without its
+ * owner and the number, whether it is a draft, and who asks for the review. The list it stands in
+ * says whether it waits on the owner's review or is his own, so the row does not.
+ */
+function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): RadarRow | null {
   if (!isFields(value)) {
     return null
   }
@@ -209,8 +226,13 @@ function pullOf(value: unknown, topic: string | null, what: string): RadarRow | 
   if (repository === null || title === null || typeof number !== 'number') {
     return null
   }
-  const draft = value['draft'] === true ? ', draft' : ''
-  return { kind: 'said', key: `pull:${repository}#${number}`, text: `pull request ${repository}#${number} ${title}: ${what}${draft}`, topic }
+  const author = text(value['author'])
+  const origin = [
+    `${repository.split('/').at(-1) ?? repository}#${number}`,
+    ...(value['draft'] === true ? ['draft'] : []),
+    ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
+  ]
+  return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic }
 }
 
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
@@ -251,8 +273,8 @@ export function parseRadar(answer: string): RadarLook {
       ask: rowsOf(topicPart['ask'], item => entryOf(item, topic)),
       wait: rowsOf(topicPart['wait'], item => entryOf(item, topic)),
       sessions: rowsOf(topicPart['sessions'] ?? [], item => sessionOf(item, topic)),
-      review: rowsOf(pulls['review_requested'] ?? [], item => pullOf(item, topic, 'waits on your review')),
-      authored: rowsOf(pulls['authored'] ?? [], item => pullOf(item, topic, 'your pull request, open')),
+      review: rowsOf(pulls['review_requested'] ?? [], item => pullOf(item, topic, true)),
+      authored: rowsOf(pulls['authored'] ?? [], item => pullOf(item, topic, false)),
     }
     if (Object.values(found).some(rows => rows === null)) {
       return { state: 'failed', error: OTHER_SHAPE }
@@ -298,24 +320,31 @@ function entryLine(row: Extract<RadarRow, { kind: 'entry' }>): string {
   return `${plainLine(row.who)}: ${plainLine(row.text)}`
 }
 
-/** What a row adds after its words in the quiet color: the day, and the topic where it has one. */
-function aside(row: RadarRow): string {
-  const parts = [row.kind === 'entry' ? row.when : null, row.topic === null ? null : plainLine(row.topic)]
-  return parts.filter(part => part !== null).join(' · ')
+/** Where a row comes from, said below its title: an entry's day, topic and source, a session's or pull request's origin and topic. */
+function originOf(row: RadarRow): string {
+  const parts = row.kind === 'entry' ? [row.when, row.topic, row.source] : [...row.origin, row.topic]
+  return parts
+    .filter(part => part !== null && part !== '')
+    .map(part => plainLine(part ?? ''))
+    .join(' · ')
+}
+
+/**
+ * The line below a row's title, indented, so the next title reads as the next row, and in the
+ * quiet color; nothing where the row says no origin.
+ */
+function originLine(ui: Pick<ElementTable, 'Box' | 'Text'>, key: string, row: RadarRow) {
+  const origin = originOf(row)
+  return origin === '' ? null : under(ui, origin, 'quiet', `origin:${key}`)
 }
 
 function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
   const ui = $.ui.resolve(e)
-  const { Box, Text } = ui
-  const after = aside(row)
+  const { Box } = ui
   return (
-    <Box key={`radar:${row.key}`} flexDirection="row" columnGap={1}>
-      <Text wrap="wrap">{plainLine(row.text)}</Text>
-      {after !== '' && (
-        <Box flexShrink={0}>
-          <Text {...styleOf('quiet')}>{after}</Text>
-        </Box>
-      )}
+    <Box key={`radar:${row.key}`} flexDirection="column">
+      {said(ui, plainLine(row.title), 'strong')}
+      {originLine(ui, row.key, row)}
     </Box>
   )
 }
@@ -352,19 +381,16 @@ function entryRow(
   const toggle: ButtonSpec = isClosing
     ? { key: `cancel:${row.id}`, label: 'cancel', kind: 'quiet', onPress: () => void actions.cancel(row.id) }
     : { key: `close:${row.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.open(row.id) }
-  const after = aside(row)
   const refusal = refusals.get(row.id)
   return (
     <Box key={`radar:${row.id}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1}>
-        <Text wrap="wrap">{entryLine(row)}</Text>
-        {after !== '' && (
-          <Box flexShrink={0}>
-            <Text {...styleOf('quiet')}>{after}</Text>
-          </Box>
-        )}
+        <Text {...styleOf('strong')} wrap="wrap">
+          {entryLine(row)}
+        </Text>
         <Box flexShrink={0}>{button(ui, toggle)}</Box>
       </Box>
+      {originLine(ui, row.id, row)}
       {isClosing && closing !== null && (
         <Input
           key={OUTCOME_FIELD}
@@ -379,6 +405,25 @@ function entryRow(
       {refusal !== undefined && under(ui, `m2b could not close it: ${plainLine(refusal)}`, 'trouble')}
     </Box>
   )
+}
+
+/** A list's rows: its entries first, then each group of rows that only say under a line naming the group. */
+function listBody(
+  $: EngineInterface,
+  e: ResolveInput,
+  rows: readonly RadarRow[],
+  presses: Record<string, BandPress>,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  const { Box } = ui
+  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns)] : []))
+  const groups = GROUPS.flatMap(({ group, title }) => {
+    const inGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [saidRow($, e, row)] : []))
+    return inGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup]
+  })
+  return [...entries, ...groups]
 }
 
 /** The tab's view: one part for each list that holds something, then the sources not read. */
@@ -404,9 +449,7 @@ export function radarPane(
           part(
             ui,
             { key: `radar:${list}`, title, waits: false, columns },
-            look.lists[list].map(row =>
-              row.kind === 'entry' ? entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns) : saidRow($, e, row),
-            ),
+            listBody($, e, look.lists[list], presses, actions, columns),
           ),
         )
   if (look.notRead.length === 0) {

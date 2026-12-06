@@ -630,11 +630,15 @@ as long as the tab is shown, and never in the session's state, which other plugi
 
 The tab `Radar` shows the radar, read with `m2b radar --json` the moment you turn the
 pane to it, in three parts: `You promised`, `Waits on you` and `You wait on`, a part with nothing
-in it left out, then under `Not read` each source that was not read and why. An entry is the
-person and what it is about, then in the quiet color its day (`due 2030-03-08`, `follow up
-2030-03-01`) and its topic, and `close`. A session that waits on you and a pull request that waits
-on your review stand under `Waits on you`, your own pull requests under `You wait on`, without a
-button: what ends them is the session or GitHub.
+in it left out, then under `Not read` each source that was not read and why. Each row is its title
+in bold and below it, indented and in the quiet color, where it comes from. An entry is the person
+and what it is about, with `close`, and below it its day (`due 2030-03-08`, `follow up
+2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull
+request that waits on your review stand under `Waits on you`, your own pull requests under `You
+wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:
+what ends them is the session or GitHub. A session is its folder's name and what it waits on; a
+pull request is its title, and below it the repository without its owner and the number
+(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`).
 
 A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
 Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with
