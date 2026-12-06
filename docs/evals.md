@@ -13,11 +13,11 @@ yourself.
 
 | | |
 |---|---|
-| Day | 2026-11-29 |
-| m2b | 0.17.0 |
-| Claude Code | 2.1.332 |
+| Day | 2026-12-06 |
+| m2b | 0.18.0 |
+| Claude Code | 2.1.337 |
 | Model | `claude-opus-5-5` |
-| Runs | 102, of which 1 ended in an error and count as failed |
+| Runs | 102 |
 
 | Case | With m2b | Without m2b |
 |---|---|---|

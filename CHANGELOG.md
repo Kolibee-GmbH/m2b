@@ -5,6 +5,48 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.18.0] - 2026-12-06
+
+### Added
+
+- The radar: one list of what is open between you and other people, beside your tasks. A `promise`
+  is what you promised someone, an `ask` what someone asks of you, a `wait` what someone owes you;
+  each entry is a file under `radar/` in the store and stands on the words it was read in, with
+  where and when they were written, or on your yes. `m2b radar` shows the open entries per topic,
+  and `m2b radar add`, `close`, `reopen`, `edit` and `due` change them
+  ([docs/radar.md](docs/radar.md), [#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+- Beside the entries the radar lists the Claude Code sessions on this machine that wait for your
+  answer, from Claude Code 2.1.334 on, and the pull requests that wait on your review, read through
+  `gh` (`radar.github`, on by default, read only) ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+- With `radar.add` turned on (off by default), a session adds to the radar by itself through the
+  tool `mcp__m2b__radar`, on words that stand in the session or with your yes, at most 10 entries a
+  session. The skill `m2b:radar` sweeps the sources you list in `radar/sources.md` and answers
+  questions about the radar in a conversation, where you can also rename, move or close an entry
+  ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+- With `radar.add` on for the machine that curates, a kept `commitment` proposal becomes a promise
+  to the person its words name, a capture that only says who owes whom becomes an entry instead of
+  a line under Current, and a promise the radar holds already is not proposed again. A promise with
+  a day has one task, and ticking the task closes the entry ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+- A seventh tab in the m2b pane, `Radar` (key `a`), lists the entries and closes one with what
+  became of it. The tab `Tasks` renames a task and gives it another day, as `m2b tasks rename` and
+  `m2b tasks due` do, with both task backends ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+
+### Changed
+
+- m2b needs Claude Code 2.1.326 or newer. `plugin.json` names it, and `m2b doctor` names it when
+  the band did not run ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+
+### Fixed
+
+- The note, search and propose tools now run after Claude Code's permission check. Before, a note
+  in words you never typed was written before anyone could be asked. A note in your own words still
+  runs without a dialog; any other note waits for your yes in the default mode, in auto mode Claude
+  Code's classifier decides, and under `dontAsk` it is refused unless a rule allows the tool
+  ([#77](https://github.com/Kolibee-GmbH/m2b/pull/77)).
+- A note keeps the spelling you typed: a German note was written with the model's spelling, "groß"
+  for the typed "gross", so your words no longer stood in it as typed
+  ([#78](https://github.com/Kolibee-GmbH/m2b/pull/78)).
+
 ## [0.17.0] - 2026-11-29
 
 ### Added
