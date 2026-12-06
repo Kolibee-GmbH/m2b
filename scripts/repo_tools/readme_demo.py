@@ -60,6 +60,10 @@ TAB = "\t"
 SHIFT_TAB = "\x1b[Z"
 # The letter of a tab of the pane, which turns the pane to it while the pane holds the keys.
 TAB_LETTERS = {"overview": "o", "proposals": "p", "facts": "f"}
+# How many tabs the pane has, the first buttons of every view; the pictures press Tab past them.
+PANE_TABS = 7
+# From ``Proposals``, the second tab, to the first ``keep``: past the tabs after it, then ``keep all``, then it.
+TABS_TO_THE_FIRST_KEEP = (PANE_TABS - 2) + 2
 # A press in the pane writes after five seconds, in which it can be taken back.
 PRESS_SECONDS = 6.5
 KEPT_MODEL = "sonnet"
@@ -220,12 +224,12 @@ def answering_beats() -> tuple[Beat, ...]:
     let it be written, back to the start view by the letter of its tab.
 
     The tabs are the first buttons of every view: after the turn the focus stands on ``Proposals 3``,
-    and the first ``keep`` is six Tabs past it (four tabs, ``keep all``, then it)."""
+    the second tab, and the first ``keep`` is past the tabs after it, then ``keep all``, then it."""
     return pane_beats(
         "/m2b-pane",
         (
             Beat(2.0, TAB_LETTERS["proposals"]),
-            *pressed([*[TAB] * 6, ENTER], 2.5),
+            *pressed([*[TAB] * TABS_TO_THE_FIRST_KEEP, ENTER], 2.5),
             Beat(1.5, ENTER),
             Beat(1.5, ENTER),
             Beat(PRESS_SECONDS + 1.5, TAB_LETTERS["overview"]),
@@ -235,11 +239,11 @@ def answering_beats() -> tuple[Beat, ...]:
 
 
 # How many Tabs lead from the prompt to ``sonnet`` of the model of curation in the settings of the
-# demo store: the six tabs of the pane, the one shown among them, then every value that is not in
+# demo store: the tabs of the pane, the one shown among them, then every value that is not in
 # force of the settings above it (two each of where the band stands and of the tasks in the band,
 # one each of the topics, of reading the sessions, of handing in, of the pull requests in the radar
 # and of sessions adding to it), then it.
-TABS_TO_THE_MODEL = 16
+TABS_TO_THE_MODEL = PANE_TABS + 10
 # How many Shift+Tabs lead back to it from the row of "About this setup", the last button of the
 # view: every value that is not in force of the settings below the model (one each of the pause,
 # of the run after the answers, of the git commit and of the language), then it.

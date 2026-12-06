@@ -102,7 +102,7 @@ class Shot:
 # Before it, the way from a fact to its file: the pane beside the chat, the letter of the tab
 # `Facts`, then three Tabs from that tab, past `Settings` and the field `search`, to the first fact's row.
 SHOTS = (
-    Shot("session-start", 30, 30, "When does Sam bring the plywood, and where is the spare key for the shed?", True),
+    Shot("session-start", 34, 30, "When does Sam bring the plywood, and where is the spare key for the shed?", True),
     Shot(
         "capture",
         34,
