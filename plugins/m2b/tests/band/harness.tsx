@@ -317,6 +317,8 @@ export class FakeM2b {
   reviewDetails: { changes: unknown[]; copies: unknown[]; paragraphs: string[] } | null = null
   /** Set, a toast is refused, as while the session closes. */
   toastFails = false
+  /** Whether the prompt box takes no text `prompt.fill` hands it. A hook cannot name the cause: Claude Code strips it. */
+  fillTakesNothing = false
   /** What a reading of the sessions proposed; null as a core that does not know proposals answers. */
   proposals: FakeProposal[] | null = []
   /** How many proposals sessions handed in wait for a run; null as a core from before the count, which leaves it out. */
@@ -1096,6 +1098,9 @@ export type Opened = { id: string; title?: string; focus?: true; closeOnEscape?:
 
 export type World = {
   toasts: string[]
+  /** Each text the mod put in the prompt box, in the order it did, with where in the box. */
+  fills: string[]
+  fillModes: (string | undefined)[]
   clock: MockClock
   statuses: (string | undefined)[]
   commands: Registered[]
@@ -1206,6 +1211,16 @@ export async function start(
     }
   })
   const toasts: string[] = []
+  const fills: string[] = []
+  const fillModes: (string | undefined)[] = []
+  on('prompt.fill', (_, e) => {
+    if (fake.fillTakesNothing) {
+      return { isFilled: false }
+    }
+    fills.push(e.text)
+    fillModes.push(e.mode)
+    return { isFilled: true }
+  })
   on('ui.toast', (_, e) => {
     if (fake.toastFails) {
       return { deny: 'the session is closing' }
@@ -1285,7 +1300,7 @@ export async function start(
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await clock.advance(1)
-  return { clock, statuses, commands, tools, opened, toasts, openPanes }
+  return { clock, statuses, commands, tools, opened, toasts, fills, fillModes, openPanes }
 }
 
 /** An element inside a drawing: its tag, its props and what it holds. */

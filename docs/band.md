@@ -643,6 +643,14 @@ title is a link to the pull request on GitHub: a click opens it, in a terminal t
 (in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
 address after the title.
 
+While sessions do not add to the radar (`radar.add` is off) or `radar/sources.md` names no source,
+a part `How the radar fills` stands above the lists. `on` turns `radar.add` on, as the same press in
+the settings does: after five seconds of `[ undo ] turning on`, and only in the terminal, VS Code and
+the desktop app; elsewhere the line names the command for a terminal of your own. `set up sources`
+puts a request in your prompt box, after what you had typed, and sends nothing: sent, the session asks you which mail, chats
+and other places to read and shows you the list before it writes it. Each line goes once its step
+is done.
+
 A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
 Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with
 those words if it is still open, as your own press in a terminal would (`m2b radar close`), and the

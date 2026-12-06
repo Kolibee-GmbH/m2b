@@ -181,6 +181,11 @@ export function forgetSettingsUnless(view: PaneView | null): void {
   }
 }
 
+/** Whether a press on a value waits or is being written: the tab `Radar`, which writes `radar.add`, waits for it. */
+export function holdsChange(): boolean {
+  return change !== null
+}
+
 /** Takes back a press that still waits, whatever opening it was made in; one being written goes on. */
 export function dropWaitingChange(): void {
   if (change?.phase === 'waiting') {

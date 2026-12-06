@@ -273,6 +273,14 @@ class SourcesTest(RadarViewTest):
         self.assertTrue(self.run_json("radar", "sources")["not_set_up"])
         self.assertEqual(self.view()["not_read"], [{"source": "sources", "reason": "not set up"}])
 
+    def test_the_sources_name_the_file_to_write_whether_it_is_there_or_not(self) -> None:
+        """Covers: B333"""
+        file = str(self.store_root / "radar" / "sources.md")
+
+        self.assertEqual(self.run_json("radar", "sources")["file"], file)
+        (self.store_root / "radar" / "sources.md").unlink()
+        self.assertEqual(self.run_json("radar", "sources")["file"], file)
+
     def test_a_cursor_moves_forward_never_back(self) -> None:
         """Covers: B333"""
         self.checked("chat", "2026-11-29T18:00:00+01:00", "2026-11-29T18:00:00+01:00")

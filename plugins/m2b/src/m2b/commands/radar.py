@@ -281,10 +281,10 @@ def _not_read_text(items: list[view.NotRead]) -> str:
 
 def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     """The sources the owner's list names, with their cursors, and the built-in ones."""
-    sources = Sources(_store(context))
-    listed, rows = _sources_and_cursors(sources)
+    store = _store(context)
+    listed, rows = _sources_and_cursors(Sources(store))
     if arguments.json:
-        print_json(_sources_json(listed, rows))
+        print_json(_sources_json(store, listed, rows))
         return 0
     if not listed:
         print(f"no source is set up: {SOURCES_FILE} names none")
@@ -306,7 +306,7 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     found = radar.due(datetime.date.today())
     _name_unreadable(radar)
     now = datetime.datetime.now().astimezone().replace(microsecond=0)
-    print_json({"now": iso(now), **_sources_json(listed, rows), "due": [entry_json(entry) for entry in found]})
+    print_json({"now": iso(now), **_sources_json(store, listed, rows), "due": [entry_json(entry) for entry in found]})
     return 0
 
 
@@ -321,8 +321,11 @@ def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tu
     return listed, rows
 
 
-def _sources_json(listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+    """The sources as JSON, with ``file``, where the owner's list is or is to be written, so a session
+    that writes it with the owner needs no other way to find the store."""
     return {
+        "file": str(store.path(SOURCES_FILE)),
         "sources": [
             {
                 "slug": source.slug,

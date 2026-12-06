@@ -6,6 +6,8 @@ import type { ButtonSpec } from './look'
 import { runM2b } from './m2b'
 import { plainLine } from './plain-text'
 import { undoKey } from './rows'
+import { pressTurnsSessionSwitchOn } from './settings'
+import { isRadarAddOn } from './tools'
 
 /*
  * The tab "Radar": what the owner promised, what waits on him and what he waits on, as `m2b radar
@@ -41,7 +43,7 @@ export type RadarList = 'promise' | 'ask' | 'wait'
 
 export type RadarLook =
   | { state: 'reading' }
-  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[] }
+  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[]; isAddOn: boolean; hasSources: boolean }
   | { state: 'failed'; error: string }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
@@ -60,12 +62,17 @@ let held: { press: string; look: RadarLook } | null = null
 const refusals = new Map<string, string>()
 let closing: Closing | null = null
 const doing = new Map<string, Doing>()
+// What the last press on `on` or `set up sources` came to, said below its line until the next press there.
+let turnOnRefusal: string | null = null
+let lastSourcesAsk: SourcesAsked | null = null
 
 export function beginRadar(press: string): void {
   held = { press, look: { state: 'reading' } }
   refusals.clear()
   closing = null
   doing.clear()
+  turnOnRefusal = null
+  lastSourcesAsk = null
 }
 
 /** Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned away. */
@@ -83,7 +90,7 @@ export function heldRadar(press: string): RadarLook {
 
 /** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
 export function holdsRadar(): boolean {
-  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0
+  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0 || turnOnRefusal !== null || lastSourcesAsk !== null
 }
 
 export function forgetRadarUnless(view: PaneView | null): void {
@@ -92,6 +99,22 @@ export function forgetRadarUnless(view: PaneView | null): void {
     refusals.clear()
     closing = null
     doing.clear()
+    turnOnRefusal = null
+    lastSourcesAsk = null
+  }
+}
+
+/** Notes what `m2b settings set radar.add true` refused on a press on `on`, or clears it, for the opening `opening` names alone. */
+export function noteTurnOnRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    turnOnRefusal = reason
+  }
+}
+
+/** Notes what became of a press on `set up sources`, said below its line, for the opening `opening` names alone. */
+export function noteSourcesAsked(opening: string, asked: SourcesAsked): void {
+  if (held !== null && held.press === opening) {
+    lastSourcesAsk = asked
   }
 }
 
@@ -165,14 +188,18 @@ const NOTHING_OPEN = 'Nothing open on the radar.'
 const OPEN = 'Open'
 const NOT_READ = 'Not read'
 
-/** Reads the radar as the store holds it now; whatever fails, the look says why. */
+/** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
-  const outcome = await runM2b($, ['radar', '--json'], READ_TIMEOUT_MS)
+  const [outcome, isAddOn] = await Promise.all([runM2b($, ['radar', '--json'], READ_TIMEOUT_MS), isRadarAddOn($)])
   if (!outcome.ok) {
     return { state: 'failed', error: outcome.error }
   }
-  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout)
+  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn)
 }
+
+// How the core names, among the sources not read, a list of sources that names none.
+const SOURCES = 'sources'
+const NOT_SET_UP = 'not set up'
 
 type Fields = Record<string, unknown>
 
@@ -259,7 +286,7 @@ function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarR
  * sessions and the pull requests that wait on a review, under "You wait on" the owner's own pull
  * requests. One of any other shape is could not read, never nothing open.
  */
-export function parseRadar(answer: string): RadarLook {
+export function parseRadar(answer: string, isAddOn = true): RadarLook {
   let parsed: unknown
   try {
     parsed = JSON.parse(answer)
@@ -294,13 +321,20 @@ export function parseRadar(answer: string): RadarLook {
     more.ask.push(...(found.sessions ?? []), ...(found.review ?? []))
     more.wait.push(...(found.authored ?? []))
   }
+  const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
+  const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
+  // A list that names no source is said where the tab offers to set it up, not again among the sources not read.
   const notRead = parsed['not_read'].flatMap(item =>
-    isFields(item) && text(item['source']) !== null && text(item['reason']) !== null ? [`${text(item['source'])}: ${text(item['reason'])}`] : [],
+    isFields(item) && !notSetUp(item) && text(item['source']) !== null && text(item['reason']) !== null
+      ? [`${text(item['source'])}: ${text(item['reason'])}`]
+      : [],
   )
   return {
     state: 'read',
     lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
     notRead,
+    isAddOn,
+    hasSources,
   }
 }
 
@@ -318,6 +352,90 @@ export type RadarActions = {
   cancel: (id: string) => Promise<void>
   close: (row: Extract<RadarRow, { kind: 'entry' }>, value: string) => Promise<void>
   undo: (id: string) => Promise<void>
+  /** `on`: turns `radar.add` on after the undo window, where `surface` is one it is turned on from. */
+  turnOn: (surface: string) => Promise<void>
+  undoTurnOn: () => Promise<void>
+  /** `set up sources`: puts a request to set up `radar/sources.md` with the owner in the prompt box. */
+  setUpSources: () => Promise<void>
+}
+
+/** The key of `on` in the tab, and of the press it makes. */
+export const TURN_ON_KEY = 'radar:add-on'
+const SET_UP_SOURCES_KEY = 'radar:sources'
+const FILLS_TITLE = 'How the radar fills'
+const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
+const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+/** The switch `on` turns on, as the settings name it: the rule of who may turn it on and the write both take it from here. */
+export const RADAR_ADD = { scope: 'machine', key: 'radar.add' } as const
+
+/**
+ * What `set up sources` puts in the prompt box, for the owner to send or change: the session asks
+ * them, writes the list in the form `m2b radar` reads, and shows it before it writes.
+ */
+export const SOURCES_REQUEST =
+  "Set up the sources of my m2b radar with me: ask me which mail, chats and other places a sweep should read. For each, write a `## ` heading in radar/sources.md and below it how you read it with your tools, where my own sent messages are and what is noise, with `Outgoing: none` where nothing goes out. `m2b radar sources --json` names the file under `file`. Show me the list before you write it."
+
+/** What became of a press on `set up sources`: the line said below it, and whether the request is in the prompt box. */
+export type SourcesAsked = { line: string; isFilled: boolean }
+
+const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
+
+/**
+ * What the line below `set up sources` says once the request is in the prompt box, or why it is
+ * not. Where no app answered, the text may have landed all the same, so the line says that.
+ */
+export function sourcesAsked(isFilled: boolean, refusal: string | undefined): SourcesAsked {
+  if (isFilled) {
+    return { line: 'In your prompt, after what you had typed: send it, and the session writes the list with you.', isFilled }
+  }
+  if (refusal === 'unanswered') {
+    return { line: `No app answered: the request may be in your prompt. If it is not, ${ASK_A_SESSION.toLowerCase()}`, isFilled }
+  }
+  const why = refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
+  return { line: `m2b could not put it in your prompt: ${why}. ${ASK_A_SESSION}`, isFilled }
+}
+
+/**
+ * Above the lists, while a step is missing: that sessions add to the radar, with `on` where this
+ * surface turns it on and the command where it does not; and that no source is set up, with
+ * `set up sources`. Each goes once its step is done, the part with both.
+ */
+function fillsPart(
+  $: EngineInterface,
+  e: ResolveInput,
+  look: Extract<RadarLook, { state: 'read' }>,
+  pressed: BandPress | undefined,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  if (look.isAddOn && look.hasSources) {
+    return null
+  }
+  const body = []
+  if (!look.isAddOn) {
+    body.push(said(ui, ADD_LINE))
+    if (pressed?.phase === 'writing') {
+      body.push(said(ui, 'turning on…', 'quiet'))
+    } else if (pressed?.phase === 'waiting') {
+      body.push(pressLine(ui, [{ key: undoKey(TURN_ON_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoTurnOn() }], 'turning on'))
+    } else if (pressTurnsSessionSwitchOn(RADAR_ADD, true, e.surface)) {
+      body.push(pressLine(ui, [{ key: TURN_ON_KEY, label: 'on', kind: 'accent', onPress: pressedOn => void actions.turnOn(pressedOn.surface) }]))
+    } else {
+      body.push(said(ui, 'Turned on in a terminal of your own: m2b settings set radar.add true'))
+    }
+    if (turnOnRefusal !== null) {
+      body.push(said(ui, `not turned on: ${plainLine(turnOnRefusal)}`, 'trouble'))
+    }
+  }
+  if (!look.hasSources) {
+    body.push(said(ui, SOURCES_LINE))
+    body.push(pressLine(ui, [{ key: SET_UP_SOURCES_KEY, label: 'set up sources', kind: 'default', onPress: () => void actions.setUpSources() }]))
+    if (lastSourcesAsk !== null) {
+      body.push(said(ui, plainLine(lastSourcesAsk.line), lastSourcesAsk.isFilled ? 'quiet' : 'trouble'))
+    }
+  }
+  return part(ui, { key: 'radar:fills', title: FILLS_TITLE, waits: false, columns }, body)
 }
 
 /** The key of the field `outcome` of the open row: one row's field is open at a time. */
@@ -457,6 +575,7 @@ export function radarPane(
       look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
     return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
   }
+  const fills = fillsPart($, e, look, presses[TURN_ON_KEY], actions, columns)
   const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
   const parts =
     shown.length === 0
@@ -468,9 +587,10 @@ export function radarPane(
             listBody($, e, look.lists[list], presses, actions, columns),
           ),
         )
+  const above = fills === null ? parts : [fills, ...parts]
   if (look.notRead.length === 0) {
-    return parts
+    return above
   }
   const notRead = part(ui, { key: 'radar:not-read', title: NOT_READ, waits: false, columns }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))
-  return [...parts, notRead]
+  return [...above, notRead]
 }

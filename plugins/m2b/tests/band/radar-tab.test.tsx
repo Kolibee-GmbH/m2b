@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar } from '../../hooks/radar-tab'
-import { FakeM2b, inView, linesAt, pane, pressTab, shownText, start, viewButtons } from './harness'
+import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { FakeM2b, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -16,9 +16,17 @@ function entry(id: string, kind: string, who: string, text: string, more: Record
   return { id, kind, who, text, source: 'session', due: null, follow_up: null, ...more, quotes: [], not_checked: [] }
 }
 
-/** A radar with one entry in each list, a session that waits and two pull requests. */
+const ADD_ON = JSON.stringify({ version: 1, radar: { add: true } })
+const FILLS = 'part:radar:fills'
+const TURN_ON = 'radar:add-on'
+const SET_UP_SOURCES = 'radar:sources'
+const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
+const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+
+/** A radar with one entry in each list, a session that waits and two pull requests, on a machine where sessions add to it. */
 function aRadar(): FakeM2b {
   const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
   fake.radarView = {
     topics: [
       {
@@ -91,7 +99,127 @@ test('the tab draws the three lists from m2b radar --json: each row its title, t
   expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Sam: The invoice for the shed [close]', 'follow up 2030-03-01 · session'])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'mail: never checked'])
   expect(await viewButtons(ui)).toEqual([`close:${OFFER}`, `close:${SIGN_OFF}`, `close:${INVOICE}`])
+  expect(await linesAt(ui, FILLS)).toBeNull()
   await ui.unmount()
+})
+
+test('while radar.add is off the tab says above the lists how the radar fills, with on; the press turns it on as the owner\'s own after the undo window, and the hint goes', async ($, on) => {
+  // Covers: B352
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  fake.onSettings = (args, env) => {
+    sets.push({ args, env })
+    fake.machineConfigText = ADD_ON
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await shownParts(ui)).map(shown => shown.key).slice(0, 2)).toEqual(['radar:fills', 'radar:promise'])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]'])
+  await ui.press({ key: TURN_ON })
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[undo] turning on'])
+  await clock.advance(UNDO_MS - 1)
+  expect(sets).toEqual([])
+  await clock.advance(2)
+
+  expect(sets).toEqual([{ args: ['set', '--', 'radar.add', 'true'], env: { CLAUDECODE: '' } }])
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('a press on on that waits is taken back when the pane turns to another tab, as a press on a value in the settings is', async ($, on) => {
+  // Covers: B352
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: (readonly string[])[] = []
+  fake.onSettings = args => {
+    sets.push(args)
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: TURN_ON })
+  await pressTab(ui, 'tasks')
+  await clock.advance(10_000)
+
+  // A close by the person the test kit cannot make; the same take-back stands where the pane closes.
+  expect(sets).toEqual([])
+  await ui.unmount()
+})
+
+test('undo turns nothing on; a refusal stays below the line; on a surface the switch is not turned on from, the line names the command', async ($, on) => {
+  // Covers: B352
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: (readonly string[])[] = []
+  fake.onSettings = args => {
+    sets.push(args)
+    return { ...ok(''), exitCode: 1, stderr: 'm2b: the config is not writable\n' }
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  const phone = await $.ui.mount({ ...pane(PANE, 80), surface: 'mobile' })
+  expect(await linesAt(phone, FILLS)).toEqual(['How the radar fills', ADD_LINE, 'Turned on in a terminal of your own: m2b settings set radar.add true'])
+  await phone.unmount()
+
+  await ui.press({ key: TURN_ON })
+  await ui.press({ key: `undo:${TURN_ON}` })
+  await clock.advance(10_000)
+  expect(sets).toEqual([])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]'])
+
+  await ui.press({ key: TURN_ON })
+  await clock.advance(UNDO_MS + 1)
+  expect(sets).toHaveLength(1)
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]', 'not turned on: the config is not writable'])
+  await ui.unmount()
+})
+
+test('while radar/sources.md names no source the tab offers to set it up: the press puts a request in the prompt box, never sent, and the line under Not read goes', async ($, on) => {
+  // Covers: B353
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }, { source: 'github', reason: 'gh not found' }]
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', SOURCES_LINE, '[set up sources]'])
+  expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
+  await ui.press({ key: SET_UP_SOURCES })
+
+  expect(world.fills).toHaveLength(1)
+  expect(world.fills[0]).toContain('radar/sources.md')
+  expect(world.fills[0]).toContain('m2b radar sources --json')
+  // After what the owner may have typed, never over it.
+  expect(world.fillModes).toEqual(['append'])
+  expect((await linesAt(ui, FILLS))?.at(-1)).toBe('In your prompt, after what you had typed: send it, and the session writes the list with you.')
+  await ui.unmount()
+})
+
+test('a prompt box that takes nothing says why below the line, and nothing is sent', async ($, on) => {
+  // Covers: B353
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }]
+  fake.fillTakesNothing = true
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SET_UP_SOURCES })
+
+  expect(world.fills).toEqual([])
+  expect((await linesAt(ui, FILLS))?.at(-1)).toBe(
+    "m2b could not put it in your prompt: the prompt box took nothing. Ask a session to set up your radar's sources with you.",
+  )
+  await ui.unmount()
+})
+
+test('each cause Claude Code gives for a prompt box that took nothing is said in words', () => {
+  // Covers: B353
+  expect(sourcesAsked(false, 'dialog').line).toContain(': a dialog holds the keys.')
+  expect(sourcesAsked(false, 'no_composer').line).toContain(': this surface has no prompt box.')
+  // No app answered: the text may have landed, so the line does not say it is missing.
+  expect(sourcesAsked(false, 'unanswered').line).toBe("No app answered: the request may be in your prompt. If it is not, ask a session to set up your radar's sources with you.")
 })
 
 test('a waiting session shows the end of its question, as the core does, and a draft pull request says so', async ($, on) => {
@@ -328,7 +456,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [] })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [], isAddOn: true, hasSources: true })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)

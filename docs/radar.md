@@ -65,7 +65,9 @@ comes into the sessions of that topic. The file format is in
 ## Sources
 
 `radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
-how a session reads it with its own tools, where your sent messages are, and what is noise.
+how a session reads it with its own tools, where your sent messages are, and what is noise. A
+session writes it with you: `set up sources` in the tab `Radar` puts the request in your prompt, and
+`m2b radar sources --json` names the file under `file`.
 
 ```markdown
 # Sources
