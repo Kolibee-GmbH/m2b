@@ -9,11 +9,11 @@
       "name": "m2b",
       "source": {
         "source": "archive",
-        "url": "https://github.com/Kolibee-GmbH/m2b/releases/download/v0.17.0/m2b-plugin.zip",
-        "sha256": "bad83cbe75ebdd05b649a22a0d73aa1ff9d1873c6c890f81ac79667bd00bd23c"
+        "url": "https://github.com/Kolibee-GmbH/m2b/releases/download/v0.18.0/m2b-plugin.zip",
+        "sha256": "605ac22689bd805b1f2f88b3c6403ab9fbf010f5a59e57f38559ab5e71dfe6a7"
       },
       "description": "Your second brain for Claude Code, one store across all your projects and machines: capture notes, search them, see your tasks, get a small curated distillate in every session, see in a band above the prompt what waits for your answer, and keep or drop what curation proposes in the m2b pane. One add-on, off until set up: a worklog of your agent sessions in herdr.",
-      "version": "0.17.0"
+      "version": "0.18.0"
     }
   ]
 }
