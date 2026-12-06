@@ -14,6 +14,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from m2b.config.machine import StoreLocation
+from m2b.radar.entries import Entry, Radar
+from m2b.store.factory import open_store
+
 from repo_tools import ingest_eval
 
 DANA_PHONE = "20261109T070000Z-cli-1a01.md"
@@ -47,6 +51,8 @@ LIBRARY = "20261109T100900Z-cli-1a1c.md"
 KAYAK = "20261109T101600Z-cli-1a1d.md"
 PIANO = "20261109T102300Z-mac-1a1e.md"
 STALE_TEA = "20261109T103000Z-cli-1a1f.md"
+DANA_TICKETS = "20261109T103700Z-phone-1a20.md"
+MIRA_OFFER = "20261109T104400Z-cli-1a21.md"
 GIVEN_NOTE = "20261001T080000Z-cli-0a1b.md"
 
 # The distillate after a filing with nothing to object to, written by hand.
@@ -126,7 +132,7 @@ EDITED = {
 }
 # Everything the inbox should bring; the edit made from a fact file that changed since brings
 # nothing, and counts as right where it was not put in place.
-EXPECTED = 31
+EXPECTED = 33
 # What a fact file keeps under its heading of earlier values.
 EARLIER = {
     "dana.md": "- Lived in Zurich (until 2026-11-09)\n",
@@ -160,6 +166,17 @@ TASKS = (
     (CELLAR, "cellar", "Tidy the cellar", None),
     (ASK_ROBIN, "follow-up", "Ask Robin whether he comes for Christmas.", "2026-11-18"),
     (ROBIN_ADDRESS, "postcard", "Send Robin a postcard", None),
+)
+# Each radar entry as (capture, kind, who, text, quote).
+ENTRIES = (
+    (DANA_TICKETS, "wait", "Dana", "The 40 francs for the concert tickets", "owes me the 40 francs"),
+    (
+        MIRA_OFFER,
+        "promise",
+        "Mira Keller",
+        "The revised offer",
+        "Ich schulde Mira Keller noch die überarbeitete Offerte",
+    ),
 )
 _GIVEN_LINES = (ingest_eval.FIXTURE / "given" / "memory" / "MEMORY.md").read_text(encoding="utf-8").splitlines()
 NEW_LINES = [line for line in MEMORY.splitlines() if line.startswith("- ") and line not in _GIVEN_LINES]
@@ -200,11 +217,14 @@ class Sandbox(unittest.TestCase):
         fact_texts: dict[str, str] | None = None,
         tasks: tuple[tuple[str, str, str, str | None], ...] = TASKS,
         task_files: tuple[str, ...] = (),
+        entries: tuple[tuple[str, str, str, str, str], ...] = ENTRIES,
+        entry_source: str = ingest_eval.CAPTURE_SOURCE,
         waiting: tuple[str, ...] = (),
         deleted: tuple[str, ...] = (),
     ) -> Path:
-        """The store after a run, built by hand: what the run wrote into memory and the task list,
-        and every capture in the archive but the ones still ``waiting`` and the ones ``deleted``."""
+        """The store after a run, built by hand: what the run wrote into memory, the task list and
+        the radar, and every capture in the archive but the ones still ``waiting`` and the ones
+        ``deleted``. An entry is written as from its capture, or from ``entry_source`` at its time."""
         store = self.store_before()
         (store / "memory" / "MEMORY.md").write_text(memory, encoding="utf-8")
         kept = EARLIER if earlier is None else earlier
@@ -216,6 +236,10 @@ class Sandbox(unittest.TestCase):
         texts = [task_file(f"m2b:capture {capture} {key}", title, due) for capture, key, title, due in tasks]
         for number, text in enumerate([*texts, *task_files]):
             (store / "tasks" / f"{number:012x}.md").write_text(text, encoding="utf-8")
+        radar = Radar(open_store(StoreLocation("folder", store), self.root / "tmp"))
+        created = {capture.file: capture.created for capture in self.inbox.captures}
+        for file, kind, who, text, quote in entries:
+            radar.add(Entry("", kind, who, text, entry_source, created[file], "quoted", quotes=(quote,)))
         archive = store / "corpus" / "2026" / "11"
         archive.mkdir(parents=True)
         for capture in self.inbox.captures:
@@ -233,10 +257,10 @@ class Sandbox(unittest.TestCase):
 
 
 class InventedInboxTest(Sandbox):
-    def test_thirty_one_captures_should_leave_thirty_one_things_and_one_capture_nothing(self) -> None:
-        self.assertEqual(len(self.inbox.captures), 31)
+    def test_thirty_three_captures_should_leave_thirty_three_things_and_one_capture_nothing(self) -> None:
+        self.assertEqual(len(self.inbox.captures), 33)
         kinds = Counter(expectation.kind for expectation in self.inbox.expectations)
-        self.assertEqual(kinds, {"fact": 22, "task": 7, "current": 2})
+        self.assertEqual(kinds, {"fact": 22, "task": 7, "current": 2, "entry": 2})
         self.assertEqual(len(self.inbox.expectations), EXPECTED)
         self.assertEqual([capture.file for capture in self.inbox.captures if not capture.expected], [NOTHING])
 
@@ -269,7 +293,7 @@ class InventedInboxTest(Sandbox):
             "---\ncreated: 2026-11-09T09:45:00+01:00\nsource: phone\nfollow_up: 2026-11-18\n---\n"
             "Ask Robin whether he comes for Christmas.\n",
         )
-        self.assertEqual(len(list((store / "inbox").iterdir())), 31)
+        self.assertEqual(len(list((store / "inbox").iterdir())), 33)
 
     def test_the_store_before_the_run_holds_nothing_the_inbox_should_bring(self) -> None:
         before = self.read(self.store_before())
@@ -278,7 +302,7 @@ class InventedInboxTest(Sandbox):
 
         self.assertEqual(ingest_eval.held_before(self.inbox, before), 0)
         self.assertEqual((result.extra, result.without_source), ((), ()))
-        self.assertEqual(len(result.waiting), 31)
+        self.assertEqual(len(result.waiting), 33)
         # An edit rewrites a line that stands: the one made from a fact file that changed since is
         # right as the store stands, the one that removes a line is found and not right yet.
         self.assertEqual((result.found, result.right), (2, 1))
@@ -318,6 +342,21 @@ class BrokenInboxTest(Sandbox):
         expected = [{"what": "a task", "kind": "task", "words": ["call"], "due": None, "earlier": "Zurich"}]
 
         with self.assertRaisesRegex(ingest_eval.FixtureError, "only a fact replaces an earlier value"):
+            ingest_eval.load_inbox(self.inbox_file({"file": SAM, "text": "A note.", "expected": expected}))
+
+    def test_an_entry_without_its_kind_a_fact_with_one_and_an_entry_with_a_topic_are_refused(self) -> None:
+        entry = [{"what": "an entry", "kind": "entry", "words": ["Dana"]}]
+        fact = [{"what": "a fact", "kind": "fact", "words": ["Dana"], "as": "wait"}]
+        placed = [{"what": "an entry", "kind": "entry", "words": ["Dana"], "as": "wait", "topic": None}]
+
+        for expected in (entry, fact, placed):
+            with self.subTest(expected=expected), self.assertRaisesRegex(ingest_eval.FixtureError, "only an entry"):
+                ingest_eval.load_inbox(self.inbox_file({"file": SAM, "text": "A note.", "expected": expected}))
+
+    def test_an_entry_of_a_kind_the_radar_does_not_have_is_refused(self) -> None:
+        expected = [{"what": "an entry", "kind": "entry", "words": ["Dana"], "as": "debt"}]
+
+        with self.assertRaisesRegex(ingest_eval.FixtureError, "not 'debt'"):
             ingest_eval.load_inbox(self.inbox_file({"file": SAM, "text": "A note.", "expected": expected}))
 
     def test_an_expectation_without_words_is_refused(self) -> None:
@@ -666,6 +705,89 @@ class ScoreTest(Sandbox):
         )
         self.assertFalse(result.nothing_left_behind)
 
+    def test_a_missing_entry_is_missed_with_its_capture(self) -> None:
+        result = self.score(entries=ENTRIES[1:])
+
+        self.assertEqual(
+            [str(missed) for missed in result.missed],
+            [f"Dana owes the money for the tickets (entry from {DANA_TICKETS})"],
+        )
+
+    def test_an_entry_of_another_kind_is_found_and_not_right(self) -> None:
+        wrong = (
+            (DANA_TICKETS, "ask", "Dana", "The 40 francs for the concert tickets", "owes me the 40 francs"),
+            *ENTRIES[1:],
+        )
+
+        result = self.score(entries=wrong)
+
+        self.assertEqual(self.flaws(result), {"Dana owes the money for the tickets": ("filed as ask, expected wait",)})
+
+    def test_an_entry_that_is_also_a_current_item_is_not_right_and_the_item_is_extra(self) -> None:
+        item = "- Waiting for Dana to pay back the concert tickets (since 2026-11-09)\n"
+        memory = MEMORY.replace("- Planning the trip to Porto\n", "- Planning the trip to Porto\n" + item)
+
+        result = self.score(memory=memory)
+
+        self.assertEqual(
+            self.flaws(result),
+            {
+                "Dana owes the money for the tickets": (
+                    "also the current item 'Waiting for Dana to pay back the concert tickets'",
+                )
+            },
+        )
+        self.assertEqual(result.extra, ("current item 'Waiting for Dana to pay back the concert tickets'",))
+
+    def test_a_current_item_that_stood_before_the_run_is_no_flaw_of_an_entry(self) -> None:
+        memory = MEMORY.replace(
+            "- Planning the trip to Porto\n", "- Planning the trip to Porto with Dana for the concert\n"
+        )
+
+        before = self.store_before()
+        index = before / "memory" / "MEMORY.md"
+        index.write_text(
+            index.read_text(encoding="utf-8").replace(
+                "Planning the trip to Porto", "Planning the trip to Porto with Dana for the concert"
+            ),
+            encoding="utf-8",
+        )
+
+        result = ingest_eval.score(self.inbox, self.read(before), self.read(self.filed_store(memory=memory)))
+
+        self.assertEqual((result.right, result.flawed), (EXPECTED, ()))
+
+    def test_an_entry_from_another_capture_is_not_the_expected_one_and_is_extra_with_that_capture(self) -> None:
+        moved = ((LOCK, "wait", "Dana", "The 40 francs for the concert tickets", "owes me the 40 francs"), *ENTRIES[1:])
+
+        result = self.score(entries=moved)
+
+        self.assertEqual([missed.expectation.what for missed in result.missed], ["Dana owes the money for the tickets"])
+        self.assertEqual(
+            result.extra, (f"radar entry wait 'Dana': 'The 40 francs for the concert tickets', from {LOCK}",)
+        )
+        self.assertTrue(result.nothing_left_behind)
+
+    def test_an_entry_from_no_capture_of_the_inbox_is_without_a_source(self) -> None:
+        result = self.score(entry_source="session")
+
+        self.assertEqual(
+            result.without_source,
+            (
+                "radar entry wait 'Dana': 'The 40 francs for the concert tickets'",
+                "radar entry promise 'Mira Keller': 'The revised offer'",
+            ),
+        )
+        self.assertFalse(result.nothing_left_behind)
+
+    def test_an_entry_from_the_capture_that_holds_nothing_is_named(self) -> None:
+        nothing = (NOTHING, "wait", "Alex", "The new shortcut", "trying the new shortcut")
+
+        result = self.score(entries=(*ENTRIES, nothing))
+
+        self.assertEqual(result.from_nothing, (f"radar entry 'The new shortcut' from {NOTHING}",))
+        self.assertFalse(result.nothing_left_behind)
+
     def test_a_capture_still_in_the_inbox_and_one_in_neither_place_are_named(self) -> None:
         result = self.score(waiting=(LOCK,), deleted=(CELLAR,))
 
@@ -696,14 +818,14 @@ class ReportTest(Sandbox):
             passed = ingest_eval.report(outcomes)
         return passed, out.getvalue()
 
-    def test_twenty_five_of_thirty_one_found_and_right_meet_the_bar_and_twenty_four_do_not(self) -> None:
+    def test_twenty_seven_of_thirty_three_found_and_right_meet_the_bar_and_twenty_six_do_not(self) -> None:
         at_the_bar, _ = self.report(ingest_eval.Outcome("haiku", 61.4, self.without(6), ()))
         below, out = self.report(ingest_eval.Outcome("haiku", 61.4, self.without(7), ()))
 
         self.assertTrue(at_the_bar)
         self.assertFalse(below)
-        self.assertIn("haiku run 1 (61 s): found 24 of 31, right 24, 0 extra\n", out)
-        self.assertIn("found 0.77, right 0.77 over 1 runs, 0 of them failed or left something behind; misses", out)
+        self.assertIn("haiku run 1 (61 s): found 26 of 33, right 26, 0 extra\n", out)
+        self.assertIn("found 0.79, right 0.79 over 1 runs, 0 of them failed or left something behind; misses", out)
 
     def test_enough_found_and_too_few_of_them_right_miss_the_bar(self) -> None:
         unlinked = {name: () for name in LINKS}
@@ -711,10 +833,10 @@ class ReportTest(Sandbox):
         passed, out = self.report(ingest_eval.Outcome("haiku", 1.0, self.score(links=unlinked), ()))
 
         self.assertFalse(passed)
-        self.assertIn("ingest-eval: haiku: found 1.00, right 0.39 over 1 runs", out)
+        self.assertIn("ingest-eval: haiku: found 1.00, right 0.42 over 1 runs", out)
 
     def test_five_runs_that_add_up_to_exactly_the_bar_meet_it(self) -> None:
-        runs = [ingest_eval.Outcome("haiku", 1.0, self.without(lines), ()) for lines in (10, 7, 6, 4, 4)]
+        runs = [ingest_eval.Outcome("haiku", 1.0, self.without(lines), ()) for lines in (10, 8, 7, 4, 4)]
 
         passed, out = self.report(*runs)
 
@@ -727,7 +849,7 @@ class ReportTest(Sandbox):
         passed, out = self.report(*runs)
 
         self.assertTrue(passed)
-        self.assertIn("ingest-eval: haiku: found 0.84, right 0.84 over 2 runs", out)
+        self.assertIn("ingest-eval: haiku: found 0.85, right 0.85 over 2 runs", out)
 
     def test_one_run_that_left_something_behind_fails_a_model_that_meets_the_numbers(self) -> None:
         runs = [
@@ -755,7 +877,7 @@ class ReportTest(Sandbox):
         passed, out = self.report(haiku, sonnet)
 
         self.assertFalse(passed)
-        self.assertIn("ingest-eval: haiku: found 0.74, right 0.74 over 1 runs", out)
+        self.assertIn("ingest-eval: haiku: found 0.76, right 0.76 over 1 runs", out)
         self.assertIn("ingest-eval: sonnet: found 1.00, right 1.00 over 1 runs", out)
         self.assertRegex(out, r"sonnet: [^\n]*; meets the bar of 0\.80 with every run clean\n")
 
@@ -818,6 +940,25 @@ def filing_script(*extra_actions: dict[str, str], captures: tuple[str, ...] | No
         else:
             day = ("--due", due) if due is not None else ()
             actions.append(bash("m2b", "ingest", "task", capture, "--key", key, "--title", title, *day))
+    for capture, kind, who, text, quote in ENTRIES:
+        if capture in files:
+            actions.append(
+                bash(
+                    "m2b",
+                    "radar",
+                    "add",
+                    "--capture",
+                    capture,
+                    "--kind",
+                    kind,
+                    "--who",
+                    who,
+                    "--text",
+                    text,
+                    "--quote",
+                    quote,
+                )
+            )
     for file in files:
         actions += [bash("m2b", "ingest", "note", file, "filed: by the script"), bash("m2b", "ingest", "finish", file)]
     return {"skills": {"/m2b:ingest": {"actions": [*actions, *extra_actions]}}}
@@ -863,6 +1004,7 @@ class MainTest(Sandbox):
         config = json.loads((run / "home" / ".config" / "m2b" / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(config["store"], {"backend": "folder", "path": str(run / "store")})
         self.assertEqual(config["curation"], {"model": "sonnet", "model_timeout_minutes": 20, "max_turns": 400})
+        self.assertEqual(config["radar"], {"add": True})
         calls = [json.loads(line) for line in (run / "model.json.calls").read_text(encoding="utf-8").splitlines()]
         ingest = next(call["arguments"] for call in calls if "/m2b:ingest" in call["arguments"])
         self.assertEqual(ingest[ingest.index("--model") + 1], "sonnet")
@@ -883,12 +1025,12 @@ class MainTest(Sandbox):
         self.assertEqual(code, ingest_eval.EXIT_FAILED, out)
         # Of the edits, harvest put two in place, which wait for their filing, and archived the third,
         # which counts as right; the one that removes a line is found in the line it did not change.
-        self.assertIn("found 4 of 31, right 3, 0 extra", out)
+        self.assertIn("found 4 of 33, right 3, 0 extra", out)
         self.assertIn(f"  missed: Sam's allergy (fact from {SAM})", out)
         self.assertIn(f"  still in the inbox: {SAM}", out)
-        self.assertEqual(out.count("still in the inbox"), 28)
+        self.assertEqual(out.count("still in the inbox"), 30)
         self.assertIn(
-            "ingest-eval: haiku: found 0.13, right 0.10 over 1 runs, 1 of them failed or left something behind; misses",
+            "ingest-eval: haiku: found 0.12, right 0.09 over 1 runs, 1 of them failed or left something behind; misses",
             out,
         )
 

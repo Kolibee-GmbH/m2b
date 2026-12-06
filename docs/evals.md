@@ -112,20 +112,29 @@ the real `m2b proposals add`, which looks for the quote in the transcript of the
 ## How well a model files an inbox
 
 The cases above ask what m2b does to a session. This number is about the curation run:
-`scripts/ingest-eval` gives a model an invented inbox of twenty captures, in English and German,
-in a real curation run, and counts how many of the twenty things they should leave behind (facts,
-things going on, tasks) are there afterwards, and how many are right in every detail the filing
-rules decide: above the first topic or under the right one, the link to the capture, a task's
-day. [CONTRIBUTING.md](../CONTRIBUTING.md#how-well-a-model-files-an-inbox) says what counts and
+`scripts/ingest-eval` gives a model an invented inbox of thirty-three captures, in English and
+German, in a real curation run, and counts how many of the thirty-three things they should leave
+behind (facts, things going on, tasks, entries on the radar) are there afterwards, and how many are
+right in every detail the filing rules decide: above the first topic or under the right one, the
+link to the capture, a task's day, an entry's kind and no line under Current for it. [CONTRIBUTING.md](../CONTRIBUTING.md#how-well-a-model-files-an-inbox) says what counts and
 how to run it.
 
 | Model | Found | Right | Runs |
 |---|---|---|---|
-| haiku, the default | 0.97 | 0.97 | 3 |
+| haiku, the default | 1.00 | 1.00 | 3 |
 | sonnet | 1.00 | 1.00 | 3 |
 
-Measured on 2026-11-16 with Claude Code 2.1.325, after the ingest skill learned to read a long PDF
-whole and outline it; the inbox holds no document, so this is what the change does to plain
+Measured on 2026-12-06 with Claude Code 2.1.337, after the ingest skill learned to put a capture
+that only says who owes whom on the radar; the runs have `radar.add` on. Each run of either model
+filed both such captures as an entry of the right kind, a `wait` for what Dana owes and a `promise`
+for the offer owed to Mira Keller, and neither under Current. No run failed or left anything
+behind. All three runs of `haiku` and one of `sonnet` started two topics the inbox does not name,
+"Station Road Bakery" and "Thun Library", for two facts whose place the inbox leaves open; they
+are extras and do not count.
+
+The paragraphs below were measured over the inbox of twenty captures it had then. On 2026-11-16
+with Claude Code 2.1.325, `haiku` was at 0.97 and `sonnet` at 1.00, after the ingest skill learned
+to read a long PDF whole and outline it; the inbox holds no document, so this is what the change does to plain
 captures. No run of these failed, left a capture in the inbox, filed a fact or a task from the
 capture that holds nothing or wrote a line no capture stands behind. In one run `haiku` wrote two
 facts lines of customers without the customer's name ("Office at Harbour Street 12"), which the
@@ -152,4 +161,5 @@ every day before and after, and no run of either model counted from the day of t
 The inbox is tidier than a real one: short captures with one or two things each. Both models are
 at the top of it, so it shows that either files plain captures well, not which one copes better
 with long or ambiguous ones. A run over the twenty captures took about two minutes with `haiku`
-and eighty seconds with `sonnet`.
+and eighty seconds with `sonnet`; over the thirty-three captures on 2026-12-06, three to four
+minutes with `haiku` and about two and a half with `sonnet`.

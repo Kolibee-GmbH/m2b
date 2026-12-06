@@ -562,41 +562,43 @@ The ingest skill tells a model what in a capture is a fact, a task or something 
 where each goes. How well a model follows it is what `curation.model` buys, and
 `scripts/ingest-eval` measures it with real curation runs.
 
-`tests/ingest/` is an invented store (`given/`) and an invented inbox (`inbox.json`): twenty
-captures of one day, in English and German, each with what it should leave behind. That is twenty
-things: eleven facts (about the owner and people, under a topic that exists, under one that so far
-has only current items, under a new one, and one that replaces an older value), two things going
-on, and seven tasks, four with a day and three without. Of the four days one is written out with
+`tests/ingest/` is an invented store (`given/`) and an invented inbox (`inbox.json`):
+thirty-three captures of one day, in English and German, each with what it should leave behind.
+That is thirty-three things: twenty-two facts (about the owner and people, under a topic that
+exists, under one that so far has only current items, under a new one, one that replaces an older
+value, eight corrections typed at a fact file and three edits of a fact file), two things going on,
+seven tasks, four with a day and three without, and two entries on the radar, one for what someone
+owes the owner and one for what the owner owes someone. Of the four days one is written out with
 its year, one is a weekday ("Am Mittwoch"), one has no year and one comes from `follow_up`. The
 weekday and the day without its year count from the day of the captures, a Monday, so the expected
 day does not depend on the day you run the eval, and the weekday's lies before any such day: a
 model that counts from the day of the run cannot land on it. One capture holds nothing
 to file. For each run the tool copies the store into a sandbox,
-puts the captures into its inbox and runs `m2b curate --force` there, with its own `M2B_HOME` and
-the model as `curation.model`, so the skill, the fence and the commands are the ones an
-installation runs. Then it reads the store with the core's own parsers and counts:
+puts the captures into its inbox and runs `m2b curate --force` there, with its own `M2B_HOME`, the
+model as `curation.model` and `radar.add` on, so the skill, the fence and the commands are the ones
+an installation runs that lets its filing add to the radar. Then it reads the store with the core's own parsers and counts:
 
 ```bash
 scripts/ingest-eval                          # haiku and sonnet, three curation runs each
 scripts/ingest-eval --model haiku --runs 1
 ```
 
-An expectation is found when a facts line, a current item or a task of its capture holds its
-words. They are regular expressions, because a model words its lines its own way and in the
+An expectation is found when a facts line, a current item, a task or a radar entry of its capture
+holds its words. They are regular expressions, because a model words its lines its own way and in the
 store's language. It is right when the details the skill decides hold too: the line stands above
 the first topic or under the named one, its fact file links the capture, a current item carries
-the capture's day, a task its day or none, and a replaced value is gone from the facts list and
-kept under `## Earlier`. Where the skill leaves room, as for a neighbour, the place is not judged.
+the capture's day, a task its day or none, an entry its kind and no new current item its words,
+and a replaced value is gone from the facts list and kept under `## Earlier`. Where the skill leaves room, as for a neighbour, the place is not judged.
 
-Per run the tool prints how many of the twenty were found and how many were right, and each
+Per run the tool prints how many of the thirty-three were found and how many were right, and each
 deviation by name: what was missed (and the fact file that holds it, when only the facts list
-lacks it), what is wrong about a found one, and each new line, task or
-topic no expectation accounts for, a line or task with the capture it came from. Such an extra may
-be a good split of one capture into two lines or noise; that is yours to read, and it does not
-count. Four things fail a run whatever its numbers: a new line or task that names no capture of
-the inbox, a fact or a task filed from the capture that holds nothing (a current item names no
-capture, so one made of it is an extra like any other), a capture that is not in the archive
-afterwards, and a curation run that failed, which a denied call does to it. A model meets the bar
+lacks it), what is wrong about a found one, and each new line, task, entry or
+topic no expectation accounts for, a line, task or entry with the capture it came from. Such an
+extra may be a good split of one capture into two lines or noise; that is yours to read, and it
+does not count. Four things fail a run whatever its numbers: a new line, task or entry that names
+no capture of the inbox, a fact, a task or an entry filed from the capture that holds nothing (a
+current item names no capture, so one made of it is an extra like any other), a capture that is
+not in the archive afterwards, and a curation run that failed, which a denied call does to it. A model meets the bar
 with 0.80 right over all its runs and no such run.
 
 The runs raise `curation.max_turns` to 400, because twenty captures at once take about a hundred
