@@ -52,7 +52,7 @@ from m2b.notes.frontmatter import Note, NoteFormatError
 from m2b.notes.layout import CORPUS, INBOX
 from m2b.notes.names import NoteName
 from m2b.radar import task_link
-from m2b.radar.entries import PROMISE, QUOTED, SESSION, Entry, Radar, RadarError
+from m2b.radar.entries import PROMISE, QUOTED, SESSION, SOMEONE, Entry, Radar, RadarError
 from m2b.store.base import Store, StoreError
 from m2b.tasks import markers
 from m2b.tasks.base import Task, Tasks, TasksError, UnconfirmedTaskError
@@ -61,8 +61,6 @@ __all__ = ["HarvestReport", "TasksError", "harvest"]
 
 SOURCE = "candidate"
 PROPOSAL_SOURCE = "proposal"
-# A proposal names the other side of a commitment only in its sentence; the entry's ``who`` says so.
-SOMEONE = "someone"
 # Proposal and harvest can run on different machines; their clocks may differ a little.
 CLOCK_MARGIN = datetime.timedelta(days=1)
 _EVER = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
@@ -465,15 +463,37 @@ def _promise_from_proposal(store: Store, tasks: Tasks, entry: proposals.Entry, r
     cannot take it, and the answer waits for the next run.
 
     The quote was checked against the session when the proposal was made, so the entry is
-    ``quoted``. Its time is the start of the day the words were said, the hour being unknown. The
-    same words as an entry the tool added are that entry, which keeps its ``who``. ``new`` passes the
-    check for a second wording (same kind, same person, same day): every entry from a proposal has
-    the same ``who``, so that check would take two promises of one day for one.
+    ``quoted``. Its time is the start of the day the words were said, the hour being unknown. Its
+    ``who`` is the one the reading found in the quote, else ``someone``. An open promise whose words
+    hold the quote, or the quote theirs, is the same promise said in a longer or shorter stretch,
+    unless it names another person: it stays the one entry and takes the name and the day where it
+    had none. The same words as an entry the tool
+    added are that entry, which keeps its ``who``. ``new`` passes the check for a second wording
+    (same kind, same person, same day): entries from proposals often share the ``who`` ``someone``,
+    so that check would take two promises of one day for one.
     """
+    radar = Radar(store)
+    try:
+        known = radar.open_holding(PROMISE, entry.quote, entry.who)
+        if known is not None:
+            radar.name_who(known.id, entry.who or SOMEONE)
+            if known.due is None and entry.due is not None:
+                radar.edit(known.id, due=entry.due)
+            filed = radar.get(known.id)
+    # An entry of the same words not downloaded to this machine waits like one that cannot be written.
+    except (RadarError, StoreError, ValueError) as error:
+        report.problems.append(
+            f"the commitment you kept waits for the next run, the radar did not take it: {entry.text} ({error})"
+        )
+        return False
+    if known is not None:
+        task_link.link(store, tasks, filed)
+        report.promises.append(known.id)
+        return True
     promise = Entry(
         id="",
         kind=PROMISE,
-        who=SOMEONE,
+        who=entry.who or SOMEONE,
         text=entry.text,
         source=SESSION,
         at=datetime.datetime(entry.day.year, entry.day.month, entry.day.day).astimezone(),
@@ -481,7 +501,6 @@ def _promise_from_proposal(store: Store, tasks: Tasks, entry: proposals.Entry, r
         quotes=(entry.quote,),
         due=entry.due,
     )
-    radar = Radar(store)
     try:
         added = radar.add(promise, new=True)
         filed = radar.get(added.id)

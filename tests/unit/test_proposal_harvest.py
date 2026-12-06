@@ -541,6 +541,101 @@ class KeptCommitmentOnTheRadarTest(ProposalHarvestFixture):
         self.assertEqual(len(self.tasks.items()), 1)
         self.assertEqual((report.promises, report.problems), ([promise.id], []))
 
+    def test_a_kept_commitment_that_names_who_gives_the_promise_its_who(self) -> None:
+        """Covers: B348"""
+        self.answered(KEEP, dataclasses.replace(LADDER, who="Sam"))
+
+        self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        self.assertEqual(promise.who, "Sam")
+
+    def test_a_kept_commitment_an_open_promise_holds_is_that_entry_and_names_its_who(self) -> None:
+        """Covers: B349"""
+        known = Entry(
+            id="",
+            kind=PROMISE,
+            who="someone",
+            text="Call Sam about the ladder.",
+            source="session",
+            at=NOW,
+            level="quoted",
+            quotes=(f"Yes, {LADDER.quote} tomorrow morning",),
+            due=LADDER.due,
+        )
+        added = Radar(self.store).add(known)
+        self.answered(KEEP, dataclasses.replace(LADDER, who="Sam"))
+
+        report = self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        self.assertEqual((promise.id, promise.who), (added.id, "Sam"))
+        self.assertEqual((report.promises, report.problems), ([added.id], []))
+        self.assertEqual((self.state(LADDER_ID)[0], self.answer_files()), ("kept", []))
+
+    def test_the_promise_it_is_filed_as_takes_its_day_and_gets_its_task(self) -> None:
+        """Covers: B349"""
+        without_a_day = Entry(
+            id="",
+            kind=PROMISE,
+            who="Sam",
+            text="Call Sam about the ladder.",
+            source="session",
+            at=NOW,
+            level="quoted",
+            quotes=(f"Yes, {LADDER.quote} tomorrow morning",),
+        )
+        added = Radar(self.store).add(without_a_day)
+        self.answered(KEEP, dataclasses.replace(LADDER, who="Sam"))
+
+        self.harvest(radar=True)
+
+        (promise,) = self.promises()
+        (task,) = self.tasks.items()
+        self.assertEqual((promise.id, promise.due, promise.task), (added.id, LADDER.due, task.id))
+
+    def test_a_promise_to_another_person_is_not_the_one_kept(self) -> None:
+        """Covers: B349"""
+        Radar(self.store).add(
+            Entry(
+                id="",
+                kind=PROMISE,
+                who="Robin",
+                text="Send Robin the offer.",
+                source="session",
+                at=NOW,
+                level="quoted",
+                quotes=(f"I'll send Robin the offer and {LADDER.quote}",),
+            )
+        )
+        self.answered(KEEP, dataclasses.replace(LADDER, who="Sam"))
+
+        self.harvest(radar=True)
+
+        self.assertEqual(sorted(promise.who for promise in self.promises()), ["Robin", "Sam"])
+
+    def test_a_closed_promise_with_the_words_inside_others_leaves_a_new_one(self) -> None:
+        """Covers: B349"""
+        radar = Radar(self.store)
+        closed = radar.add(
+            Entry(
+                id="",
+                kind=PROMISE,
+                who="Sam",
+                text="Call Sam about the ladder.",
+                source="session",
+                at=NOW,
+                level="quoted",
+                quotes=(f"Yes, {LADDER.quote} tomorrow morning",),
+            )
+        )
+        radar.close(closed.id, "called")
+        self.answered(KEEP, LADDER)
+
+        self.harvest(radar=True)
+
+        self.assertEqual(len(self.promises()), 2)
+
     def test_a_kept_commitment_without_a_day_is_a_promise_without_a_task(self) -> None:
         """Covers: B343"""
         self.answered(KEEP, SOMEDAY)

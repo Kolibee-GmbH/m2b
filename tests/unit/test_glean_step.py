@@ -25,6 +25,7 @@ from m2b import (
 )
 from m2b.config.profile import save_profile
 from m2b.curate import machine_state, model
+from m2b.radar.entries import PROMISE, Entry, Radar
 from m2b.run_record import SUCCEEDED, load_run_record
 from m2b.store.base import StoreError
 from m2b.tasks import markers
@@ -130,6 +131,81 @@ class GleanStepTest(test_runner.RunnerTest):
 
     def read_until(self, moment: datetime.datetime) -> None:
         proposals.save(self.store, proposals.Proposals({}, moment))
+
+
+ROBIN_SAID = "Yes, I still owe Robin the offer, it goes out tomorrow."
+
+
+class OnTheRadarTest(GleanStepTest):
+    """A commitment whose words an open promise on the radar holds is no new proposal."""
+
+    def promise(self, quote: str, state_closed: bool = False) -> str:
+        radar = Radar(self.store)
+        added = radar.add(
+            Entry(
+                id="",
+                kind=PROMISE,
+                who="Robin",
+                text="Send Robin the offer.",
+                source="session",
+                at=START - 3 * HOUR,
+                level="quoted",
+                quotes=(quote,),
+            )
+        )
+        if state_closed:
+            radar.close(added.id, "sent")
+        return added.id
+
+    def test_a_commitment_an_open_promise_holds_is_left_out_and_said(self) -> None:
+        """Covers: B349"""
+        self.reading()
+        self.promise(ROBIN_SAID)
+        self.typed(ROBIN_SAID, START - 2 * HOUR)
+        self.answers({**OFFER, "session": 1, "topic": None, "due": None, "who": "Robin"})
+
+        self.assertEqual(self.run_curate().state, SUCCEEDED)
+
+        self.assertEqual(self.kept()["proposals"], {})
+        self.assertIn("1 commitment left out: an open promise on the radar holds its words", self.info())
+
+    def test_a_promise_whose_words_the_commitments_quote_holds_counts_too(self) -> None:
+        """Covers: B349"""
+        self.reading()
+        self.promise("I still owe Robin the offer")
+        self.typed(ROBIN_SAID, START - 2 * HOUR)
+        self.answers({**OFFER, "quote": "I still owe Robin the offer, it goes out tomorrow", "session": 1})
+
+        self.run_curate()
+
+        self.assertEqual(self.kept()["proposals"], {})
+
+    def test_a_promise_to_another_person_holds_back_no_commitment(self) -> None:
+        """Covers: B349"""
+        self.reading()
+        both = "I'll send Robin the offer Friday and I still owe Sam a call"
+        self.promise(both)
+        self.typed(both, START - 2 * HOUR)
+        self.answers(
+            {"kind": "commitment", "text": "Call Sam.", "quote": "I still owe Sam a call", "session": 1, "who": "Sam"}
+        )
+
+        self.run_curate()
+
+        (kept,) = self.kept()["proposals"].values()
+        self.assertEqual(kept["who"], "Sam")
+
+    def test_a_closed_promise_or_none_leaves_the_commitment_proposed_with_its_who(self) -> None:
+        """Covers: B348, B349"""
+        self.reading()
+        self.promise(ROBIN_SAID, state_closed=True)
+        self.typed(ROBIN_SAID, START - 2 * HOUR)
+        self.answers({**OFFER, "session": 1, "topic": None, "due": None, "who": "Robin"})
+
+        self.run_curate()
+
+        (kept,) = self.kept()["proposals"].values()
+        self.assertEqual((kept["kind"], kept["who"]), ("commitment", "Robin"))
 
 
 class ReadingTest(GleanStepTest):

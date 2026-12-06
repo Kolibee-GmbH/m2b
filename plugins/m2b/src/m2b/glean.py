@@ -65,6 +65,7 @@ from m2b.action_lessons import holds_word
 from m2b.lessons import EVERY_PROJECT, THIS_PROJECT
 from m2b.notes.characters import can_be_written, unsafe_characters
 from m2b.notes.memory_index import MAX_TOPIC_NAME
+from m2b.radar.entries import name_of
 from m2b.sessions import Prompt, Session
 
 PERSON = "person"
@@ -193,6 +194,8 @@ class Proposal:
     lesson: LessonPart | None = None
     # For a pointer, and only for one.
     pointer: PointerPart | None = None
+    # For a commitment, the other side as its quote names them; None where it names nobody.
+    who: str | None = None
 
 
 @dataclass(frozen=True)
@@ -519,7 +522,8 @@ def _proposal(entry: object, sessions: Sequence[Session]) -> Proposal | None:
         # The topic is the project's, which code knows; the model names none.
         return Proposal(kind, text, quote, session_id, pointer=PointerPart(path))
     if kind != LESSON:
-        return Proposal(kind, text, quote, session_id, topic or None, due)
+        who = _who(entry.get("who"), quote) if kind == COMMITMENT else None
+        return Proposal(kind, text, quote, session_id, topic or None, due, who=who)
     lesson = _lesson_part(entry.get("lesson"), sessions)
     if lesson is None or (lesson.session and lesson.session == session_id) or due is not None:
         return None
@@ -585,6 +589,19 @@ def _one_line(value: object) -> str | None:
     if value is None:
         return ""
     return _collapsed(value) if isinstance(value, str) else None
+
+
+def _who(value: object, quote: str) -> str | None:
+    """The other side of a commitment, where it is a name its quote holds as whole words; else None.
+
+    Only words the person said name them: a name the model added or completed is left to the
+    person, and the commitment stays without it.
+    """
+    name = name_of(value)
+    if name is None:
+        return None
+    pattern = r"(?<!\w)" + r"\s+".join(re.escape(word) for word in name.casefold().split()) + r"(?!\w)"
+    return name if re.search(pattern, quote.casefold()) else None
 
 
 def _session_number(value: object) -> int | None:

@@ -58,8 +58,9 @@ comes into the sessions of that topic. The file format is in
   only says who owes whom ("I still owe Dana the offer") becomes an entry, not a line under
   Current ([curation](curation.md)).
 - **A proposal you keep.** Where the machine that curates has `radar.add` on, a commitment the
-  reading of your sessions proposed and you kept becomes a promise, with `someone` as its other
-  side; `m2b radar edit <id> --who` names them.
+  reading of your sessions proposed and you kept becomes a promise, with the person its words name
+  as the other side, else `someone` (`m2b radar edit <id> --who` names them). What an open promise
+  on the radar holds already is not proposed again.
 
 ## Sources
 

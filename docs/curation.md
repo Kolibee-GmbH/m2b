@@ -430,8 +430,10 @@ Answers given with `m2b proposals keep` in a terminal start no run by themselves
 `m2b curate --detach --after-answers` starts it. A
 commitment that names its day gets its task with the capture. Where `radar.add` is on for the
 curating machine, a kept commitment goes to the radar instead, as a promise with its words, its day
-and its one task; the proposal says the other side only in its sentence, so the entry's person reads
-`someone` (`m2b radar edit <id> --who` names it). A dropped proposal is remembered for
+and its one task. Its person is the one the quote names, as the reading found them; where the quote
+names nobody, it reads `someone` (`m2b radar edit <id> --who` names it). A commitment whose words
+an open promise on the radar holds already is not proposed, and one kept anyway is filed as that
+promise, without a second task. A dropped proposal is remembered for
 90 days and not proposed again. Where a keep and a drop for one proposal meet, from two machines,
 keep stands.
 

@@ -102,6 +102,22 @@ class AddTest(RadarCommandTest):
         self.assertNotEqual(wait["id"], promise["id"])
         self.assertEqual(len(self.files()), 2)
 
+    def test_the_same_words_with_who_name_the_other_side_of_an_entry_that_had_none(self) -> None:
+        """Covers: B350"""
+        first = self.added(kind="promise", who="someone")
+        second = self.added(kind="promise", who="Kim Lee")
+
+        self.assertEqual(second, {"id": first["id"], "added": False})
+        self.assertIn("\nwho: Kim Lee\n", self.text_of(first["id"]))
+
+    def test_the_same_words_leave_a_named_other_side_as_it_is(self) -> None:
+        """Covers: B350"""
+        first = self.added(kind="promise", who="Kim Lee")
+        self.added(kind="promise", who="Dana Whitfield")
+        self.added(kind="promise", who="someone")
+
+        self.assertIn("\nwho: Kim Lee\n", self.text_of(first["id"]))
+
     def test_a_reworded_entry_to_the_same_person_on_the_same_day_is_refused_until_the_caller_says(self) -> None:
         """Covers: B329"""
         first = self.added(kind="promise")

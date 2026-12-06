@@ -84,6 +84,7 @@ from m2b.config.machine import MachineConfig
 from m2b.curate import model, period_captures
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.paths import MachinePaths
+from m2b.radar.entries import PROMISE, Radar, RadarError
 from m2b.store.base import Store, StoreError
 
 FIRST_PERIOD = datetime.timedelta(hours=24)
@@ -226,6 +227,7 @@ def propose(
         if again:
             notes.append(f"{_count(again, 'correction')} of a kept lesson counted: Claude was corrected on it again")
     placed = _within_the_start(placed, standing, store, kept.entries)
+    placed = _not_on_the_radar(placed, store, notes)
     said = [proposals.Said(proposal, typed_at.astimezone(zone).date()) for proposal, typed_at in placed]
     repositories = {
         session.folder: tuple(sorted(_addresses(notes_folder, session.folder, started))) for session in read
@@ -489,6 +491,31 @@ def _within_the_start(
             )
         result.append((proposal, typed_at))
     return result
+
+
+def _not_on_the_radar(
+    placed: Sequence[tuple[glean.Proposal, datetime.datetime]], store: Store, notes: list[str]
+) -> list[tuple[glean.Proposal, datetime.datetime]]:
+    """The proposals without each commitment whose words an open promise on the radar holds, or that
+    holds the promise's words: the tool or a sweep put it there already, and a kept proposal would
+    give it a second task. A radar that cannot be read leaves every commitment proposed, and says so.
+    """
+    if not any(proposal.kind == glean.COMMITMENT for proposal, _ in placed):
+        return list(placed)
+    radar = Radar(store)
+    try:
+        kept = [
+            (proposal, typed_at)
+            for proposal, typed_at in placed
+            if proposal.kind != glean.COMMITMENT or radar.open_holding(PROMISE, proposal.quote, proposal.who) is None
+        ]
+    except (RadarError, StoreError) as error:
+        notes.append(f"the radar could not be read, so no commitment was held against it: {error}")
+        return list(placed)
+    left_out = len(placed) - len(kept)
+    if left_out:
+        notes.append(f"{_count(left_out, 'commitment')} left out: an open promise on the radar holds its words")
+    return kept
 
 
 def _is_known(proposal: glean.Proposal, known: Mapping[str, proposals.Entry]) -> bool:

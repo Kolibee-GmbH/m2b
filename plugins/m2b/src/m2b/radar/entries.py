@@ -25,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from m2b.notes import layout
+from m2b.notes.characters import can_be_written, unsafe_characters
 from m2b.notes.frontmatter import Note, NoteFormatError, parse_time
 from m2b.store.base import Store, StoreError
 
@@ -35,6 +36,10 @@ LEVELS = (QUOTED, CONFIRMED)
 OPEN, CLOSED = "open", "closed"
 # The source of words a session holds: what the owner typed there, or what the session met.
 SESSION = "session"
+# The other side of an entry whose words do not name them, as a kept commitment's often do not.
+SOMEONE = "someone"
+# The longest name of the other side that code takes from words a model gave, as a reading's.
+MAX_WHO = 80
 STATES = (OPEN, CLOSED)
 # A wait not held against its source for this long is due to be held against it again.
 UNCHECKED_DAYS = 3
@@ -117,6 +122,22 @@ def normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).translate(_TYPOGRAPHIC).casefold().split())
 
 
+def name_of(value: object) -> str | None:
+    """``value`` as the other side of an entry where it can be one: one line, its spaces collapsed, at
+    most ``MAX_WHO`` characters and no character that draws nothing; None for anything else."""
+    if not isinstance(value, str) or "\n" in value or "\r" in value:
+        return None
+    name = " ".join(value.split())
+    if not name or len(name) > MAX_WHO or unsafe_characters(name) or not can_be_written(name):
+        return None
+    return name
+
+
+def _holds(text: str, words: str) -> bool:
+    """Whether ``text`` holds ``words`` as whole words: "call sam" is not in "call samantha"."""
+    return bool(words) and re.search(rf"(?<!\w){re.escape(words)}(?!\w)", text) is not None
+
+
 def entry_id(kind: str, words: str) -> str:
     """``<kind>-<12 hex>``, from the kind and the normalised words: the quote, or the text of a confirmed entry."""
     digest = hashlib.sha256(f"{kind}\n{normalized(words)}".encode()).hexdigest()
@@ -172,10 +193,11 @@ class Radar:
     def add(self, entry: Entry, same_as: str | None = None, new: bool = False) -> Added:
         """Writes ``entry`` under the id its words give, unless it is there already.
 
-        The same words of the same kind are the entry that has them, open or closed. An open entry
-        of the same kind with the same other side from the same day is refused as a likely second
-        wording (``EntryExistsError``) unless ``new`` says it is another, or ``same_as`` names the
-        entry whose further evidence the quote is.
+        The same words of the same kind are the entry that has them, open or closed; where that
+        entry names its other side only as ``someone`` and this one names them, it takes the name.
+        An open entry of the same kind with the same other side from the same day is refused as a
+        likely second wording (``EntryExistsError``) unless ``new`` says it is another, or
+        ``same_as`` names the entry whose further evidence the quote is.
         """
         _check(entry)
         words = entry.quotes[0] if entry.quotes else entry.text
@@ -183,9 +205,11 @@ class Radar:
         if same_as is not None:
             return self._add_evidence(same_as, entry)
         if self._store.exists(_path(entry.id)):
+            self.name_who(entry.id, entry.who)
             return Added(entry.id, False)
         holder = self._holder_of(entry.kind, words) if entry.quotes else None
         if holder is not None:
+            self.name_who(holder.id, entry.who)
             return Added(holder.id, False)
         if not new:
             twin = self._near_duplicate(entry)
@@ -199,6 +223,37 @@ class Radar:
         except StoreError as error:
             raise RadarError(f"the entry could not be written: {error}") from error
         return Added(entry.id, True)
+
+    def name_who(self, entry_id: str, who: str) -> None:
+        """Gives an entry that names its other side only as ``someone`` the name ``who``; an entry that
+        names them already, and ``who`` that is ``someone`` too, stay as they are."""
+        entry = self.get(entry_id)
+        if normalized(entry.who) == SOMEONE and normalized(who) != SOMEONE:
+            named = replace(entry, who=who)
+            _check(named)
+            self._write(named)
+
+    def open_holding(self, kind: str, words: str, who: str | None = None) -> Entry | None:
+        """An open entry of this kind one of whose quotes holds these words, or whose words hold one
+        of its quotes: the same thing said, though the stretch quoted differs. Where ``who`` names
+        the other side, an entry that names another is not it: one message can hold two promises."""
+        wanted = normalized(words)
+        sides = None if who is None else {SOMEONE, normalized(who)}
+
+        def holds(quote: str) -> bool:
+            said = normalized(quote)
+            return _holds(said, wanted) or _holds(wanted, said)
+
+        return next(
+            (
+                entry
+                for entry in self.entries()
+                if entry.kind == kind
+                and (sides is None or normalized(entry.who) in sides)
+                and any(map(holds, entry.quotes))
+            ),
+            None,
+        )
 
     def close(
         self,
