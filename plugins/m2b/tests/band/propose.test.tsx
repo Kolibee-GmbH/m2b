@@ -31,8 +31,8 @@ function called($: Engine, args: Record<string, unknown>) {
 }
 
 function errorOf(answer: unknown): string {
-  expect(answer).toHaveProperty('deny')
-  return String((answer as { deny: unknown }).deny)
+  expect(answer).toHaveProperty('isError', true)
+  return String((answer as { text: unknown }).text)
 }
 
 function resultOf(answer: unknown): string {

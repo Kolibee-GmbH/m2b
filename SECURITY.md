@@ -476,8 +476,9 @@ as the skills run their commands without asking; then neither the classifier of 
 every word of it stands in one prompt you submitted in the session (typed, sent over Remote Control,
 or the prompt a headless run was started with), apart from additions of up to four words in square
 brackets, which together hold fewer words than the rest has different ones, and it holds no
-invisible format characters. For any other note Claude Code's ask stands, so
-text the model read elsewhere does not reach the inbox through the tool unseen. Two limits: text you
+invisible format characters. For any other note Claude Code's ask stands, and the mod writes
+the note only after that ask was answered yes, so text the model read elsewhere does not reach the
+inbox through the tool unseen. Two limits: text you
 paste into a prompt is part of that prompt, and the check covers the tool only. The `capture` skill
 still runs `m2b capture` without asking, whatever the text, so a model that follows text it read
 can note through the skill, and the `todos` skill runs `m2b tasks complete` without asking, so such

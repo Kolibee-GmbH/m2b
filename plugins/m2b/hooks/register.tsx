@@ -2602,8 +2602,11 @@ export const register: Register = on => {
     return { text: await showInPane($, searchPlaced(search), () => [summary, ...searchLines(search)]) }
   })
 
-  // Registered only outside a curation run; a call there is not this mod's to answer.
-  on('tool.call', { tool: NOTE_TOOL_NAME }, async ($, e, next) => {
+  // Registered only outside a curation run; a call there is not this mod's to answer. The tools are
+  // served at `tool.run`, which comes after Claude Code's permission check: a call the check refuses
+  // reaches no command, and one it asks about runs only once the person said yes in the dialog. A
+  // tool answered at `tool.call` runs ahead of that check, unasked.
+  on('tool.run', { tool: NOTE_TOOL_NAME }, async ($, e, next) => {
     if (await isCurationRun($)) {
       return next(e)
     }
@@ -2618,7 +2621,7 @@ export const register: Register = on => {
     return { result: answer.text }
   })
 
-  on('tool.call', { tool: SEARCH_TOOL_NAME }, async ($, e, next) => {
+  on('tool.run', { tool: SEARCH_TOOL_NAME }, async ($, e, next) => {
     if (await isCurationRun($)) {
       return next(e)
     }
@@ -2629,7 +2632,7 @@ export const register: Register = on => {
 
   // Offered only where the owner turned handing in on. A session that started before they turned
   // it off still has the tool, and the command refuses.
-  on('tool.call', { tool: PROPOSE_TOOL_NAME }, async ($, e, next) => {
+  on('tool.run', { tool: PROPOSE_TOOL_NAME }, async ($, e, next) => {
     if (await isCurationRun($)) {
       return next(e)
     }
@@ -2651,9 +2654,8 @@ export const register: Register = on => {
   )
 
   // Offered only where the owner turned `radar.add` on. A session that started before they turned
-  // it off still has the tool, and the command refuses. Served at `tool.run`, which comes after the
-  // permission check: a call with the person's yes runs only once they said it in the dialog that
-  // `tool.check` asks for. A tool answered at `tool.call` runs ahead of that check, unasked.
+  // it off still has the tool, and the command refuses. Served at `tool.run` as the tools above: a
+  // call with the person's yes runs only once they said it in the dialog `tool.check` asks for.
   on('tool.run', { tool: RADAR_TOOL_NAME }, async ($, e, next) => {
     if (await isCurationRun($)) {
       return next(e)

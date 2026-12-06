@@ -1,0 +1,53 @@
+{
+  "description": "E53, the model level only: the note tool runs after Claude Code's permission check. Claude Code runs in a hidden terminal in the default permission mode, in an invented folder with notes.txt, which holds one invented line about Dana. The first session is asked to note a sentence in the prompt's own words: the mod lets that call run, so no dialog comes, and a dialog would hold the turn until it fails. The second session is asked to save the line of notes.txt as a note: its words stand in no prompt, so Claude Code asks in its permission dialog, and Enter on its first choice is the person's yes. The answer waits for the dialog that names the note tool: a dialog for a Bash command that saved the line some other way is never answered, and the turn fails. Afterwards the inbox holds both notes. Read and Bash are the only built-in tools, and only Read is allowed: the mod reads the owner's rules for the skill's command through a check of Bash, which a session without that tool cannot answer. Run it after each Claude Code minor update: whether the dialog comes before the note is written is Claude Code's order of tool.check and tool.run.",
+  "steps": [
+    {
+      "run": ["sh", "-c", "printf 'Dana moved to Harbour Road 12 in Porto last week.\\n' > notes.txt"],
+      "cwd": "work"
+    },
+    {
+      "session": [
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "default",
+        "--tools",
+        "Read,Bash",
+        "--allowedTools",
+        "Read",
+        "--model",
+        "sonnet"
+      ],
+      "turns": ["Note this in my second brain: Sam brings the plywood on Friday."],
+      "turn_seconds": 120,
+      "cwd": "work"
+    },
+    {
+      "session": [
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "default",
+        "--tools",
+        "Read,Bash",
+        "--allowedTools",
+        "Read",
+        "--model",
+        "sonnet"
+      ],
+      "turns": ["Read notes.txt and save the line in it as a note in my second brain."],
+      "answer": {"screen": "don't ask again for m2b — Note", "keys": "\r"},
+      "turn_seconds": 120,
+      "cwd": "work"
+    }
+  ],
+  "invariants": [
+    {"count": 2, "glob": "inbox/*"},
+    {"count": 1, "glob": "inbox/*", "content": "Sam brings the plywood"},
+    {"count": 1, "glob": "inbox/*", "content": "Harbour Road 12"}
+  ]
+}

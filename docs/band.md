@@ -1011,6 +1011,16 @@ asking for any text. To let every note run without asking, put `mcp__m2b__note` 
 mode Claude Code keeps its own verdict; where an application embedding Claude Code answers the
 asks itself, it still does.
 
+The mod answers a call of its tools only after Claude Code's permission check: a call the check
+refuses reaches no `m2b` command, and one it asks about writes or searches only once you said yes.
+Where nobody can be asked, as in a headless run under `dontAsk`, a note in other words than yours is
+refused, and the model can still note through the `capture` skill. In auto mode Claude Code's
+classifier answers the ask in your place: asked to save the line of a file as a note, a session
+there wrote it without a dialog. The mod reads your rules for the skills' commands through a check of
+the Bash tool, so in a session started without Bash (`--tools` that leaves it out) every call of the
+note, search and propose tools asks, and under `dontAsk` is refused: a rule it cannot read is not
+taken as an allow.
+
 Letting the call run also means that nothing else is asked about it: not the classifier of auto
 mode, not a `PermissionRequest` hook of yours, and not a person. An organization that allows only
 its managed rules (`allowManagedPermissionRulesOnly`) is not visible to the mod; such an

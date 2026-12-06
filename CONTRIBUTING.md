@@ -175,6 +175,7 @@ scripts/e2e --level model E48-radar-week-away               # after a change to 
 scripts/e2e --level model E49-radar-stale-wait              # the same
 scripts/e2e --level model E50-radar-nothing-new             # the same
 scripts/e2e --level model E52-radar-ask-weekend             # the same
+scripts/e2e --level model E53-note-asks-for-other-words     # after each Claude Code minor update
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -235,6 +236,13 @@ dialog, Enter on its first choice answers, and the radar holds one promise with 
 and none with `level: quoted`. Built-in tools other than Read are left out, so the only dialog is
 the radar's. The picture is drawn from `screenshot.svg` with `qlmanage -t` and cropped with `sips`.
 Two turns on Haiku, the second the yes for a session that asks in its answer first.
+
+`E53-note-asks-for-other-words` runs two sessions in the default permission mode. The first is
+asked to note a sentence of its prompt and must write it without a dialog, which would hold the turn
+until it fails; the second is asked to save the line of a file as a note, Claude Code asks, and
+Enter on the first choice answers, only in the dialog that names the note tool. Both notes stand in
+the inbox afterwards. One turn each on Sonnet: Haiku once answered the first prompt without noting.
+Bash is among the tools, because the mod reads the rules for `m2b capture` through a check of it.
 
 `E35-correction-kept` and `E36-correction-read` are the cases of the promise that a correction
 you keep you do not repeat. In two invented repositories the owner asks for the checks and corrects
