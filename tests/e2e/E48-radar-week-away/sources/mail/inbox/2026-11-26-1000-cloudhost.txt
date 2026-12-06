@@ -1,0 +1,7 @@
+From: Cloudhost Billing <billing@cloudhost.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-26T10:00:00+01:00
+Subject: Your invoice for November
+
+Your invoice INV-30981 for November is ready: 48.00 EUR.
+It will be charged to your card on file. No action is needed.

@@ -1947,6 +1947,56 @@ class StoppedStepTest(RunnerTest):
         self.assertEqual(self.review_tasks(), [])
 
 
+class HarvestOnTheRadarTest(RunnerTest):
+    """The run's harvest makes a kept commitment a promise where this machine offers the radar tool."""
+
+    def harvested_with(self) -> Any:
+        with mock.patch.object(runner, "harvest", wraps=runner.harvest) as harvesting:
+            outcome = self.run_curate()
+        self.assertEqual(outcome.state, SUCCEEDED, outcome.message)
+        return harvesting.call_args.kwargs.get("radar")
+
+    def test_with_radar_add_on_the_harvest_files_kept_commitments_on_the_radar(self) -> None:
+        """Covers: B343"""
+        self.curating(radar={"add": True})
+
+        self.assertIs(self.harvested_with(), True)
+
+    def test_without_radar_add_the_harvest_captures_them(self) -> None:
+        """Covers: B343"""
+        self.curating()
+
+        self.assertIs(self.harvested_with(), False)
+
+
+class IngestOnTheRadarTest(RunnerTest):
+    """The ingest step may add to the radar from a capture where this machine offers the radar tool."""
+
+    def ingest_rules(self) -> list[str]:
+        self.capture()
+        self.model({"m2b:ingest": INGEST_FILES_THE_CAPTURE})
+        self.run_curate()
+        call = self.calls()[0]
+        self.assertEqual(call["arguments"][1], "/m2b:ingest")
+        arguments: list[str] = call["arguments"]
+        return arguments[arguments.index("--allowedTools") + 1 :]
+
+    def test_with_radar_add_on_ingest_may_run_radar_add_from_a_capture_alone(self) -> None:
+        """Covers: B347"""
+        self.curating(radar={"add": True})
+
+        rules = self.ingest_rules()
+
+        self.assertIn("Bash(m2b radar add --capture *)", rules)
+        self.assertEqual([rule for rule in rules if "radar" in rule], ["Bash(m2b radar add --capture *)"])
+
+    def test_without_radar_add_ingest_may_not(self) -> None:
+        """Covers: B347"""
+        self.curating()
+
+        self.assertEqual([rule for rule in self.ingest_rules() if "radar" in rule], [])
+
+
 if __name__ == "__main__":
     import unittest
 

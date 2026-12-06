@@ -1,0 +1,10 @@
+From: Dev Digest <digest@devdigest.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-25T09:00:00+01:00
+Subject: Dev Digest #212
+
+Newsletter.
+
+Ten tips for faster builds. Read more online.
+
+You are subscribed as alex@moreau.example. Unsubscribe any time.

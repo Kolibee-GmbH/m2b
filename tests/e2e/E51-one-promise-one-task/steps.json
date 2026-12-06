@@ -1,0 +1,165 @@
+{
+ "description": "E51 one promise, one task (stub level): with handing in and radar.add on, a session hands in a commitment and a curation run takes it in; the owner keeps it. Then the owner's note with a follow-up day gives one task, and the radar tool with the same words adds a promise linked to that task, the note's own (marker m2b:capture). The next run's harvest files the kept commitment on the radar: the same words are the same entry, so no second entry, no capture and no second task; the scripted ingest asks for the note's follow-up task and is given that one. m2b tasks list shows one open task and m2b radar list one entry; ticking the task closes the entry with the outcome task completed.",
+ "steps": [
+  {
+   "run": [
+    "m2b",
+    "config",
+    "set",
+    "sessions.propose",
+    "true"
+   ],
+   "env": {
+    "CLAUDECODE": ""
+   }
+  },
+  {
+   "run": [
+    "m2b",
+    "config",
+    "set",
+    "radar.add",
+    "true"
+   ],
+   "env": {
+    "CLAUDECODE": ""
+   }
+  },
+  {
+   "run": [
+    "m2b",
+    "proposals",
+    "add",
+    "-"
+   ],
+   "stdin": "{\"kind\": \"commitment\", \"text\": \"Send Dana the offer by Friday.\", \"quote\": \"I promised Dana I would send her the offer\", \"session\": \"0a1b2c3d-1111-4222-8333-444455556666\", \"due\": \"2030-03-08\"}",
+   "stdout": "\\Ahanded in; go on with the task\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "curate",
+    "--force"
+   ],
+   "stdout": "\\Athe curation run succeeded\\ninbox: 0 captures filed, 0 waiting\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "proposals",
+    "--json"
+   ],
+   "save": {
+    "proposal": "\"id\": \"([0-9a-f]{12})\""
+   },
+   "stdout": "\"kind\": \"commitment\""
+  },
+  {
+   "run": [
+    "m2b",
+    "proposals",
+    "keep",
+    "{proposal}"
+   ],
+   "stdout": "\\Akeep [0-9a-f]{12}: Send Dana the offer by Friday\\.\\n"
+  },
+  {
+   "run": [
+    "m2b",
+    "capture",
+    "I promised Dana I would send her the offer by Friday",
+    "--follow-up",
+    "2030-03-08"
+   ]
+  },
+  {
+   "run": [
+    "m2b",
+    "tasks",
+    "list",
+    "--marker",
+    "capture",
+    "--json"
+   ],
+   "save": {
+    "task": "\"id\": \"([0-9a-f]{12})\""
+   },
+   "stdout": "\\A\\[\\s*\\{[^\\]]*\\}\\s*\\]\\s*\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "radar",
+    "from-session",
+    "-"
+   ],
+   "stdin": "{\"action\": \"add\", \"kind\": \"promise\", \"who\": \"Dana\", \"text\": \"Send Dana the offer.\", \"quote\": \"I promised Dana I would send her the offer\", \"due\": \"2030-03-08\", \"session\": \"0a1b2c3d-1111-4222-8333-444455556666\"}",
+   "stdout": "\\Aadded promise-5891700219fa\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "curate",
+    "--force"
+   ],
+   "stdout": "\\Athe curation run succeeded\\ninbox: 1 capture filed, 0 waiting\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "tasks",
+    "list"
+   ],
+   "stdout": "\\A[0-9a-f]{12}  I promised Dana I would send her the offer by Friday[^\\n]*\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "radar",
+    "list"
+   ],
+   "stdout": "\\Apromise-5891700219fa  promise  Dana: Send Dana the offer\\.\\n\\Z"
+  },
+  {
+   "run": [
+    "m2b",
+    "tasks",
+    "complete",
+    "{task}"
+   ]
+  },
+  {
+   "run": [
+    "m2b",
+    "radar",
+    "list",
+    "--include-closed"
+   ],
+   "stdout": "\\Apromise-5891700219fa  promise  Dana: Send Dana the offer\\.  \\[closed: task completed\\]\\n\\Z"
+  }
+ ],
+ "model": {
+  "skills": {
+   "/m2b:ingest": {
+    "actions": [
+     {
+      "tool": "Bash",
+      "command": "m2b ingest list --json"
+     },
+     {
+      "tool": "Bash",
+      "command": "m2b ingest task <capture:cli> --follow-up"
+     },
+     {
+      "tool": "Bash",
+      "command": "m2b ingest note <capture:cli> 'filed: nothing, scripted'"
+     },
+     {
+      "tool": "Bash",
+      "command": "m2b ingest finish <capture:cli>"
+     }
+    ]
+   }
+  }
+ }
+}

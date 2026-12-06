@@ -7,7 +7,8 @@ held back by the cap is not noted and comes with the next prompt that names it. 
 larger than the cap by itself comes with no prompt; lint reports it as an action (B48). Topic facts come
 from captures that may hold someone else's text, so they come under the same framing as the
 distillate, and without the characters that draw nothing (B143). A project topic's repository line
-comes with the folder that repository lies in on this machine (B247).
+comes with the folder that repository lies in on this machine (B247), and a topic with its open
+entries of the radar (B337).
 
 It never fails or slows a prompt: no model, no network, nothing printed on any error, since a
 line on every prompt would cost more than a missing topic. It does nothing inside a curation run
@@ -33,11 +34,13 @@ from m2b.notes.characters import without_hidden
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import TopicBlock, item_counts, split_topics
 from m2b.paths import MachinePaths, machine_paths
+from m2b.radar import brief
 from m2b.store.base import Store
 from m2b.store.factory import open_store
 from m2b.topic_match import names_topic, names_topic_in_path, project_place
 
-MAX_ADDED_BYTES = 4 * 1024
+# A topic with its radar's lines is never larger than this, so the radar keeps no topic out by itself.
+MAX_ADDED_BYTES = brief.MAX_TOPIC_BYTES
 # Set on the curation run's model runs; the same variable the session hooks honour.
 CURATION_RUN_VARIABLE = "M2B_CURATION_RUN"
 CHECK_ARGUMENT = "--check"
@@ -82,7 +85,8 @@ def due_topics(
     folder = project_folder(environ, hook_input)
     if config.distillate.covering(folder) is not None:
         return []
-    text = _distillate(open_store(config.store, machine.temp_dir))
+    store = open_store(config.store, machine.temp_dir)
+    text = _distillate(store)
     shown = topic_state.shown_topics(machine, hook_input.session_id)
     place = project_place(folder, environ.get("HOME"))
     notes = machine.state_dir / session_remotes.NOTES_FOLDER
@@ -92,7 +96,11 @@ def due_topics(
         if block.topic.name not in shown
         and (names_topic(block.topic, hook_input.prompt or "") or names_topic_in_path(block.topic, place))
     ]
-    return _within_cap(due)
+    if not due:
+        return []
+    # Read only where a topic comes: most prompts name none.
+    radar = brief.open_by_topic(store)
+    return _within_cap([(brief.with_radar(block, radar), block) for block in due])
 
 
 def check(environ: Mapping[str, str]) -> int:
@@ -118,17 +126,28 @@ def _distillate(store: Store) -> str:
     return without_hidden(store.read_bytes(f"{MEMORY}/{MEMORY_INDEX}").decode("utf-8", errors="replace"))
 
 
-def _within_cap(blocks: list[TopicBlock]) -> list[TopicBlock]:
-    """Whole topics in file order while they fit; a topic is never cut."""
-    taken: list[TopicBlock] = []
+def _within_cap(blocks: list[tuple[TopicBlock, TopicBlock]]) -> list[TopicBlock]:
+    """Whole topics in file order while they fit; a topic is never cut. The topics are taken first as
+    they are; then each gets its radar's lines while the whole still fits, so the radar keeps no
+    topic out."""
+    taken: list[tuple[TopicBlock, TopicBlock]] = []
     size = 0
-    for block in blocks:
-        block_size = len(block.text.encode("utf-8"))
+    for with_radar, plain in blocks:
+        block_size = _size(plain)
         if size + block_size > MAX_ADDED_BYTES:
             continue
-        taken.append(block)
+        taken.append((with_radar, plain))
         size += block_size
-    return taken
+    chosen = [plain for _, plain in taken]
+    for index, (with_radar, plain) in enumerate(taken):
+        if size - _size(plain) + _size(with_radar) <= MAX_ADDED_BYTES:
+            size += _size(with_radar) - _size(plain)
+            chosen[index] = with_radar
+    return chosen
+
+
+def _size(block: TopicBlock) -> int:
+    return len(block.text.encode("utf-8"))
 
 
 if __name__ == "__main__":

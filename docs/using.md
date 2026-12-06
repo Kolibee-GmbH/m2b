@@ -152,6 +152,14 @@ counted as missing.
 
 !["What's on my list?" runs the todos skill: one overdue task, one due today, the screws captured just before within the next seven days, one without a date, and a note that no calendar is set up on this machine; the band below counts 1 that waits and names the two due tasks](images/todos.png)
 
+## The radar
+
+"Did I promise anyone something for this weekend?", "what am I waiting on?", "sweep my radar":
+the `radar` skill answers from the radar, the list of what you promised, what waits on you and
+what you wait on, or reads the sources you listed for what is new since the last sweep. Each entry
+stands on the words it was read in; a session adds one only where `radar.add` is on, and closes one
+with the words that show it is done. [The radar](radar.md) has the whole of it.
+
 ## The curation run
 
 It starts by itself at session start on the curating machine when a capture waits in the inbox

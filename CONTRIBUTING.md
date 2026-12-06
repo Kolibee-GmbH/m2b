@@ -169,6 +169,13 @@ scripts/e2e --level model E39-start-stays-small             # after a change to 
 scripts/e2e --level model E40-task-on-friday                # after a change to ingest or the note tool
 scripts/e2e --level model E41-project-elsewhere             # after a change to ingest or the topics
 scripts/e2e --level model E42-words-kept                    # after a change to ingest or the note tool
+scripts/e2e --level model E45-session-waits                 # after each Claude Code minor update
+scripts/e2e --level model E47-screenshot-promise            # the same, and after a change to the radar tool
+scripts/e2e --level model E48-radar-week-away               # after a change to the radar skill or tool
+scripts/e2e --level model E49-radar-stale-wait              # the same
+scripts/e2e --level model E50-radar-nothing-new             # the same
+scripts/e2e --level model E52-radar-ask-weekend             # the same
+scripts/e2e --level model E53-note-asks-for-other-words     # after each Claude Code minor update
 ```
 
 Every session at this level runs in a Claude Code folder of the scenario's own, set as
@@ -188,7 +195,9 @@ the model level stops before the first session and says how to add one; a sessio
 not logged in is reported as that, not as a failed scenario, and the run ends there. A token's value
 never shows in the report. After each scenario the runner looks in your Claude Code folder for
 transcripts of its sessions and fails the scenario when it finds one. The test config pauses
-curation, so a run comes only from a step that starts one, never from a session's start.
+curation, so a run comes only from a step that starts one, never from a session's start. `gh` runs
+logged out, in a config folder of the scenario's own and without a GitHub token, so `m2b radar`
+names none of your pull requests in a transcript; a scenario that needs one brings a stand-in.
 
 A `model.json` can hold three `wordings` of what the owner says, one marked `"language": "de"`;
 a run plays one of them (`--wording 2`), its texts put in for `{name}` in the steps and invariants.
@@ -202,7 +211,39 @@ hidden terminal and types each turn once the one before has ended, which it tell
 Claude Code writes into the transcript at a turn's end. The reading of sessions passes over every
 transcript of a headless run, so only such a session shows what a curation run reads from what the
 owner typed. The invariant `sessions_read` checks that: the prompts it finds, in order, each with
-the Bash commands of the turn before it.
+the Bash commands of the turn before it. A turn that asks for a permission never ends, and the Enter
+of a next turn would grant it; a step with `"watch": {"glob": "...", "content": "...", "then":
+"..."}` has one turn, which ends once a file the glob finds holds the content, and the keys of
+`then` are typed there (an Escape refuses). `{m2b_home}` in the glob is the scenario's `M2B_HOME`.
+A step with `"answer": {"screen": "...", "keys": "..."}` keeps its turns and types the keys once,
+a second after Claude Code draws the text, in whichever turn that is, and fails when it never draws
+it: the person's reply to a permission dialog that a model may raise in one turn or the next. The
+text is matched without its spaces, because Claude Code moves the cursor where a space would stand.
+`{scenario}` in any argument is the scenario's own folder, for a file it brings. The invariant
+`{"model_requests_at_most": n, "added_tokens_at_most": m}` reads the scenario's transcripts: each
+model request once by its request id, and the tokens the context grew by from the first to the last;
+`E50-radar-nothing-new` holds a sweep with nothing new to 4 requests and 15,000 tokens.
+
+`E45-session-waits` asks a session in the default permission mode for a shell command that creates
+a file. It passes when the band writes the session's file with the status `waiting` on a
+`permission prompt` while Claude Code asks, and the file the command would create is missing after
+the Escape. One turn on Haiku, bounded at three minutes, because the band looks every 30 seconds.
+
+`E47-screenshot-promise` shows a session an invented screenshot of a chat in which the owner
+promises slides by Monday, and asks it to put the promise on the radar. The words stand only in a
+picture, so the tool takes them only with the person's yes: Claude Code asks in its permission
+dialog, Enter on its first choice answers, and the radar holds one promise with `level: confirmed`
+and none with `level: quoted`. Read and Bash are the only built-in tools, only Read allowed: without
+Bash the mod could not read the rules for the radar's command and every call would ask. Enter
+answers only the dialog that names the radar tool. The picture is drawn from `screenshot.svg` with `qlmanage -t` and cropped with `sips`.
+Two turns on Haiku, the second the yes for a session that asks in its answer first.
+
+`E53-note-asks-for-other-words` runs two sessions in the default permission mode. The first is
+asked to note a sentence of its prompt and must write it without a dialog, which would hold the turn
+until it fails; the second is asked to save the line of a file as a note, Claude Code asks, and
+Enter on the first choice answers, only in the dialog that names the note tool. Both notes stand in
+the inbox afterwards. One turn each on Sonnet: Haiku once answered the first prompt without noting.
+Bash is among the tools, because the mod reads the rules for `m2b capture` through a check of it.
 
 `E35-correction-kept` and `E36-correction-read` are the cases of the promise that a correction
 you keep you do not repeat. In two invented repositories the owner asks for the checks and corrects
@@ -530,41 +571,43 @@ The ingest skill tells a model what in a capture is a fact, a task or something 
 where each goes. How well a model follows it is what `curation.model` buys, and
 `scripts/ingest-eval` measures it with real curation runs.
 
-`tests/ingest/` is an invented store (`given/`) and an invented inbox (`inbox.json`): twenty
-captures of one day, in English and German, each with what it should leave behind. That is twenty
-things: eleven facts (about the owner and people, under a topic that exists, under one that so far
-has only current items, under a new one, and one that replaces an older value), two things going
-on, and seven tasks, four with a day and three without. Of the four days one is written out with
+`tests/ingest/` is an invented store (`given/`) and an invented inbox (`inbox.json`):
+thirty-three captures of one day, in English and German, each with what it should leave behind.
+That is thirty-three things: twenty-two facts (about the owner and people, under a topic that
+exists, under one that so far has only current items, under a new one, one that replaces an older
+value, eight corrections typed at a fact file and three edits of a fact file), two things going on,
+seven tasks, four with a day and three without, and two entries on the radar, one for what someone
+owes the owner and one for what the owner owes someone. Of the four days one is written out with
 its year, one is a weekday ("Am Mittwoch"), one has no year and one comes from `follow_up`. The
 weekday and the day without its year count from the day of the captures, a Monday, so the expected
 day does not depend on the day you run the eval, and the weekday's lies before any such day: a
 model that counts from the day of the run cannot land on it. One capture holds nothing
 to file. For each run the tool copies the store into a sandbox,
-puts the captures into its inbox and runs `m2b curate --force` there, with its own `M2B_HOME` and
-the model as `curation.model`, so the skill, the fence and the commands are the ones an
-installation runs. Then it reads the store with the core's own parsers and counts:
+puts the captures into its inbox and runs `m2b curate --force` there, with its own `M2B_HOME`, the
+model as `curation.model` and `radar.add` on, so the skill, the fence and the commands are the ones
+an installation runs that lets its filing add to the radar. Then it reads the store with the core's own parsers and counts:
 
 ```bash
 scripts/ingest-eval                          # haiku and sonnet, three curation runs each
 scripts/ingest-eval --model haiku --runs 1
 ```
 
-An expectation is found when a facts line, a current item or a task of its capture holds its
-words. They are regular expressions, because a model words its lines its own way and in the
+An expectation is found when a facts line, a current item, a task or a radar entry of its capture
+holds its words. They are regular expressions, because a model words its lines its own way and in the
 store's language. It is right when the details the skill decides hold too: the line stands above
 the first topic or under the named one, its fact file links the capture, a current item carries
-the capture's day, a task its day or none, and a replaced value is gone from the facts list and
-kept under `## Earlier`. Where the skill leaves room, as for a neighbour, the place is not judged.
+the capture's day, a task its day or none, an entry its kind and no new current item its words,
+and a replaced value is gone from the facts list and kept under `## Earlier`. Where the skill leaves room, as for a neighbour, the place is not judged.
 
-Per run the tool prints how many of the twenty were found and how many were right, and each
+Per run the tool prints how many of the thirty-three were found and how many were right, and each
 deviation by name: what was missed (and the fact file that holds it, when only the facts list
-lacks it), what is wrong about a found one, and each new line, task or
-topic no expectation accounts for, a line or task with the capture it came from. Such an extra may
-be a good split of one capture into two lines or noise; that is yours to read, and it does not
-count. Four things fail a run whatever its numbers: a new line or task that names no capture of
-the inbox, a fact or a task filed from the capture that holds nothing (a current item names no
-capture, so one made of it is an extra like any other), a capture that is not in the archive
-afterwards, and a curation run that failed, which a denied call does to it. A model meets the bar
+lacks it), what is wrong about a found one, and each new line, task, entry or
+topic no expectation accounts for, a line, task or entry with the capture it came from. Such an
+extra may be a good split of one capture into two lines or noise; that is yours to read, and it
+does not count. Four things fail a run whatever its numbers: a new line, task or entry that names
+no capture of the inbox, a fact, a task or an entry filed from the capture that holds nothing (a
+current item names no capture, so one made of it is an extra like any other), a capture that is
+not in the archive afterwards, and a curation run that failed, which a denied call does to it. A model meets the bar
 with 0.80 right over all its runs and no such run.
 
 The runs raise `curation.max_turns` to 400, because twenty captures at once take about a hundred

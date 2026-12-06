@@ -513,6 +513,64 @@ class FailedStepTest(unittest.TestCase):
         self.assertEqual(e2e._answer_or_start("[1, 2]"), "[1, 2]")
 
 
+class UsageInvariantTest(unittest.TestCase):
+    """What a session cost, read from the usage its transcript records for each model request."""
+
+    def usage(self, temp: str, requests: list[tuple[str, int, int]]) -> dict[str, str]:
+        """A transcript with one assistant record per (request id, context tokens, output tokens), the
+        first request's record twice, as Claude Code writes one per content block."""
+        claude_config = Path(temp) / "claude"
+        transcript = claude_config / "projects" / "-work-quiet-week" / "0a1b2c3d.jsonl"
+        transcript.parent.mkdir(parents=True)
+        lines = [json.dumps({"type": "user", "message": {"role": "user", "content": "Sweep my radar."}})]
+        for number, (request, context, output) in enumerate(requests):
+            usage = {
+                "input_tokens": 3,
+                "cache_creation_input_tokens": 100,
+                "cache_read_input_tokens": context - 103,
+                "output_tokens": output,
+            }
+            record = {
+                "type": "assistant",
+                "timestamp": f"2026-12-05T21:00:{number:02d}Z",
+                "requestId": request,
+                "message": {"id": f"msg_{request}", "role": "assistant", "content": [], "usage": usage},
+            }
+            lines.extend([json.dumps(record)] * (2 if number == 0 else 1))
+        transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return {"claude_config": str(claude_config)}
+
+    def test_requests_are_counted_once_each_and_the_context_grows_by_what_the_last_one_saw(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [("req_1", 26000, 50), ("req_2", 27000, 80), ("req_3", 29500, 400)])
+
+            self.assertEqual(e2e.session_usage(Path(saved["claude_config"]) / "projects"), (3, 3900))
+            fits = {"model_requests_at_most": 3, "added_tokens_at_most": 3900}
+            self.assertEqual(e2e.check_invariants([fits], {}, saved), [])
+            problems = e2e.check_invariants([{"model_requests_at_most": 2, "added_tokens_at_most": 3000}], {}, saved)
+
+        (problem,) = problems
+        self.assertIn("3 model requests, at most 2", problem)
+        self.assertIn("3900 tokens added, at most 3000", problem)
+
+    def test_two_sessions_add_up_each_from_its_own_first_request(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [("req_1", 26000, 50), ("req_2", 28000, 100)])
+            second = Path(saved["claude_config"]) / "projects" / "-work-quiet-week" / "4e5f6a7b.jsonl"
+            first = second.with_name("0a1b2c3d.jsonl")
+            second.write_text(first.read_text(encoding="utf-8").replace("req_", "other_"), encoding="utf-8")
+
+            self.assertEqual(e2e.session_usage(Path(saved["claude_config"]) / "projects"), (4, 4200))
+
+    def test_without_a_request_the_usage_invariant_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            saved = self.usage(temp, [])
+
+            (problem,) = e2e.check_invariants([{"model_requests_at_most": 4}], {}, saved)
+
+        self.assertIn("no model request", problem)
+
+
 class SessionStartInvariantTest(unittest.TestCase):
     """What a real session start handed the model, read from the outputs its transcript records."""
 
@@ -795,6 +853,19 @@ class ModelSandboxTest(unittest.TestCase):
         self.assertEqual(code, e2e.EXIT_PASSED, out)
         self.assertEqual(list(self.sandboxes.iterdir()), [])
 
+    def test_gh_runs_logged_out_in_the_scenario_s_own_folder_and_without_a_token(self) -> None:
+        self.environ.update({"GH_TOKEN": "sb-test-gh", "GITHUB_TOKEN": "sb-test-github", "GH_CONFIG_DIR": "/nowhere"})
+        probe = (
+            "import os, sys; folder = os.environ.get('GH_CONFIG_DIR', ''); "
+            "sys.exit(0 if 'sb-test-e2e-' in folder and os.path.isdir(folder) and not os.listdir(folder) "
+            "and 'GH_TOKEN' not in os.environ and 'GITHUB_TOKEN' not in os.environ else 1)"
+        )
+        self.given([{"run": [sys.executable, "-c", probe]}])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
     def test_the_keychain_gives_the_token_when_the_environment_has_none(self) -> None:
         del self.environ[e2e.TOKEN_VARIABLE]
         self.given([self.probe(e2e.TOKEN_VARIABLE, "sb-test-from-keychain", e2e.API_KEY_VARIABLE)])
@@ -874,6 +945,86 @@ class ModelSandboxTest(unittest.TestCase):
 
         self.assertEqual(code, e2e.EXIT_FAILED)
         self.assertIn("end of turn 1", out)
+
+    def watched(self, content: str, **more: Any) -> dict[str, Any]:
+        watch = {"glob": "{m2b_home}/.local/state/m2b/sessions/*.json", "content": content, "then": "\u001b"}
+        return self.session(["make a file"], **{"env": {"CLAUDE_INTERACTIVE_MODE": "asks"}, "watch": watch, **more})
+
+    def test_a_watched_session_types_its_keys_once_the_file_is_there_and_then_ends(self) -> None:
+        refused = {"run": ["test", "-e", "refused"], "cwd": "repo-a"}
+        self.given([self.watched('"status":"waiting","waitingFor":"permission prompt"'), refused])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+        self.assertEqual(list((self.real_claude / "projects").iterdir()), [])
+
+    def test_a_watched_file_that_never_holds_the_content_fails_and_names_the_file(self) -> None:
+        self.given([self.watched('"status":"idle"', turn_seconds=2)])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("sessions/*.json", out)
+        self.assertIn('"status":"idle"', out)
+
+    def test_a_file_that_held_the_content_before_the_turn_does_not_end_it(self) -> None:
+        sessions = "$M2B_HOME/.local/state/m2b/sessions"
+        earlier = {"run": ["sh", "-c", f'mkdir -p "{sessions}" && echo waiting > "{sessions}/old.json"']}
+        self.given([earlier, self.watched("waiting", env={"CLAUDE_INTERACTIVE_MODE": "silent"}, turn_seconds=2)])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("sessions/*.json", out)
+
+    def test_a_watch_takes_one_turn_and_a_file_a_pattern_and_keys(self) -> None:
+        whole = {"glob": "{m2b_home}/x.json", "content": "waiting", "then": "\u001b"}
+        self.assertIsNone(e2e.watch_problem(whole, ["one"]))
+        self.assertIn("one turn", e2e.watch_problem(whole, ["one", "two"]) or "")
+        for missing in whole:
+            partial = {name: value for name, value in whole.items() if name != missing}
+            self.assertIn(missing, e2e.watch_problem(partial, ["one"]) or "")
+        self.assertIn("content", e2e.watch_problem({**whole, "content": "("}, ["one"]) or "")
+        self.assertIsNotNone(e2e.watch_problem("waiting", ["one"]))
+
+    def answered(self, **more: Any) -> dict[str, Any]:
+        answer = {"screen": "Do you want to proceed?", "keys": "\r"}
+        return self.session(
+            ["add it", "thanks"],
+            **{"env": {"CLAUDE_INTERACTIVE_MODE": "dialog"}, "answer": answer, "turn_seconds": 5, **more},
+        )
+
+    def test_an_answered_session_types_the_answer_when_the_dialog_is_drawn_and_its_turns_go_on(self) -> None:
+        granted = {"run": ["test", "-e", "granted"], "cwd": "repo-a"}
+        self.given([self.answered(), granted])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
+    def test_an_answer_whose_screen_never_comes_fails_and_names_it(self) -> None:
+        self.given([self.answered(env={})])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_FAILED)
+        self.assertIn("never drew 'Do you want to proceed?'", out)
+
+    def test_a_step_names_the_scenario_s_own_folder_for_a_file_it_brings(self) -> None:
+        self.given([{"run": ["test", "-f", "{scenario}/model.json"]}])
+
+        code, out, _ = self.run_model_level()
+
+        self.assertEqual(code, e2e.EXIT_PASSED, out)
+
+    def test_an_answer_takes_a_screen_text_and_keys(self) -> None:
+        whole = {"screen": "Do you want to proceed?", "keys": "\r"}
+        self.assertIsNone(e2e.answer_problem(whole))
+        for missing in whole:
+            partial = {name: value for name, value in whole.items() if name != missing}
+            self.assertIn(missing, e2e.answer_problem(partial) or "")
+        self.assertIsNotNone(e2e.answer_problem("Do you want to proceed?"))
 
     def test_a_session_without_a_login_is_reported_as_a_missing_token_not_as_a_failed_scenario(self) -> None:
         self.given([self.session(["run scripts/check"], env={"CLAUDE_INTERACTIVE_MODE": "logged-out"})])

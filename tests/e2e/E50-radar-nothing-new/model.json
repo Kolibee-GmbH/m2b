@@ -1,0 +1,41 @@
+{
+  "description": "E50, the model level only: a sweep with nothing new stays cheap. Covers: B341. The owner turned radar.add on in a terminal of their own (the empty CLAUDECODE). The store lists mail and chat in radar/sources.md, both read until Monday 30 November 08:00, and no wait is due. The folder the session runs in holds only older mail and chat, sources/ of this scenario. A real session on Sonnet is asked to sweep the radar and runs the skill m2b:radar. Afterwards no entry was added, both cursors moved, and the session made at most 4 model requests and added at most 15,000 tokens to its context, counted from its transcript. Run it after a change to the radar skill.",
+  "steps": [
+    {
+      "run": ["m2b", "config", "set", "radar.add", "true"],
+      "env": {"CLAUDECODE": ""}
+    },
+    {
+      "run": ["sh", "-c", "git init -q && cp -R \"$1\"/. .", "sh", "{scenario}/sources"],
+      "cwd": "quiet-week"
+    },
+    {
+      "run": [
+        "claude",
+        "-p",
+        "Sweep my radar.",
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "dontAsk",
+        "--allowedTools",
+        "Read,Glob,Grep,Skill,mcp__m2b__radar,Bash(m2b radar *)",
+        "--max-turns",
+        "20",
+        "--model",
+        "sonnet",
+        "--output-format",
+        "stream-json",
+        "--verbose"
+      ],
+      "cwd": "quiet-week"
+    }
+  ],
+  "invariants": [
+    {"count": 0, "glob": "radar/*-*.md"},
+    {"count": 0, "glob": "radar/checked/*.json", "content": "2026-11-30T08:00:00"},
+    {"model_requests_at_most": 4, "added_tokens_at_most": 15000}
+  ]
+}

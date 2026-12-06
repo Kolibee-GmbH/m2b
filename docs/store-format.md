@@ -16,6 +16,8 @@ integration needs, generated from `store.json`.
 ├── memory/         MEMORY.md (the distillate), one file per fact, and lessons/ with one file
 │                   per lesson you kept
 ├── tasks/          only with the markdown task backend: one file per task
+├── radar/          the radar: one file per entry, what you promised, what waits on you and
+│                   what you wait on
 └── state/
     ├── core/       the run record, the memory candidates, the open "Still current?" and
     │               "Still needed?" questions (lesson-questions.json), the proposals from your
@@ -152,6 +154,11 @@ clone does not hold, a pointer that leaves the repository, and, as information, 
 folder there was opened in for 30 days; a project topic is measured against the 4 KB with its place
 line.
 
+Where a topic comes into a session, its open entries of the radar (`radar/`) come below it under
+`#### Radar`, one line each: what kind, the other side, what and a day, never the quote; at most
+eight lines, then `+N more`. They are cut before the topic's facts, so they never take a topic over
+4 KB and never keep a topic out, and they are written into no file: the distillate holds no radar line.
+
 A lesson you kept is a file of its own under `memory/lessons/`, written by a curation run:
 
 ```markdown
@@ -202,7 +209,9 @@ marker, never by title: `m2b:review` for the review task, `m2b:candidate` for a 
 `m2b:current` for a "Still current? ..." question about a current item, `m2b:lesson <key>` for a
 "Still needed? ..." question about a lesson, `m2b:proposals` for the
 one task that says proposals from your sessions wait for an answer, and
-`m2b:capture <file> <key>` for a task ingest made from a capture. On Apple Reminders, which has
+`m2b:capture <file> <key>` for a task ingest made from a capture, and `m2b:radar <entry id>` for
+the task of a promise on the radar, which is yours and listed with your todos; the entry names its
+task (`task: <id>`), whichever marker the task has. On Apple Reminders, which has
 no dropped state, a dropped curator task carries the line `m2b:dropped` in its notes.
 
 With the `markdown` backend each task is `tasks/<id>.md`, the id twelve random hex characters:
@@ -222,6 +231,64 @@ gets its name as id. A task file m2b cannot read (another status, a date it cann
 UTF-8) is left out of every list and named by lint until it is fixed. A conflict copy of a task
 file, which the sync service makes when two machines changed the task, is no second task: lint
 names it, and `m2b lint fix` removes it when it equals the task byte for byte.
+
+## The radar
+
+Each entry is `radar/<kind>-<id>.md`: its kind (`promise`, `ask`, `wait`) and twelve hex
+characters from the kind and the words it stands on, after case, runs of white space and
+typographic quotes are set aside. The same words read in a mail and in a chat are one entry.
+
+```markdown
+---
+kind: wait
+topic: Acme Ltd
+who: Dana Whitfield
+source: mail-work
+at: 2026-11-28T14:02:00+01:00
+level: quoted
+state: open
+follow_up: 2026-12-03
+---
+The signed test plan for the export
+> I'll send the signed plan by Wednesday
+```
+
+`topic` is a topic heading of the distillate, or missing; `who` the other side; `source` where the
+words were read; `at` when they were written; `level` is `quoted` (the words stand below the text)
+or `confirmed` (your yes, given outside a session); `state` is `open` or `closed`. A promise can
+have `due`, a wait `follow_up`. A closed entry adds `closed`, `outcome` and, where words show it,
+`evidence` and `evidence_at`. Below the text stand the words, each line behind `> `; further
+words added with `--same-as` follow, apart by an empty line, and answer the entry when they are
+added again. An entry file m2b cannot read is left out of every list and named on standard error,
+and so is a sync service's conflict copy of one, which two machines that changed the same entry
+leave: keep what holds in the entry and remove the copy.
+
+`radar/sources.md` is yours: one `## ` heading per source, and below it how a session reads that
+source with its own tools, where your outgoing messages are and what is noise. m2b takes from it
+the headings, each as a name of lower case letters and digits of any script and dashes
+(`## Mail (work)` is `mail-work`); a heading that gives no name, or the name of one above it, is
+no source and is named when the radar is shown; and whether a source has an outgoing side: it has one unless its section holds a
+line `Outgoing: none`.
+
+```markdown
+# Sources
+
+## Mail (work)
+
+Read the folder mail/ with Read and Glob; what you sent is under mail/sent/.
+Noise: build notices, newsletters.
+
+## Newsletter digest
+
+Read digest/.
+Outgoing: none
+```
+
+How far a source was read lies in `radar/checked/<source>.json`, written by `m2b radar checked`:
+`read_until`, the time up to which the source was read, and `outgoing_until`, the time up to which
+your own messages in it were read: the time of the reading, not of the last message found, so a
+source with nothing new read today was read until today. Both are times with offset, and both
+only ever move forward.
 
 ## Proposals from your sessions
 
@@ -369,6 +436,7 @@ The session start only reads the fixes.
 | `memory/` | ingest; harvest (a lesson under `memory/lessons/`) | ingest, refresh, the sorting step, a migration after an update, harvest (only `## Current`, from "Still current?" answers, and a fact file an edit you kept replaces), lint (a broken link it repairs, a current item it moves under its topic), the reading of your sessions (`kept_at` of a lesson a source states) | harvest (a lesson a kept one replaces) and the curation run (a lesson whose "Still needed?" you dropped) |
 | `state/core/` | the curation run; any client adds an answer to a proposal under `proposal-answers/`, a proposal a session hands in under `handed-in/`, and a fix and what became of it under `fixes/` | the curating machine | harvest prunes settled candidates and removes the answers it settled; the run removes the handed-in proposals it took in; every curation run removes the proposals kept, dropped or expired 90 days ago or longer |
 | tasks (`tasks/` with the `markdown` backend, or the Reminders list) | you, integrations, capture (a follow-up), ingest, `m2b tasks add --candidate` (a memory candidate), the curation run (review, "Still current?" and "Still needed?" questions, the task for waiting proposals) | you, also through the todos skill, which ticks a task you say is done, and through the m2b pane, which ticks one of your tasks with its mark `○` and ticks or drops a curator task with keep, drop or `ok`; the curation run completes its review task when nothing needs you, and the task for waiting proposals when none waits | harvest and the refresh step, once a curator task is settled or its item is gone; lint, with the `markdown` backend, only conflict copies of task files identical to their original; you |
+| `radar/` | you: an entry with `m2b radar add`, `sources.md` by hand; how far a source was read, `checked/`, with `m2b radar checked` | you, with `m2b radar close`, `reopen` and `edit`, a close and an entry on your yes only outside Claude Code; `sources.md` by hand; `checked/` only forward | nothing in m2b: a closed entry stays |
 | `state/addons/<a>/`, `state/integrations/<i>/` | that add-on or integration | the same | the same |
 
 Nothing captured is ever deleted by m2b.

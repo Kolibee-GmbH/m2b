@@ -1,8 +1,8 @@
 import type { EngineInterface, ResolveInput } from 'claude-code'
 
-import type { BandPress, PaneView } from '../types'
-import { DUE_TODAY, OVERDUE, part, pressLine, said, styleOf, tickMark, under } from './look'
-import type { Tone } from './look'
+import type { BandPress, NoteDay, PaneView } from '../types'
+import { DUE_TODAY, OVERDUE, button, part, pressLine, said, styleOf, tickMark, under } from './look'
+import type { ButtonSpec, Tone } from './look'
 import { runM2b } from './m2b'
 import { MONTHS } from './moment'
 import { plainLine } from './plain-text'
@@ -10,8 +10,8 @@ import { undoKey } from './rows'
 
 /*
  * The tab "Tasks": every open task of the owner's list, as `m2b todos --json` answers at the
- * moment the tab is turned to, in groups by when each is due, and a mark before each that ticks
- * it. The review task, the candidates and the questions are not among them: the core leaves curator tasks out, and they
+ * moment the tab is turned to, in groups by when each is due, a mark before each that ticks it
+ * and `change` after it, which opens the field `title` and the days the task can move to. The review task, the candidates and the questions are not among them: the core leaves curator tasks out, and they
  * are answered under "Waits for you".
  *
  * The titles are this module's alone, for the opening that read them, and dropped the moment the
@@ -37,14 +37,28 @@ const GROUPS: readonly { group: TaskGroup; title: string }[] = [
   { group: 'undated', title: 'Without a date' },
 ]
 
-// The look the pane shows, with the press that asked for it, and what `m2b tasks complete` refused
-// on a row, until the next press there. Both the module's own, gone when the pane turns away.
+/** What a press on a row writes: the mark completes the task, the field renames it, a day moves it. */
+export type TaskVerb = 'complete' | 'rename' | 'move'
+
+/** The task whose row `change` opened, with the title as it stands in its field. */
+type Changing = { id: string; draft: string }
+
+/** What a press on a row that waits or writes does, in words, and the title the row shows below it. */
+type Doing = { words: string; title: string }
+
+// The look the pane shows, with the press that asked for it; what a command refused on a row,
+// until the next press there; the row `change` opened, and what a press on a row does. All the
+// module's own, gone when the pane turns away: the titles never stand in the session's state.
 let held: { press: string; look: TasksLook } | null = null
-const refusals = new Map<string, string>()
+const refusals = new Map<string, { verb: TaskVerb; reason: string }>()
+let changing: Changing | null = null
+const doing = new Map<string, Doing>()
 
 export function beginTasks(press: string): void {
   held = { press, look: { state: 'reading' } }
   refusals.clear()
+  changing = null
+  doing.clear()
 }
 
 /** Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned away. */
@@ -62,13 +76,57 @@ export function heldTasks(press: string): TasksLook {
 
 /** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
 export function holdsTasks(): boolean {
-  return held !== null || refusals.size > 0
+  return held !== null || refusals.size > 0 || changing !== null || doing.size > 0
 }
 
 export function forgetTasksUnless(view: PaneView | null): void {
   if (held !== null && !(view !== null && view.kind === 'tasks' && view.press === held.press)) {
     held = null
     refusals.clear()
+    changing = null
+    doing.clear()
+  }
+}
+
+/** `change` on a row: its field opens with the task's title; any other row's field closes. */
+export function openChange(opening: string, task: OpenTask): void {
+  if (held !== null && held.press === opening) {
+    changing = { id: task.id, draft: task.title }
+  }
+}
+
+/** `close`, and a change written: the field of the task `id` closes. */
+export function closeChange(id: string): void {
+  if (changing?.id === id) {
+    changing = null
+  }
+}
+
+/** Every change of the text in the open field, kept so it is drawn again and given back after undo. */
+export function typedTitle(id: string, value: string): void {
+  if (changing?.id === id) {
+    changing.draft = value
+  }
+}
+
+/**
+ * Enter in the field of the task `id`: the title to write, or null for a text of blanks alone,
+ * which writes nothing. The text stays in the field, so undo and a refusal find it there.
+ */
+export function takeTitle(id: string, value: string): string | null {
+  if (changing?.id !== id) {
+    return null
+  }
+  changing.draft = value
+  return plainLine(value).trim() === '' ? null : value
+}
+
+/** What a press on the row of the task `id` does while it waits and writes; null once it is over. */
+export function noteDoing(id: string, what: Doing | null): void {
+  if (what === null) {
+    doing.delete(id)
+  } else {
+    doing.set(id, what)
   }
 }
 
@@ -77,14 +135,14 @@ export function forgetTasksUnless(view: PaneView | null): void {
  * `opening` names alone: a refusal that comes once the pane turned away, or opened the tab anew,
  * is dropped with that opening.
  */
-export function noteRefusal(opening: string, id: string, reason: string | null): void {
+export function noteRefusal(opening: string, id: string, reason: string | null, verb: TaskVerb = 'complete'): void {
   if (held === null || held.press !== opening) {
     return
   }
   if (reason === null) {
     refusals.delete(id)
   } else {
-    refusals.set(id, reason)
+    refusals.set(id, { verb, reason })
   }
 }
 
@@ -229,16 +287,41 @@ const TONES: Readonly<Record<TaskGroup, Tone>> = {
   undated: 'quiet',
 }
 
-/** What a row's buttons do: the mark completes the task after the undo window, `undo` takes the press back. */
+/**
+ * What a row's buttons do: the mark completes the task after the undo window, `undo` takes the
+ * press back; `change` opens the field and the days, `close` closes them, Enter in the field
+ * renames the task and a day moves it, each after the undo window too.
+ */
 export type TaskActions = {
   done: (task: OpenTask) => Promise<void>
   undo: (id: string) => Promise<void>
+  change: (task: OpenTask) => Promise<void>
+  close: (id: string) => Promise<void>
+  rename: (task: OpenTask, value: string) => Promise<void>
+  redate: (task: OpenTask, day: NoteDay) => Promise<void>
 }
 
+/** The days a task can move to, as the note field offers them for its task. */
+export const TASK_DAYS: readonly { day: NoteDay; label: string }[] = [
+  { day: 'today', label: 'today' },
+  { day: 'tomorrow', label: 'tomorrow' },
+  { day: 'week', label: 'in a week' },
+  { day: 'none', label: 'no day' },
+]
+
+/** What a press on a row does, in a word, by its action. */
+const PRESS_WORDS: Partial<Record<BandPress['action'], string>> = { complete: 'completing', rename: 'renaming', redate: 'moving' }
+
+/** The key of the field `title` of the open row: one row's field is open at a time. */
+export const TITLE_FIELD = 'task:title'
+// Below this width of the pane's body the label would leave the title a few characters.
+const LABEL_FROM_COLUMNS = 36
+
 /**
- * One task on its lines: the mark that ticks it, when it is due in its group's color, its title;
- * while a press waits, `undo` and what it will do, the title below; while it writes, that line alone;
- * what the command refused stands below the row until the next press there.
+ * One task on its lines: the mark that ticks it, when it is due in its group's color, its title
+ * and `change`; once `change` is pressed, `close` in its place and below the field `title` and the
+ * days. While a press waits, `undo` and what it will do, the title below; while it writes, that
+ * line alone; what the command refused stands below the row until the next press there.
  */
 function taskRow(
   $: EngineInterface,
@@ -248,40 +331,67 @@ function taskRow(
   today: string,
   pressed: BandPress | undefined,
   actions: TaskActions,
+  columns: number,
 ) {
   const ui = $.ui.resolve(e)
-  const { Box, Text } = ui
+  const { Box, Input, Text } = ui
   const title = plainLine(task.title)
+  // The words of the press itself where the module no longer holds them: the write is over, the band still reloads.
+  const what = doing.get(task.id) ?? { words: PRESS_WORDS[pressed?.action ?? 'complete'] ?? 'completing', title: task.title }
   if (pressed?.phase === 'writing') {
-    return <Box key={`task:${task.id}`}>{said(ui, `completing: ${title}`, 'quiet')}</Box>
+    return <Box key={`task:${task.id}`}>{said(ui, `${what.words}: ${plainLine(what.title)}`, 'quiet')}</Box>
   }
-  const when = whenDue(task, group, today)
-  // The mark and the day are kept whole, so a narrow pane wraps the title and never breaks them.
-  const line =
-    pressed?.phase === 'waiting' ? (
-      // The title below: beside `[ undo ] completing` a narrow pane would leave it a column or two.
-      <Box flexDirection="column">
-        {pressLine(ui, [{ key: undoKey(task.id), label: 'undo', kind: 'default', onPress: () => actions.undo(task.id) }], 'completing')}
-        <Text wrap="wrap">{title}</Text>
-      </Box>
-    ) : (
-      <Box flexDirection="row" columnGap={1}>
-        <Box flexShrink={0}>
-          {tickMark(ui, { key: `done:${task.id}`, onPress: () => actions.done(task) })}
-        </Box>
-        {when !== '' && (
-          <Box flexShrink={0}>
-            <Text {...styleOf(TONES[group])}>{when}</Text>
-          </Box>
-        )}
-        <Text wrap="wrap">{title}</Text>
+  if (pressed?.phase === 'waiting') {
+    // The title below: beside `[ undo ] completing` a narrow pane would leave it a column or two.
+    return (
+      <Box key={`task:${task.id}`} flexDirection="column">
+        {pressLine(ui, [{ key: undoKey(task.id), label: 'undo', kind: 'default', onPress: () => actions.undo(task.id) }], what.words)}
+        <Text wrap="wrap">{plainLine(what.title)}</Text>
       </Box>
     )
+  }
+  const isChanging = changing?.id === task.id
+  const when = whenDue(task, group, today)
+  const toggle: ButtonSpec = isChanging
+    ? { key: `close:${task.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.close(task.id) }
+    : { key: `change:${task.id}`, label: 'change', kind: 'quiet', onPress: () => void actions.change(task) }
+  // The mark, the day and the button are kept whole, so a narrow pane wraps the title and never breaks them.
+  const line = (
+    <Box flexDirection="row" columnGap={1}>
+      <Box flexShrink={0}>{tickMark(ui, { key: `done:${task.id}`, onPress: () => actions.done(task) })}</Box>
+      {when !== '' && (
+        <Box flexShrink={0}>
+          <Text {...styleOf(TONES[group])}>{when}</Text>
+        </Box>
+      )}
+      <Text wrap="wrap">{title}</Text>
+      <Box flexShrink={0}>{button(ui, toggle)}</Box>
+    </Box>
+  )
   const refusal = refusals.get(task.id)
   return (
     <Box key={`task:${task.id}`} flexDirection="column">
       {line}
-      {refusal !== undefined && under(ui, `m2b could not complete it: ${plainLine(refusal)}`, 'trouble')}
+      {isChanging && changing !== null && (
+        <Input
+          key={TITLE_FIELD}
+          {...(columns >= LABEL_FROM_COLUMNS ? { label: 'title', placeholder: 'the task as it should read' } : { placeholder: 'title' })}
+          // Drawn as a plain line: a control character in a drawn text makes the engine refuse the pane.
+          value={plainLine(changing.draft)}
+          submitLabel="rename"
+          onInput={value => typedTitle(task.id, value)}
+          onSubmit={value => void actions.rename(task, value)}
+        />
+      )}
+      {isChanging && (
+        <Box key={`task:${task.id}:days`} flexDirection="row" columnGap={1} flexWrap="wrap">
+          <Text {...styleOf('quiet')}>day:</Text>
+          {TASK_DAYS.map(one =>
+            button(ui, { key: `task:day:${one.day}`, label: one.label, kind: 'default', onPress: () => void actions.redate(task, one.day) }),
+          )}
+        </Box>
+      )}
+      {refusal !== undefined && under(ui, `m2b could not ${refusal.verb} it: ${plainLine(refusal.reason)}`, 'trouble')}
     </Box>
   )
 }
@@ -313,7 +423,7 @@ export function tasksPane(
     part(
       ui,
       { key: `tasks:${group}`, title, waits: false, columns },
-      look.groups[group].map(task => taskRow($, e, task, group, look.today, presses[taskPressKey(task.id)], actions)),
+      look.groups[group].map(task => taskRow($, e, task, group, look.today, presses[taskPressKey(task.id)], actions, columns)),
     ),
   )
   return notListed.length === 0 ? parts : [part(ui, { key: 'tasks:unreadable', title: NOT_LISTED, waits: false, columns }, notListed), ...parts]

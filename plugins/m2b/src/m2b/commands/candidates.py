@@ -29,13 +29,26 @@ def harvest_command(arguments: argparse.Namespace, context: Context) -> int:
     store = configured_store(config, context.machine)
     require_store_writable(store)
     report = harvest.harvest(
-        store, configured_tasks(config, context.machine), candidate_prefix(store), machine_id=config.machine_id
+        store,
+        configured_tasks(config, context.machine),
+        candidate_prefix(store),
+        machine_id=config.machine_id,
+        radar=config.radar.add,
     )
     if arguments.json:
-        print_json({"captured": report.captured, "dropped": report.dropped, "problems": report.problems})
+        print_json(
+            {
+                "captured": report.captured,
+                "promises": report.promises,
+                "dropped": report.dropped,
+                "problems": report.problems,
+            }
+        )
     else:
         for path in report.captured:
             print(f"captured {path}")
+        for entry_id in report.promises:
+            print(f"promise {entry_id}")
         for text in report.dropped:
             print(f"dropped: {text}")
         for problem in report.problems:

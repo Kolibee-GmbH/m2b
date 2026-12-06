@@ -189,7 +189,7 @@ const TITLE = { color: 'remember', weight: 'bold' }
 const BOLD = { weight: 'bold' }
 
 /** The six tabs that stay, as drawn above a view beside them: each a button. */
-const SIX_ASIDE: readonly ShownTab[] = (['overview', 'proposals', 'review', 'tasks', 'facts', 'settings'] as const).map(id => ({
+const SIX_ASIDE: readonly ShownTab[] = (['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings'] as const).map(id => ({
   label: id.charAt(0).toUpperCase() + id.slice(1),
   key: `tab:${id}:in:aside`,
 }))
@@ -755,7 +755,7 @@ test('the tab Facts above a source reads the facts anew and leaves nothing of th
   expect(await shownTab(ui)).toBe('facts')
   expect(fake.factsCalls()).toEqual([READ_FACTS, READ_FACTS])
   expect(await texts(ui)).toContain(opening('Dana moved to Porto'))
-  expect(await shownTabs(ui)).toHaveLength(6)
+  expect(await shownTabs(ui)).toHaveLength(7)
   for (const line of [...NOTE_WORDS, ...NOTE_ADDED, ...FACT_LINES, 'What it rests on', WHAT_IT_IS]) {
     expect(await everyText(ui)).not.toContain(line)
   }
@@ -765,7 +765,7 @@ test('the tab Facts above a source reads the facts anew and leaves nothing of th
   await ui.unmount()
 })
 
-for (const to of ['overview', 'proposals', 'review', 'tasks', 'facts', 'settings', 'back'] as const) {
+for (const to of ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings', 'back'] as const) {
   test(`an answer for a source that comes after ${to === 'back' ? "the fact file's tab" : `the tab ${to}`} was pressed is dropped, and draws nothing of it`, async ($, on) => {
     // Covers: B232
     const fake = danaWorld()
@@ -783,7 +783,7 @@ for (const to of ['overview', 'proposals', 'review', 'tasks', 'facts', 'settings
     await clock.advance(1)
 
     expect(await shownTab(ui)).toBe(to === 'back' ? 'aside' : to)
-    expect(await shownTabs(ui)).toHaveLength(to === 'back' ? 7 : 6)
+    expect(await shownTabs(ui)).toHaveLength(to === 'back' ? 8 : 7)
     for (const line of [...NOTE_WORDS, ...NOTE_ADDED, READING, WHAT_IT_IS]) {
       expect(await everyText(ui)).not.toContain(line)
     }

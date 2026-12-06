@@ -6,7 +6,7 @@ import { plainLine } from './plain-text'
 
 /*
  * The field `search` at the top of the tab Facts: a text typed there and Enter search the store as
- * `/m2b-search` does. Hits turn the pane to the search's view under the seventh tab, as the
+ * `/m2b-search` does. Hits turn the pane to the search's view under the eighth tab, as the
  * command does, and the tab Facts leads back; no hit, or a search m2b could not make, is said
  * below the field, and the pane stays where it is.
  *

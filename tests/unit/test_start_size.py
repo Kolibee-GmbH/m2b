@@ -16,9 +16,11 @@ import test_runner
 from m2b import hooks
 from m2b.config.machine import load_machine_config
 from m2b.hook_input import HookInput
+from m2b.radar.entries import Radar
 from m2b.store.base import StoreError
 from m2b.store.folder import FolderStore
 from m2b.store.guard import DatalessGuard
+from test_radar_brief import entry
 
 LESSON = "---\nkind: knowledge\ntarget: every project\nkept: 2026-11-20\n---\n# Once\n\nSay it once.\n"
 STYLE = "---\nname: plain\ndescription: Short answers\nforce-for-plugin: true\n---\n\n- No opener.\n- No closer.\n"
@@ -118,6 +120,28 @@ class StartSizeTest(test_runner.RunnerTest):
         for name, text in zip(("m2b distillate", "m2b notices, rule and lessons"), printed):
             with self.subTest(name=name):
                 self.assertAlmostEqual(parts[name]["kb"], len(text.encode("utf-8")) / 1024, delta=0.05)
+
+    def test_the_distillate_part_counts_the_radar_lines_of_a_topic_the_session_starts_in(self) -> None:
+        """Covers: B337"""
+        self.curating()
+        self.write(
+            "memory/MEMORY.md", "# Memory\n\n## Facts\n\n### Acme shop (acme-shop)\n- Ships on Fridays (shop.md)\n"
+        )
+        without = self.parts()["m2b distillate"]["kb"]
+        radar = Radar(FolderStore(self.store_root, self.machine.temp_dir, DatalessGuard(False)))
+        for number in range(8):
+            radar.add(entry(number, topic="Acme shop", text=f"The signed plan for the shop, a long sentence {number}"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            hooks.distillate(
+                load_machine_config(self.machine), self.machine, self.environ, HookInput(cwd=str(self.project))
+            )
+
+        part = self.parts()["m2b distillate"]
+
+        self.assertIn("#### Radar", out.getvalue())
+        self.assertGreater(part["kb"], without)
+        self.assertAlmostEqual(part["kb"], len(out.getvalue().encode("utf-8")) / 1024, delta=0.05)
 
     def test_a_rule_with_paths_is_listed_and_left_out_of_the_sum(self) -> None:
         """Covers: B268"""

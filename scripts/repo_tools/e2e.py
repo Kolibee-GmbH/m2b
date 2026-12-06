@@ -53,6 +53,16 @@ started one a child session that writes no transcript.
 A step ``{"session": [claude arguments...], "turns": ["...", ...], "cwd": "<name>"}`` runs Claude Code
 interactively in a hidden terminal and types each turn once the one before has ended, because the
 reading of sessions passes over every transcript of a headless run. ``turn_seconds`` bounds a turn.
+``"watch": {"glob": "<path>", "content": "<regex>", "then": "<keys>"}`` ends its one turn early, once a
+file the glob finds holds the content, and types the keys there before the session ends: a turn that
+waits on a permission prompt never ends, and the Enter of the next turn would grant it, so an Escape
+in ``then`` refuses. ``{m2b_home}`` in the glob is the scenario's ``M2B_HOME``, where m2b's mod writes
+the file of a session that waits. ``"answer": {"screen": "<text>", "keys": "<keys>"}`` types its keys
+once, in whichever turn Claude Code draws the text, and the turn goes on to its end: the person's
+reply to a permission dialog, which a model may raise in one turn or the next. The text is matched
+without its spaces, because Claude Code moves the cursor where a space would stand; a session that
+never draws it fails. ``{scenario}`` in any argument is the scenario's own folder, for a file it
+brings, such as a picture.
 
 A ``model.json`` can hold ``"wordings": [{"<name>": "<text>", ...}, ...]``: three ways to say what
 the owner says, one marked ``"language": "de"``. A run plays one of them, ``{name}`` put in for its
@@ -74,6 +84,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -92,7 +103,7 @@ from m2b.paths import HOME_VARIABLE, MachinePaths, machine_paths
 from m2b.sessions import Prompt, read_sessions
 
 from repo_tools import REPO_ROOT
-from repo_tools.terminal import TerminalError, Wait, record_timed
+from repo_tools.terminal import Reply, TerminalError, Wait, record_timed
 
 SCENARIO_ROOT = REPO_ROOT / "tests" / "e2e"
 CORE_PLUGIN = REPO_ROOT / "plugins" / "m2b"
@@ -142,6 +153,17 @@ SESSION_TURN_SECONDS = 600
 SESSION_EXIT_SECONDS = 15
 # Text typed and its Enter go apart, or Claude Code takes the two as one paste and sends nothing.
 TYPING_PAUSE_SECONDS = 1
+# After the keys a watch types, until the prompt takes a command again: an Escape that refuses a
+# permission closes the dialog and ends the turn first.
+WATCH_SETTLE_SECONDS = 3
+WATCH_KEYS = ("glob", "content", "then")
+ANSWER_KEYS = ("screen", "keys")
+# What a model request read: its new input and what came from the prompt cache.
+USAGE_READ_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+GH_CONFIG_VARIABLE = "GH_CONFIG_DIR"
+GITHUB_TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
+# Claude Code draws a permission dialog before it takes keys: an Enter typed at once is lost.
+ANSWER_SETTLE_SECONDS = 1
 # Claude Code draws its prompt with this sign once the session takes input.
 PROMPT_SIGN = "\u276f".encode()
 TURN_END_SUBTYPE = "turn_duration"
@@ -511,31 +533,36 @@ def _run_session(
     step: Mapping[str, Any], environment: Mapping[str, str], folder: Path, saved: Mapping[str, str]
 ) -> str | None:
     """Runs Claude Code interactively in ``folder`` and types the step's turns, each once the turn
-    before has ended in the transcript; a problem, or None. A session that says it is not logged in
-    raises ``NotLoggedInError``."""
+    before has ended in the transcript, or, for a step with a ``watch``, its one turn and the watch's
+    keys once the watched file holds its content; a problem, or None. A step with an ``answer`` types
+    its keys once, in whichever turn Claude Code draws its screen text, and fails when it never does.
+    A session that says it is not logged in raises ``NotLoggedInError``."""
     claude_config = Path(environment[CLAUDE_CONFIG_VARIABLE])
     trust_folder(claude_config, folder)
-    projects = claude_config / "projects"
-    ended_before = turn_ends(projects, folder)
     turns = [str(turn) for turn in step.get("turns", [])]
     if not turns:
         return "a session step needs at least one turn"
     turn_seconds = float(step.get("turn_seconds", SESSION_TURN_SECONDS))
-
-    def ended(count: int) -> Callable[[], bool]:
-        return lambda: turn_ends(projects, folder) >= ended_before + count
-
-    # Each wait reads, then types: the first turn once the prompt is drawn, each later one, and at
-    # last the command that ends the session, once the turn before has ended.
-    waits = [Wait(SESSION_READY_SECONDS, turns[0], until=PROMPT_SIGN)]
-    for number, following in enumerate([*turns[1:], EXIT_COMMAND], 1):
-        waits.append(Wait(TYPING_PAUSE_SECONDS, ENTER))
-        waits.append(Wait(turn_seconds, following, done=ended(number), waits_for=f"end of turn {number}"))
+    watch = step.get("watch")
+    if watch is not None:
+        problem = watch_problem(watch, turns)
+        if problem:
+            return problem
+        waits = _watched_turn(turns[0], watch, saved, turn_seconds)
+    else:
+        waits = _turns_to_their_ends(turns, claude_config / "projects", folder, turn_seconds)
     waits += [Wait(TYPING_PAUSE_SECONDS, ENTER), Wait(SESSION_EXIT_SECONDS)]
+    answer = step.get("answer")
+    replies: list[Reply] = []
+    if answer is not None:
+        problem = answer_problem(answer)
+        if problem:
+            return problem
+        replies = [Reply(answer["screen"].encode(), answer["keys"], ANSWER_SETTLE_SECONDS)]
     command = ["claude", *(_with_saved(str(argument), saved) for argument in step["session"])]
     account = account_in(environment)
     try:
-        recording = record_timed(command, folder, environment, SESSION_ROWS, SESSION_COLUMNS, waits)
+        recording = record_timed(command, folder, environment, SESSION_ROWS, SESSION_COLUMNS, waits, replies)
     except TerminalError as error:
         drawn = redacted(error.drawn, account)
         if _not_logged_in(drawn):
@@ -547,7 +574,93 @@ def _run_session(
     # Only the last wait may end early: the session ends there, after the command that ends it.
     if len(recording.typed_at) < len(waits) - 1:
         return f"Claude Code ended before its last turn; it drew last: {_last_lines(drawn)}"
+    if replies and not recording.replied:
+        return f"Claude Code never drew {replies[0].text.decode()!r}; it drew last: {_last_lines(drawn)}"
     return None
+
+
+def answer_problem(answer: Any) -> str | None:
+    """What is wrong with a session step's ``answer``, or None: the text of the screen it answers, such
+    as a permission dialog's question, and the keys that answer it."""
+    if not isinstance(answer, dict):
+        return f"an answer is an object with {', '.join(ANSWER_KEYS)}"
+    for key in ANSWER_KEYS:
+        if not isinstance(answer.get(key), str) or not answer[key]:
+            return f"an answer needs {key!r} as text"
+    return None
+
+
+def _turns_to_their_ends(turns: Sequence[str], projects: Path, folder: Path, turn_seconds: float) -> list[Wait]:
+    """Each wait reads, then types: the first turn once the prompt is drawn, each later one, and at
+    last the command that ends the session, once the turn before has ended in the transcript."""
+    ended_before = turn_ends(projects, folder)
+
+    def ended(count: int) -> Callable[[], bool]:
+        return lambda: turn_ends(projects, folder) >= ended_before + count
+
+    waits = [Wait(SESSION_READY_SECONDS, turns[0], until=PROMPT_SIGN)]
+    for number, following in enumerate([*turns[1:], EXIT_COMMAND], 1):
+        waits.append(Wait(TYPING_PAUSE_SECONDS, ENTER))
+        waits.append(Wait(turn_seconds, following, done=ended(number), waits_for=f"end of turn {number}"))
+    return waits
+
+
+def _watched_turn(turn: str, watch: Mapping[str, str], saved: Mapping[str, str], turn_seconds: float) -> list[Wait]:
+    """The turn once the prompt is drawn, the watch's keys once its file holds its content, and the
+    command that ends the session once the prompt takes it again. Only a file written after this
+    point counts: an earlier session's file can still say it waits, because a session that ends
+    right after its Escape is not looked at again."""
+    pattern = _with_saved(watch["glob"], saved)
+    content = re.compile(watch["content"])
+    before = _written_at(pattern)
+    seen = f"file {watch['glob']} holding {watch['content']!r}"
+    return [
+        Wait(SESSION_READY_SECONDS, turn, until=PROMPT_SIGN),
+        Wait(TYPING_PAUSE_SECONDS, ENTER),
+        Wait(turn_seconds, watch["then"], done=lambda: _a_file_holds(pattern, content, before), waits_for=seen),
+        Wait(WATCH_SETTLE_SECONDS, EXIT_COMMAND),
+    ]
+
+
+def watch_problem(watch: Any, turns: Sequence[str]) -> str | None:
+    """What is wrong with a session step's ``watch``, or None. It ends the one turn it is for, so a
+    step with a watch has one turn."""
+    if not isinstance(watch, dict):
+        return f"a watch is an object with {', '.join(WATCH_KEYS)}"
+    for key in WATCH_KEYS:
+        if not isinstance(watch.get(key), str) or not watch[key]:
+            return f"a watch needs {key!r} as text"
+    if len(turns) != 1:
+        return "a session step with a watch has one turn"
+    try:
+        re.compile(watch["content"])
+    except re.error as error:
+        return f"the watch's content is no regular expression: {error}"
+    return None
+
+
+def _written_at(pattern: str) -> dict[str, int]:
+    written = {}
+    for path in glob.glob(pattern):
+        try:
+            written[path] = os.stat(path).st_mtime_ns
+        except OSError:
+            continue  # removed between the listing and the look: it is not there before
+    return written
+
+
+def _a_file_holds(pattern: str, content: re.Pattern[str], before: Mapping[str, int]) -> bool:
+    """Whether a file the glob finds, new or written again since ``before``, holds the content."""
+    for path, written in _written_at(pattern).items():
+        if before.get(path) == written:
+            continue
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue  # written or removed between the listing and the read: the next look sees it
+        if content.search(text):
+            return True
+    return False
 
 
 def _last_lines(drawn: str) -> str:
@@ -725,9 +838,16 @@ def run_scenario(
             json.dumps(isolated_machine_config(store, level, location.backend), indent=2) + "\n", encoding="utf-8"
         )
 
-        saved = {"store": str(store)}
+        saved = {"store": str(store), "m2b_home": str(home), "scenario": str(scenario.resolve())}
         environment = dict(environ)
         environment[HOME_VARIABLE] = str(home)
+        # `m2b radar` asks gh for the person's pull requests: in a scenario gh is logged out, so no
+        # name of theirs reaches a transcript; a scenario that needs a pull request brings a stand-in.
+        for name in GITHUB_TOKEN_VARIABLES:
+            environment.pop(name, None)
+        gh_config = sandbox / "gh-config"
+        gh_config.mkdir()
+        environment[GH_CONFIG_VARIABLE] = str(gh_config)
         environment["M2B_CORE_ROOT"] = str(plugin)
         environment["PATH"] = os.pathsep.join([str(plugin / "bin"), environ.get("PATH", "")])
         if level == MODEL:
@@ -803,7 +923,10 @@ def check_invariants(
     - ``{"session_start": "<regex>", "matches": ..., "lacks": ..., "measure": "<regex with one
       group>", "at_most_bytes": n}``: every output of a session-start hook whose command matches, as
       a session's transcript in the scenario's Claude Code folder records it, reached the model whole,
-      holds ``matches``, not ``lacks``, and the part ``measure`` picks out has at most n bytes.
+      holds ``matches``, not ``lacks``, and the part ``measure`` picks out has at most n bytes;
+    - ``{"model_requests_at_most": n, "added_tokens_at_most": m}``: the sessions in the scenario's
+      Claude Code folder made at most n model requests together and added at most m tokens to their
+      contexts (``session_usage``), what a sweep with nothing new may cost.
     """
     problems = []
     for invariant in invariants:
@@ -820,6 +943,8 @@ def _invariant_problem(invariant: Mapping[str, Any], files: Mapping[str, str], s
 
     if "session_start" in invariant:
         return _session_start_problem(invariant, saved)
+    if "model_requests_at_most" in invariant or "added_tokens_at_most" in invariant:
+        return _usage_problem(invariant, saved)
     if "count" in invariant or "at_least" in invariant:
         names = matching(invariant["glob"])
         if "content" in invariant:
@@ -873,6 +998,56 @@ def _sessions_read_problem(expected: Sequence[Mapping[str, str]], saved: Mapping
             return f"no prompt like {wanted} after the ones before; read: {read}"
         position += 1
     return None
+
+
+def session_usage(projects: Path) -> tuple[int, int]:
+    """The model requests the transcripts under ``projects`` record, each counted once by its request
+    id (Claude Code writes a record per content block), and the tokens the contexts grew by, summed
+    over the transcripts: in each, what its last request read, cached or not, less what its first
+    read, plus what the last one wrote. A transcript a scenario brings counts as one of its own."""
+    count, added = 0, 0
+    for path in sorted(projects.rglob("*.jsonl")):
+        requests = _requests_in(path)
+        if requests:
+            ordered = sorted(requests.values())
+            count += len(ordered)
+            added += ordered[-1][1] - ordered[0][1] + ordered[-1][2]
+    return count, added
+
+
+def _requests_in(path: Path) -> dict[str, tuple[str, int, int]]:
+    """Each model request of one transcript by its id: when, what it read and what it wrote."""
+    requests: dict[str, tuple[str, int, int]] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") != "assistant":
+            continue
+        message = record.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("usage"), dict):
+            continue
+        usage = message["usage"]
+        request = str(record.get("requestId") or message.get("id"))
+        read = sum(int(usage.get(key) or 0) for key in USAGE_READ_KEYS)
+        requests.setdefault(request, (str(record.get("timestamp", "")), read, int(usage.get("output_tokens") or 0)))
+    return requests
+
+
+def _usage_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:
+    claude_config = saved.get("claude_config")
+    if claude_config is None:
+        return "no Claude Code folder of the scenario's own at this level"
+    count, added = session_usage(Path(claude_config) / "projects")
+    if count == 0:
+        return "no model request in the scenario's transcripts"
+    over = []
+    if count > invariant.get("model_requests_at_most", count):
+        over.append(f"{count} model requests, at most {invariant['model_requests_at_most']}")
+    if added > invariant.get("added_tokens_at_most", added):
+        over.append(f"{added} tokens added, at most {invariant['added_tokens_at_most']}")
+    return "; ".join(over) or None
 
 
 def _session_start_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:

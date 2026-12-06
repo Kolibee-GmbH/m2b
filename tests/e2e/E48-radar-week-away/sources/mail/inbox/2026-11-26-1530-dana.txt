@@ -1,0 +1,60 @@
+From: Dana Whitfield <dana.whitfield@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>, Kim Lee <kim.lee@acme-ltd.example>
+Date: 2026-11-26T15:30:00+01:00
+Subject: Notes from the design review
+
+<html><body>
+<p>Hi all,</p>
+<p>here are the notes from Tuesday’s design review. We agreed to keep the export format as it is
+for now; Kim’s question about the date columns is settled (“ISO dates everywhere”).</p>
+<blockquote>
+<p>On 25 Nov, Kim Lee wrote:</p>
+<p>“Should the CSV carry ISO dates or the local format?”</p>
+</blockquote>
+<blockquote>
+<p>On 25 Nov, Dana Whitfield wrote:</p>
+<p>“ISO dates everywhere, it’s what the importer expects.”</p>
+</blockquote>
+<p>Item 1: reviewed, no change, nothing open.</p>
+<p>Item 2: reviewed, no change, nothing open.</p>
+<p>Item 3: reviewed, no change, nothing open.</p>
+<p>Item 4: reviewed, no change, nothing open.</p>
+<p>Item 5: reviewed, no change, nothing open.</p>
+<p>Item 6: reviewed, no change, nothing open.</p>
+<p>Item 7: reviewed, no change, nothing open.</p>
+<p>Item 8: reviewed, no change, nothing open.</p>
+<p>Item 9: reviewed, no change, nothing open.</p>
+<p>Item 10: reviewed, no change, nothing open.</p>
+<p>Item 11: reviewed, no change, nothing open.</p>
+<p>Item 12: reviewed, no change, nothing open.</p>
+<p>Item 13: reviewed, no change, nothing open.</p>
+<p>Item 14: reviewed, no change, nothing open.</p>
+<p>Item 15: reviewed, no change, nothing open.</p>
+<p>Item 16: reviewed, no change, nothing open.</p>
+<p>Item 17: reviewed, no change, nothing open.</p>
+<p>Item 18: reviewed, no change, nothing open.</p>
+<p>Item 19: reviewed, no change, nothing open.</p>
+<p>Item 20: reviewed, no change, nothing open.</p>
+<p>Item 21: reviewed, no change, nothing open.</p>
+<p>Item 22: reviewed, no change, nothing open.</p>
+<p>Item 23: reviewed, no change, nothing open.</p>
+<p>Item 24: reviewed, no change, nothing open.</p>
+<p>Item 25: reviewed, no change, nothing open.</p>
+<p>Item 26: reviewed, no change, nothing open.</p>
+<p>Item 27: reviewed, no change, nothing open.</p>
+<p>Item 28: reviewed, no change, nothing open.</p>
+<p>Item 29: reviewed, no change, nothing open.</p>
+<p>Item 30: reviewed, no change, nothing open.</p>
+<p>Item 31: reviewed, no change, nothing open.</p>
+<p>Item 32: reviewed, no change, nothing open.</p>
+<p>Item 33: reviewed, no change, nothing open.</p>
+<p>Item 34: reviewed, no change, nothing open.</p>
+<p>Item 35: reviewed, no change, nothing open.</p>
+<p>Item 36: reviewed, no change, nothing open.</p>
+<p>Item 37: reviewed, no change, nothing open.</p>
+<p>Item 38: reviewed, no change, nothing open.</p>
+<p>Item 39: reviewed, no change, nothing open.</p>
+<p>Item 40: reviewed, no change, nothing open.</p>
+<p>No action needed from anyone; this is for the record.</p>
+<p>Dana</p>
+</body></html>

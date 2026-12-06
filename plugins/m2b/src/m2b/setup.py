@@ -311,6 +311,11 @@ def _machine_config(
             executables[name] = found
         elif name not in executables:
             result.missing_executables.append(name)
+    # gh is optional: recorded where found, so the radar reads pull requests in a run whose PATH is
+    # short, and never reported missing, since m2b works without it.
+    gh = answers.executables.get("gh") or executables.get("gh") or shutil.which("gh", path=environ.get("PATH"))
+    if gh:
+        executables["gh"] = gh
     raw["executables"] = executables
     answered = {"model": answers.curation_model, "read_sessions": answers.read_sessions}
     chosen = {key: value for key, value in answered.items() if value is not None}

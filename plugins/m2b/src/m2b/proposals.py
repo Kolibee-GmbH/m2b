@@ -44,7 +44,8 @@ before a session could hand in would show a handed-in proposal as said or under 
 not know and write it back without who proposed it and without the tool; one before a lesson or a
 project could be proposed would leave such a proposal out and write the file back without it.
 Fields added to a lesson since (``unless``, ``unsure``) raise no format: an m2b before them shows
-the lesson and writes it back without them, which loses a hint, never a proposal.
+the lesson and writes it back without them, which loses a hint, never a proposal. So does a
+commitment's ``who``.
 
 A project is proposed by code, not by a model (``project_proposals``): a repository the person
 worked in on two days that has no topic. Its quote is the repository's addresses, its source
@@ -87,6 +88,7 @@ from m2b.glean import (
 )
 from m2b.notes.characters import can_be_written
 from m2b.notes.layout import STATE
+from m2b.radar.entries import name_of
 from m2b.store.base import Store
 
 PROPOSALS_FILE = f"{STATE}/core/proposals.json"
@@ -151,6 +153,8 @@ class Entry:
     lesson: LessonPart | None = None
     # For a pointer: the file in its repository and the repository's addresses.
     pointer: PointerPart | None = None
+    # For a commitment: the other side, as its quote names them.
+    who: str | None = None
 
 
 @dataclass(frozen=True)
@@ -338,6 +342,7 @@ def add(current: Proposals, found: Sequence[Said], now: datetime.datetime) -> Ad
             said.by,
             proposal.lesson,
             proposal.pointer,
+            proposal.who,
         )
         counts = _counted(counts, proposal.kind, "proposed")
         added += 1
@@ -501,7 +506,9 @@ def _entry(value: object) -> Entry | None:
     pointer = _pointer_of(value.get("pointer"))
     if (kind == POINTER) != (pointer is not None):
         return None
-    return Entry(kind, text, quote, day, state, since, topic, due, source, tool, by, lesson, pointer)
+    # A hint only: one not in the form is left out, and the proposal stays.
+    who = name_of(value.get("who"))
+    return Entry(kind, text, quote, day, state, since, topic, due, source, tool, by, lesson, pointer, who)
 
 
 def _pointer_of(value: object) -> PointerPart | None:
@@ -587,6 +594,8 @@ def _as_json(entry: Entry) -> dict[str, Any]:
         written["tool"] = entry.tool
     if entry.by is not None:
         written["by"] = entry.by
+    if entry.who is not None:
+        written["who"] = entry.who
     if entry.lesson is not None:
         written["lesson"] = {
             "kind": entry.lesson.kind,

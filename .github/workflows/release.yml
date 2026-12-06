@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        claude: ['2.1.319', latest]
+        claude: ['2.1.326', latest]
     name: install from the zip (claude ${{ matrix.claude }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10

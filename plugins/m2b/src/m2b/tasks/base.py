@@ -100,6 +100,21 @@ class Tasks(ABC):
         """Replaces the notes; Apple Reminders refuses this for a completed task, so reopen it first."""
 
     @abstractmethod
+    def rename(self, task_id: str, title: str) -> None:
+        """Gives an open task a new title, one non-empty line; its id, notes and day stay.
+
+        A completed task raises ``TaskStateError``: Apple Reminders edits open reminders only.
+        """
+
+    @abstractmethod
+    def set_due(self, task_id: str, due: Due | None) -> str:
+        """Gives an open task a new day, or none, and returns the id it has afterwards.
+
+        Apple Reminders cannot change a day in place, so there the task is added anew with the same
+        title and notes and the old one deleted: the id changes. A completed task raises ``TaskStateError``.
+        """
+
+    @abstractmethod
     def complete(self, task_id: str) -> None: ...
 
     @abstractmethod

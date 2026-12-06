@@ -198,16 +198,16 @@ export function taskLine(ui: Pick<ElementTable, 'Box' | 'Text'>, task: BandDueTa
 }
 
 /**
- * A tab of a row: `turn` is the press that shows its view, null for a tab beside the six whose view
+ * A tab of a row: `turn` is the press that shows its view, null for a tab beside the seven whose view
  * is shown, which nothing reads again. `isShown` marks the tab of the view below, `hotkey` is the
  * letter that presses it while the pane holds the keyboard.
  */
 export type Tab = { label: string; turn: { key: string; onPress: () => void } | null; isShown: boolean; hotkey: string | null }
 
 /**
- * A row of tabs above a view. The one shown is marked: one of the six is a button in the accent,
+ * A row of tabs above a view. The one shown is marked: one of the seven is a button in the accent,
  * which reads its view again and takes the focus after a turn, so the focus is the one mark there;
- * a tab beside the six is text, bold and underlined so it reads without color. Every other tab is
+ * a tab beside the seven is text, bold and underlined so it reads without color. Every other tab is
  * a dim button that turns to its view. The row breaks between tabs where it is too narrow.
  */
 export function tabRow(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, tabs: readonly Tab[]) {

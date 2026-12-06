@@ -1,0 +1,7 @@
+{
+ "store_files": {
+  "memory/MEMORY.md": "# Memory\n\n## Facts\n\n### Acme portal (acme-portal)\n- Repository: github.com/acme/portal (acme-portal.md)\n\n## Current\n",
+  "profile.json": "{\n  \"version\": 1,\n  \"owner\": \"Alex\",\n  \"language\": \"en\"\n}\n",
+  "store.json": "{\n  \"format\": 3,\n  \"tasks\": {\"backend\": \"markdown\"},\n  \"curating_machine\": \"sb-test-e2e\",\n  \"journal_since\": \"2026-11-01\"\n}\n"
+ }
+}

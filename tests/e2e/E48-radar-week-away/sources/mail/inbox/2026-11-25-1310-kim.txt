@@ -1,0 +1,8 @@
+From: Kim Lee <kim.lee@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-25T13:10:00+01:00
+Subject: Re: Budget sheet
+
+Thanks Alex, got it, that is all I needed.
+
+Kim

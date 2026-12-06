@@ -25,6 +25,9 @@ FACTS_HEADING = "## Facts"
 CURRENT_HEADING = "## Current"
 # What a session reads above a topic's current items; in the file they stand under ``## Current``.
 CURRENT_IN_TOPIC = "#### Current"
+# Below a topic in a session, never in the file: the topic's open entries of the radar, which are
+# neither its facts nor its current items.
+RADAR_IN_TOPIC = "#### Radar"
 _TOPIC_SECTIONS = (FACTS_HEADING, CURRENT_HEADING)
 
 # The characters a topic's name may have: lint reports a heading with a longer one, and a
@@ -242,6 +245,8 @@ def topic_fact_files(block: TopicBlock) -> tuple[list[tuple[str, str | None]], l
     current: list[str] = []
     under_current = False
     for line in (line.rstrip("\r") for line in block.text.split("\n")):
+        if line == RADAR_IN_TOPIC:
+            break
         if line == CURRENT_IN_TOPIC:
             under_current = True
         elif line.startswith("- ") and under_current:

@@ -1,0 +1,10 @@
+From: Kim Lee <kim.lee@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-27T08:40:00+01:00
+Subject: Onboarding checklist
+
+Alex,
+
+can you review the onboarding checklist before Monday? It is in the shared folder.
+
+Kim

@@ -48,6 +48,7 @@ There are two spellings, and they are two different things:
 | `/m2b:capture` | captures a note, a task, a file you name with its path or a calendar entry; saying "remember ..." does the same |
 | `/m2b:search` | searches archive, memory and inbox in full text |
 | `/m2b:todos` | open tasks by due date, and today's events; ticks a task you say is done |
+| `/m2b:radar` | sweeps the radar: reads the sources `radar/sources.md` lists from where the last sweep stopped, adds what you promised, what waits on you and what you wait on, closes the waits that came, and shows the radar; reads only, never sends or moves anything in a source |
 | `/m2b:rediscover` | brings one or a few old notes back into view |
 | `/m2b:worklog-setup` | sets up the worklog add-on on the curating machine; `/m2b:worklog-setup remove` turns it off and takes its parts out again ([Worklog](addons/worklog.md)) |
 
@@ -124,9 +125,35 @@ so does the mark `○` before it in the m2b pane's tab `Tasks`.
 | `m2b tasks drop <id>` | marks a task dropped and completes it; for a candidate this is the "no" |
 | `m2b tasks delete <id>` | deletes a task |
 | `m2b tasks notes <id> <notes>` | replaces a task's notes |
+| `m2b tasks rename <id> <title>` | gives an open task of yours a new title |
+| `m2b tasks due <id> <day>` | gives an open task of yours a new day (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or `none`) and prints its id, which with Apple Reminders is a new one |
 | `m2b calendar list [--writable] [--json]` | the calendars, or only those an event can be added to |
 | `m2b calendar events [--from <day>] [--to <day>] [--json]` | the events of some days, today without options |
 | `m2b calendar add --calendar <name> --title <title> --start <start> [--end <end>] [--all-day] [--json]` | creates an event in the calendar you name |
+
+### The radar
+
+The radar holds what you promised (`promise`), what waits on you (`ask`) and what you wait on
+(`wait`), each entry with the words it stands on. Its id comes from its kind and those words, so
+the same words read twice are one entry.
+
+| Command | What it does |
+|---|---|
+| `m2b radar [--topic <topic>] [--json]` | the open entries in three lists per topic, `You promised`, `Waits on you`, `You wait on`, with the sessions on this machine that wait on you and the pull requests that wait on your review under `Waits on you` and your own open pull requests under `You wait on`, each under the topic whose `Repository:` line names its repository (read with `gh`; `radar.github` turns that off), then the sources not read and why (`github` with `gh not found`, `gh not logged in`, `gh failed` or `turned off`); a request names the sources not yet read past it, where you may have answered |
+| `m2b radar list [--include-closed] [--json]` | the open entries with their ids |
+| `m2b radar add --kind <kind> --who <who> --text <text> --quote <words> (--source <source> --at <time> \| --capture <file>) [--topic <topic>] [--due <day>] [--follow-up <day>] [--same-as <id> \| --new] [--json]` | adds an entry and prints its id; the same words again print the id of the entry that has them. An open entry of the same kind with the same person from the same day is refused with `exists as <id>`: add the words to it with `--same-as <id>`, or a new entry with `--new`. `--confirmed` in place of `--quote` adds one on your yes, refused inside Claude Code. A promise with `--due` gets its task, or is linked to the open task whose capture holds its words; with `--capture` an entry from a capture of the inbox, as the filing does where `radar.add` is on: source `capture`, the capture's `created` as its time, refused where the words do not stand in the capture or it is a worklog note |
+| `m2b radar close <id> --outcome <what became of it> [--evidence <words> --evidence-at <time>]` | closes an entry and completes its task; refused without an outcome, and inside Claude Code. A task you tick or drop closes its entry at the next read |
+| `m2b radar reopen <id>` | undoes a close |
+| `m2b radar edit <id> [--text] [--who] [--topic] [--due] [--follow-up]` | changes an entry; when the words were written and the words stay |
+| `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came and that were not held against their source since, or that were not held against it for three days |
+| `m2b radar held <id> [--at <time>]` | notes that an open wait was held against its source and is still open |
+| `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`, `capture`) |
+| `m2b radar checked <source>... --until <time> [--outgoing-until <time>] [--show]` | moves how far each source was read forward, never back; `now` is the moment it runs; `--show` shows the radar after |
+| `m2b radar sweep` | what a sweep starts from, as JSON in one answer: the time now, the sources with how far each was read, and the waits to hold against their source |
+| `m2b radar from-session -` | one call of a session's tool, as JSON on standard input: adds an entry on words that stand in the session, typed, pasted or in a tool's result, or on your yes, and closes one with the words that show it; off until `radar.add` is on, at most 10 entries a session |
+
+`--source` of an entry is a heading of `radar/sources.md` as `m2b radar sources` writes it, or a
+built-in source.
 
 ### Curation
 

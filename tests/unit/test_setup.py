@@ -155,6 +155,20 @@ class NewStoreTest(SetupTest):
         self.assertIsNone(result["take_over"])
         self.assertIn("store.json", result["written"])
 
+    def test_gh_is_recorded_where_found_and_never_named_as_missing(self) -> None:
+        """Covers: B336"""
+        code, result, err = self.apply(self.answers())
+
+        self.assertEqual(code, cli.EXIT_OK, err)
+        self.assertNotIn("gh", load_machine_config(self.machine).executables)
+        # As a word: a temporary folder's random name can hold the letters.
+        self.assertNotRegex(json.dumps(result), r"\bgh\b")
+
+        gh = self.fake_program("gh", "fake_gh.py", self.gh_state)
+        self.apply(self.answers())
+
+        self.assertEqual(load_machine_config(self.machine).executables["gh"], gh)
+
     def test_a_second_run_with_the_same_answers_changes_no_file(self) -> None:
         """Covers: B66"""
         self.apply(self.answers())

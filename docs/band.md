@@ -208,7 +208,7 @@ pane's input sees it ([SECURITY.md](../SECURITY.md#what-you-type-into-the-pane))
 ([Noting without the model](#noting-without-the-model)) and four parts below that. (`/m2b` alone is not this command: Claude Code runs the skill
 `/m2b:m2b` for it, which asks the model what m2b is.)
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Radar, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
 
 As text, another session:
 
@@ -375,7 +375,7 @@ got the topic may have changed them, and the view says so. A fact whose line nam
 is a row you press, ending in `›`, that opens the file as a fact in the tab `Facts` does, under a
 tab beside the topic's; the topic's tab leads back to the lines as they were drawn, with the focus
 on that fact. A current item is its words and since when it holds, and a row that opens the note
-it rests on ([What m2b knows](#what-m2b-knows)). The topic stands under a seventh tab
+it rests on ([What m2b knows](#what-m2b-knows)). The topic stands under an eighth tab
 that bears its name while the pane shows it; the tab `Overview`, Escape or `/m2b-pane` lead
 [back](#back-to-the-start-view).
 
@@ -463,7 +463,7 @@ machine and the folders m2b is left out of: each shows its value, marked, and be
 command that changes it (`change: m2b curate take-over`).
 
 **About this setup** is one row: the button `23 settings` and beside it `that only inform or are
-changed by a command`. A press on it turns the view to that group alone, under a seventh tab that
+changed by a command`. A press on it turns the view to that group alone, under an eighth tab that
 bears its title: each setting as its title with its value, and below it what changes it, the
 command, the setup skill, where it is edited by hand, or that m2b keeps it.
 
@@ -486,13 +486,13 @@ sets nothing, the tab `Overview` above the first setting or the row of `About th
 the last, so Enter pressed once more never sets a value. After a press on that row it is on the
 tab `Settings`. Escape hands the keyboard back to the prompt.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-settings, fourteen Tabs put the focus on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the seventh tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-settings, seventeen Tabs put the focus on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-settings`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
-Ten settings are switches: `curation.read_sessions`, `curation.paused`,
+Twelve settings are switches: `curation.read_sessions`, `curation.paused`,
 `curation.run_after_answers`, `curation.git_commit`,
-`band.place`, `band.due_tasks`, `band.topics`, `sessions.propose`, `curation.model` and your
+`band.place`, `band.due_tasks`, `band.topics`, `sessions.propose`, `radar.github`, `radar.add`, `curation.model` and your
 `language`. Their
 values are the buttons. A press on one writes nothing for five seconds: where the values stood
 is `undo` and what the press does, as after keep and drop.
@@ -514,14 +514,15 @@ written, and the list is read again when it has ended. Every other setting is sh
 command or the skill that changes it; this view has no field to type into and changes no path, no
 program and no time limit.
 
-`sessions.propose`, titled `Sessions hand in proposals`, is the one switch a session's shell
-does not turn on: the command refuses where `CLAUDECODE` is set, as Claude Code sets it there. A
-press on its `on` does turn it on. Where the pane is drawn in a terminal, in the desktop app or
+`sessions.propose`, titled `Sessions hand in proposals`, and `radar.add`, titled `Sessions add to
+the radar`, are the two switches a session's shell does not turn on: the command refuses where
+`CLAUDECODE` is set, as Claude Code sets it there. A press on its `on` does turn either on. Where the pane is drawn in a terminal, in the desktop app or
 in VS Code, `on` is a button, below a line that says so, and the press waits its five seconds
 like every other; the band then runs the command with that variable empty, for this one press
 and no other. In the mobile app, and on a surface the band does not know, `on` is text and no
 button, and the line names the command for a terminal of your own. On every surface the setting
-says that every machine sharing the store needs an m2b that knows handing in; where it is on,
+of handing in says that every machine sharing the store needs an m2b that knows handing in; where
+one is on,
 `off` is a button, and a line says that a session gets the tool when it starts or its plugins
 are reloaded. Nothing checks who made a press: what it rests on, and what it does not hold
 against, is in [Security](../SECURITY.md#what-a-session-hands-in).
@@ -581,21 +582,21 @@ click may not reach it: `open` in the band shows the pane with its buttons.
 ### The tabs
 
 One row of tabs stands above every view of the pane, always in this order: `Overview`, the view
-the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Facts`; `Settings`. The tab of the
+the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Radar`; `Facts`; `Settings`. The tab of the
 view you look at is drawn in the accent, and a press on it reads that view again, the open tasks
 or the facts as they are now; every other turns the pane to its view. While the pane holds the
-keyboard, each of the six has its first letter as its key: `o`, `p`, `r`, `t`, `f`, `s`. A letter
+keyboard, each of the seven has a letter as its key, its first but for `Radar`: `o`, `p`, `r`, `t`, `a`, `f`, `s`. A letter
 typed into a field of the pane is typed there and turns nothing; no other tab and no other
 button has a letter. A topic's
 lines, a fact's file, a note a current item rests on, the hits of a search and the settings of
-`About this setup` stand under a seventh tab, which
-is there only while the pane shows them. A note or a document a fact rests on stands under an
-eighth, beside the seventh, which then bears the fact's file and leads back to it; a fact's file
-opened from a topic's lines stands under an eighth too, beside the seventh, which then bears the
+`About this setup` stand under an eighth tab, which
+is there only while the pane shows them. A note or a document a fact rests on stands under a
+ninth, beside the eighth, which then bears the fact's file and leads back to it; a fact's file
+opened from a topic's lines stands under a ninth too, beside the eighth, which then bears the
 topic's name and leads back to its lines. A fact's file, while its view is shown, has a tab that is
-a button in the accent, as the shown one of the six is: a press on it reads the file again, and
+a button in the accent, as the shown one of the seven is: a press on it reads the file again, and
 the band its counts, so you see what became of [its editing copy](#what-m2b-knows). Every other
-tab beside the six, while its view is shown, is its name alone and no button. No view has a
+tab beside the seven, while its view is shown, is its name alone and no button. No view has a
 button that leads back: the tabs are the one way from a view to another. `Tasks` and `Facts` have
 no command of their own; their tabs open them. Where the pane is too narrow for the row, it breaks
 between two tabs.
@@ -611,11 +612,36 @@ nothing for five seconds and turns the row into `[ undo ] completing` with the t
 keep does; then, if the task is still open in your list, it is ticked, the tab reads the list
 again and the band its counts. A task another session ticked or dropped in those seconds is left
 alone, and the row says so. Where your task list
-refuses, the row stays and says why. A task file m2b cannot read is named above the groups, under
+refuses, the row stays and says why.
+
+After the title stands `change`. A press opens below the row a field `title` with the title in it,
+and below that the days `today`, `tomorrow`, `in a week` and `no day`; `close` takes the place of
+`change` and closes them again. Enter in the field renames the task, a day moves it to that day:
+each writes nothing for five seconds (`[ undo ] renaming`, `[ undo ] moving to tomorrow`), then
+calls `m2b tasks rename` or `m2b tasks due` if the task is still open, and the tab reads the list
+again. Undo gives the title you typed back into the field. With Apple Reminders a task that moves
+to another day is added anew and gets a new id; the tab shows it as before. A task file m2b cannot read is named above the groups, under
 `Not listed`, and the other tasks stand below it. The review, the memory candidates and the questions are not
 here: they wait under "Waits for you" in the overview. The titles are held by the pane alone, for
 as long as the tab is shown, and never in the session's state, which other plugins can read.
 
+
+### What you promised, what waits on you
+
+The tab `Radar` shows the radar, read with `m2b radar --json` the moment you turn the
+pane to it, in three parts: `You promised`, `Waits on you` and `You wait on`, a part with nothing
+in it left out, then under `Not read` each source that was not read and why. An entry is the
+person and what it is about, then in the quiet color its day (`due 2030-03-08`, `follow up
+2030-03-01`) and its topic, and `close`. A session that waits on you and a pull request that waits
+on your review stand under `Waits on you`, your own pull requests under `You wait on`, without a
+button: what ends them is the session or GitHub.
+
+A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
+Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with
+those words if it is still open, as your own press in a terminal would (`m2b radar close`), and the
+tab reads the radar again; a promise's task is completed with it. Undo gives the words back into
+the field; an outcome of blanks closes nothing. Who and what are held by the pane alone, for as
+long as it shows the tab.
 ### What m2b knows
 
 The tab `Facts` shows what m2b knows, read with `m2b distillate topics --json` the moment you
@@ -628,7 +654,7 @@ session" does, with the focus on the tab `Facts`, which leads back.
 Above the two parts stands a field `search`, also while the distillate is read and where it could
 not be. Type what to look for and press Enter: the store is searched as
 [`/m2b-search`](#the-whole-review-and-search-in-a-pane) searches it, with `searching…` below the
-field meanwhile. Hits turn the pane to the search's view under the seventh tab `Search`, with the
+field meanwhile. Hits turn the pane to the search's view under the eighth tab `Search`, with the
 focus on the tab `Facts`, which leads back to the field with your text as it was. No hit says
 `no hits for <text>` below the field, a search m2b could not make says why in the error color, and
 the pane stays on `Facts`. Until Enter, what you type is in no state another plugin reads; the
@@ -712,7 +738,7 @@ name is not drawn in the line.
  2026-11-10)
 ```
 
-The press opens the note, document or picture in the same view under a seventh tab, which reads
+The press opens the note, document or picture in the same view under an eighth tab, which reads
 `note` while m2b reads it and then what it is and its day, or a document's or a picture's
 original file name. No fact file
 stands above it: the tab `Facts` leads back, and from a topic's lines the tab the topic was
@@ -890,7 +916,7 @@ curate, the line names the machine whose run the answers wait for
 (`1 answer waits for the next curation run on tower-1, which files what you kept`) and there is
 no button.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Six Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Seven Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-answers`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
@@ -985,6 +1011,16 @@ asking for any text. To let every note run without asking, put `mcp__m2b__note` 
 mode Claude Code keeps its own verdict; where an application embedding Claude Code answers the
 asks itself, it still does.
 
+The mod answers a call of its tools only after Claude Code's permission check: a call the check
+refuses reaches no `m2b` command, and one it asks about writes or searches only once you said yes.
+Where nobody can be asked, as in a headless run under `dontAsk`, a note in other words than yours is
+refused, and the model can still note through the `capture` skill. In auto mode Claude Code's
+classifier answers the ask in your place: asked to save the line of a file as a note, a session
+there wrote it without a dialog. The mod reads your rules for the skills' commands through a check of
+the Bash tool, so in a session started without Bash (`--tools` that leaves it out) every call of the
+note, search and propose tools asks, and under `dontAsk` is refused: a rule it cannot read is not
+taken as an allow.
+
 Letting the call run also means that nothing else is asked about it: not the classifier of auto
 mode, not a `PermissionRequest` hook of yours, and not a person. An organization that allows only
 its managed rules (`allowManagedPermissionRulesOnly`) is not visible to the mod; such an
@@ -1036,10 +1072,38 @@ still has the tool, and the command refuses. In a curation run the tool does not
 
 **Permission.** A call runs without a question, as a search does, under the same conditions: no
 rule, hook, setting or organization limit decided otherwise. A rule for the tool's name
-(`mcp__m2b__propose`, or `mcp__m2b` for all three) applies, and so does a rule you set for the
-command: with `Bash(m2b proposals:*)` in `permissions.ask` or `deny`, the tool asks or is refused.
-That pattern also covers `m2b proposals keep` and `drop`, so an `ask` rule meant for those makes
-every call of the tool ask.
+(`mcp__m2b__propose`, or `mcp__m2b` for all of m2b's tools) applies, and so does a rule you set for
+the command: with `Bash(m2b proposals:*)` in `permissions.ask` or `deny`, the tool asks or is
+refused. That pattern also covers `m2b proposals keep` and `drop`, so an `ask` rule meant for those
+makes every call of the tool ask.
+
+Where `radar.add` is on too, the tool offers three kinds, without `commitment` and without `due`:
+what you promised someone goes to the radar. A commitment the reading of your sessions proposed
+and you keep goes there too.
+
+## Adding to the radar, a tool you turn on
+
+With `radar.add` set to `true` in the machine config
+([Configuration](configuration.md#configjson-this-machine)), the mod gives the model one more tool:
+
+| Tool | Runs | Takes |
+|---|---|---|
+| `mcp__m2b__radar` | `m2b radar from-session -`, one JSON object on standard input | `action` `add`: `kind` (`promise`, `ask` or `wait`), `who`, `text`, `quote`, optionally `topic`, `due`, `follow_up`; `action` `close`: `id`, `outcome`, `evidence`; on either, `confirmed: true` with your yes in place of the words |
+
+The model calls it by itself, beside the task, when the session shows a promise of yours, a
+request to you or something you wait on, in what you typed or pasted or in what it read for you.
+The mod adds the session's id and passes on only the tool's fields; the command checks the rest
+([Commands](commands.md#the-radar)): the words stand in the session, never only in Claude's own
+answer, a session adds ten at most, and a session that worked where m2b does not read adds
+nothing. Where the words do not stand, the tool's answer tells the model to ask you, and with your
+yes it calls again with `confirmed: true`. Only the main conversation adds. The mod reads the
+setting when a session starts, as for handing in.
+
+**Permission.** A call without `confirmed` runs without a question, as a proposal is handed in,
+under the same rules, and a rule you set for `Bash(m2b radar:*)` holds for it. A call with
+`confirmed: true` is put to you every time, also where a rule would let it run: the yes is yours to
+give. A deny stands, your rule for the command among them; where nobody can be asked, in a session
+without a person, the call is refused, and so is a yes from a subagent.
 
 ## The status line
 
@@ -1065,6 +1129,9 @@ the installed m2b, as when Claude Code runs it from a checkout, says nothing.
 
 - m2b set up on the machine, and the launcher `~/.local/bin/m2b`, which m2b writes at the first
   session start after setup.
+- Claude Code 2.1.326 or newer. The band hooks the moment after Claude Code's permission check
+  (`tool.run`), which 2.1.326 is the first to have; an older Claude Code does not load the band at
+  all, and `m2b doctor` names that beside mods switched off.
 - Mods on in Claude Code. The band is a mod, a module Claude Code loads with the plugin. Two
   different things can keep it out:
   - **Mods off, hooks on.** A session that started without network access can save Claude Code's
@@ -1120,7 +1187,13 @@ for one where an app starts Claude Code without the access to Reminders your ter
 However many turns end while `m2b` is slow, at most one more refresh waits.
 That folder holds titles, findings and the proposals with the words they stand on, so m2b keeps it readable by
 you only. At each session start
-it writes `~/.local/state/m2b/band-seen.json`, which `m2b doctor` reads. That you closed the pane
+it writes `~/.local/state/m2b/band-seen.json`, which `m2b doctor` reads. Every 30 seconds and at the
+end of each of your turns it looks at what the session does, and where that changed it writes
+`~/.local/state/m2b/sessions/<session id>.json` for `m2b radar`: the session's folder, whether it
+works, waits on you (and on what) or is idle, since when, and the last 300 characters of its last
+answer. A Claude Code whose session info holds no state gets no such file, and the band runs as
+before: measured with a real session that waits on a permission prompt, 2.1.334 writes it and
+2.1.332 does not. That you closed the pane
 beside the chat by hand is one value, `paneClosedByHand`, in the store Claude Code keeps for the
 plugin under its own configuration folder. Apart from keep, drop, `ok` and a task's mark, which
 change that one task in your task list (with the `markdown` backend, its file in `tasks/` of the

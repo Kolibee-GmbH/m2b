@@ -14,9 +14,11 @@ code, before anything else: no model step may write there.
 
 A kept proposal goes the same way: the capture first, marked ``from_proposal``, then the
 proposals file, then the answer file. A commitment that names its day gets its follow-up task with
-the capture; a project is the capture the owner's "keep this project" makes (``project_capture``),
-a pointer a capture of its line with its repository;
-any other proposal is a plain capture, and the filing decides what it becomes. Kept or
+the capture, unless the radar tool is offered on the machine that curates (``radar.add``): there a
+kept commitment is a promise on the radar, linked to its one task (``radar.task_link``), and no
+capture, so a promise has one place whichever way it came. A project is the capture the owner's
+"keep this project" makes (``project_capture``), a pointer a capture of its line with its
+repository; any other proposal is a plain capture, and the filing decides what it becomes. Kept or
 dropped, the proposal stays known to the proposals file, so the next reading does not bring it
 back.
 
@@ -49,6 +51,8 @@ from m2b.notes import frontmatter as keys
 from m2b.notes.frontmatter import Note, NoteFormatError
 from m2b.notes.layout import CORPUS, INBOX
 from m2b.notes.names import NoteName
+from m2b.radar import task_link
+from m2b.radar.entries import PROMISE, QUOTED, SESSION, SOMEONE, Entry, Radar, RadarError
 from m2b.store.base import Store, StoreError
 from m2b.tasks import markers
 from m2b.tasks.base import Task, Tasks, TasksError, UnconfirmedTaskError
@@ -65,6 +69,8 @@ _EVER = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
 @dataclass
 class HarvestReport:
     captured: list[str] = field(default_factory=list)
+    # The radar entries kept commitments became, by id.
+    promises: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     lessons: list[str] = field(default_factory=list)
@@ -94,8 +100,10 @@ def harvest(
     now: datetime.datetime | None = None,
     report: HarvestReport | None = None,
     machine_id: str | None = None,
+    radar: bool = False,
 ) -> HarvestReport:
-    """Settles the candidates, then the answers to proposals.
+    """Settles the candidates, then the answers to proposals; with ``radar`` (the radar tool is
+    offered here) a kept commitment becomes a promise on the radar.
 
     The answers hardly need the task list, so they are settled also when the candidates fail, for
     example over a task list that is out of reach. That failure stays the one raised; what stops
@@ -112,11 +120,11 @@ def harvest(
         _harvest_candidates(store, tasks, prefix, now, report)
     except Exception:
         try:
-            _settle_proposals(store, tasks, now, report, machine_id)
+            _settle_proposals(store, tasks, now, report, machine_id, radar)
         except Exception as error:
             report.problems.append(f"the answers to proposals were not settled ({error}); the next run settles them")
         raise
-    _settle_proposals(store, tasks, now, report, machine_id)
+    _settle_proposals(store, tasks, now, report, machine_id, radar)
     return report
 
 
@@ -192,7 +200,12 @@ def _oldest(items: list[Task], gone: list[str], entries: dict[str, candidates.En
 
 
 def _settle_proposals(
-    store: Store, tasks: Tasks, now: datetime.datetime, report: HarvestReport, machine_id: str | None = None
+    store: Store,
+    tasks: Tasks,
+    now: datetime.datetime,
+    report: HarvestReport,
+    machine_id: str | None = None,
+    radar: bool = False,
 ) -> None:
     """Settles the answers to proposals; what stops it is a problem for the review, and the answers wait."""
     try:
@@ -247,10 +260,9 @@ def _settle_proposals(
                     settled.append(key)
                     lessons_kept = True
             elif key in earlier.ids or earlier.certain:
-                if key not in earlier.ids:
-                    _capture_proposal(store, tasks, key, entry, now, report)
-                current = proposals.settled(current, key, proposals.KEPT, now)
-                settled.append(key)
+                if key in earlier.ids or _write_kept(store, tasks, key, entry, now, report, radar):
+                    current = proposals.settled(current, key, proposals.KEPT, now)
+                    settled.append(key)
     finally:
         if current != kept:
             proposals.save(store, current)
@@ -427,6 +439,81 @@ def _capture_proposal(
     report.captured.append(result.path)
     if result.notice:
         report.problems.append(f"{result.path}: {result.notice}")
+
+
+def _write_kept(
+    store: Store,
+    tasks: Tasks,
+    key: str,
+    entry: proposals.Entry,
+    now: datetime.datetime,
+    report: HarvestReport,
+    radar: bool,
+) -> bool:
+    """Writes what a kept proposal becomes; False where it waits for the next run."""
+    if radar and entry.kind == COMMITMENT:
+        # The entry's id comes from its words, so a rerun after a crash finds it again.
+        return _promise_from_proposal(store, tasks, entry, report)
+    _capture_proposal(store, tasks, key, entry, now, report)
+    return True
+
+
+def _promise_from_proposal(store: Store, tasks: Tasks, entry: proposals.Entry, report: HarvestReport) -> bool:
+    """Adds a kept commitment to the radar as a promise and gives it its task; False where the radar
+    cannot take it, and the answer waits for the next run.
+
+    The quote was checked against the session when the proposal was made, so the entry is
+    ``quoted``. Its time is the start of the day the words were said, the hour being unknown. Its
+    ``who`` is the one the reading found in the quote, else ``someone``. An open promise whose words
+    hold the quote, or the quote theirs, is the same promise said in a longer or shorter stretch,
+    unless it names another person: it stays the one entry and takes the name and the day where it
+    had none. The same words as an entry the tool
+    added are that entry, which keeps its ``who``. ``new`` passes the check for a second wording
+    (same kind, same person, same day): entries from proposals often share the ``who`` ``someone``,
+    so that check would take two promises of one day for one.
+    """
+    radar = Radar(store)
+    try:
+        known = radar.open_holding(PROMISE, entry.quote, entry.who)
+        if known is not None:
+            radar.name_who(known.id, entry.who or SOMEONE)
+            if known.due is None and entry.due is not None:
+                radar.edit(known.id, due=entry.due)
+            filed = radar.get(known.id)
+    # An entry of the same words not downloaded to this machine waits like one that cannot be written.
+    except (RadarError, StoreError, ValueError) as error:
+        report.problems.append(
+            f"the commitment you kept waits for the next run, the radar did not take it: {entry.text} ({error})"
+        )
+        return False
+    if known is not None:
+        task_link.link(store, tasks, filed)
+        report.promises.append(known.id)
+        return True
+    promise = Entry(
+        id="",
+        kind=PROMISE,
+        who=entry.who or SOMEONE,
+        text=entry.text,
+        source=SESSION,
+        at=datetime.datetime(entry.day.year, entry.day.month, entry.day.day).astimezone(),
+        level=QUOTED,
+        quotes=(entry.quote,),
+        due=entry.due,
+    )
+    try:
+        added = radar.add(promise, new=True)
+        filed = radar.get(added.id)
+    # An entry of the same words not downloaded to this machine waits like one that cannot be written.
+    except (RadarError, StoreError, ValueError) as error:
+        report.problems.append(
+            f"the commitment you kept waits for the next run, the radar did not take it: {entry.text} ({error})"
+        )
+        return False
+    # A task list out of reach leaves the promise without its task; the next read of the radar makes it.
+    task_link.link(store, tasks, filed)
+    report.promises.append(added.id)
+    return True
 
 
 def _uncertain(earlier: _Earlier, what: str, waiting: str) -> list[str]:

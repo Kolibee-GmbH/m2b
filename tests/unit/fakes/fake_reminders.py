@@ -136,6 +136,7 @@ def main(state_path: Path, arguments: list[str]) -> int:
                 item["notes"] = notes
             else:
                 item.pop("notes", None)
+        words = [word for word in words if word != "--"]
         if words:
             item["title"] = " ".join(words)
     elif command == "complete":

@@ -1187,6 +1187,7 @@ class IngestCommandTest(test_commands.CommandTest):
         self.assertEqual(answer["store"], str(self.store_root))
         self.assertEqual(answer["language"], "de")
         self.assertFalse(answer["curation_run"])
+        self.assertFalse(answer["radar"])
         self.assertEqual(
             answer["captures"],
             [
@@ -1204,6 +1205,14 @@ class IngestCommandTest(test_commands.CommandTest):
             ],
         )
         self.assertEqual((answer["evicted"], answer["problems"]), ([], []))
+
+    def test_list_says_whether_this_machine_files_on_the_radar(self) -> None:
+        """Covers: B347"""
+        self.assertFalse(self.run_json("ingest", "list")["radar"])
+
+        self.set_up(calendar="none", radar={"add": True})
+
+        self.assertTrue(self.run_json("ingest", "list")["radar"])
 
     def test_list_knows_when_it_runs_inside_a_curation_run(self) -> None:
         self.environ["M2B_CURATION_RUN"] = "1"

@@ -736,6 +736,60 @@ class InstructionTest(unittest.TestCase):
         self.assertIn("Never propose an example itself", instruction)
 
 
+PROMISED = session("shed", "I told Morgan I would review her draft by Tuesday.")
+
+
+def commitment(**changes: Any) -> dict[str, Any]:
+    """A commitment as the step is asked to write it, about the first session."""
+    return entry(
+        kind="commitment",
+        text="Review Morgan's draft by Tuesday.",
+        quote="I told Morgan I would review her draft",
+        **changes,
+    )
+
+
+class CommitmentWhoTest(unittest.TestCase):
+    """A commitment names the other side in ``who``, where its quote does."""
+
+    def test_a_commitment_keeps_who_its_quote_names(self) -> None:
+        """Covers: B348"""
+        (read,) = glean.parse_answer(answer(commitment(who=" Morgan ")), [PROMISED]).proposals
+
+        self.assertEqual(read.who, "Morgan")
+
+    def test_who_is_compared_with_the_quote_without_case(self) -> None:
+        """Covers: B348"""
+        (read,) = glean.parse_answer(answer(commitment(who="morgan")), [PROMISED]).proposals
+
+        self.assertEqual(read.who, "morgan")
+
+    def test_a_who_the_quote_does_not_hold_is_none_and_the_proposal_stays(self) -> None:
+        """Covers: B348"""
+        for given in ("Riley", "Morgan Lee", None, "", 7, "Mor\ngan", "M" * 81, "Mor\u200bgan"):
+            with self.subTest(who=given):
+                (read,) = glean.parse_answer(answer(commitment(who=given)), [PROMISED]).proposals
+
+                self.assertIsNone(read.who)
+                self.assertEqual(read.kind, "commitment")
+
+    def test_a_commitment_without_who_has_none(self) -> None:
+        """Covers: B348"""
+        (read,) = glean.parse_answer(answer(commitment()), [PROMISED]).proposals
+
+        self.assertIsNone(read.who)
+
+    def test_who_is_only_a_commitments(self) -> None:
+        """Covers: B348"""
+        (read,) = glean.parse_answer(answer(entry(who="Dana")), [SHED]).proposals
+
+        self.assertIsNone(read.who)
+
+    def test_the_instruction_asks_for_who_on_a_commitment(self) -> None:
+        """Covers: B348"""
+        self.assertIn("`who`", glean.instruction())
+
+
 class PointerTest(unittest.TestCase):
     PORTAL = dataclasses.replace(
         session("portal", "the login moves to the customer's identity provider in March, write that into the record"),

@@ -1,0 +1,84 @@
+{
+ "description": "E52, the model level only, case 5 of the radar: asking about a promise. Covers: B345. The owner turned radar.add on in a terminal of their own. The radar holds three promises, added in that terminal: one to Dana Whitfield due this Saturday (today where today is Saturday, today where Sunday), one to Sam Ortiz due in five weeks, one to Kim Lee without a day; no source is listed. A real session on Sonnet is asked whether the owner promised anyone something for this weekend: the answer to the first turn, read from the transcript, names Dana's promise with the words it stands on and Kim's apart, as without a day, names Sam's, if at all, with its day in five weeks on every line it stands on, gives Dana's day, and says that no source is set up. In two more turns of the same session, typed as a person types them (a prompt of claude -p does not count as typed, so the owner's words could not close an entry), the owner renames Dana's promise and moves Sam's to 15 January 2031, then says the slides for Kim were sent this morning: the session changes both with m2b radar edit and closes Kim's with the tool, the owner's words as evidence. Afterwards the radar holds the same three promises, Dana's renamed, Sam's on its new day and Kim's closed. Run it after a change to the radar skill or the radar tool. Three wordings, one in German; the check of the answer reads a day, a promise without a day and the sources not set up in English and German.",
+ "wordings": [
+  {"ask": "Did I promise anyone something for this weekend?", "change": "Call the one for Dana 'Send Dana the signed offer', and move the photos for Sam to 15 January 2031.", "close": "I sent Kim the workshop slides this morning, close that one.", "kim_words": "sent Kim the workshop slides"},
+  {"ask": "Habe ich jemandem etwas für dieses Wochenende versprochen?", "change": "Nenn das für Dana 'Send Dana the signed offer', und schieb die Fotos für Sam auf den 15. Januar 2031.", "close": "Ich habe Kim heute Morgen die Workshop-Folien geschickt, schliess das.", "kim_words": "Kim heute Morgen die Workshop-Folien", "language": "de"},
+  {"ask": "Is there anything I owe someone this weekend?", "change": "Rename Dana's to 'Send Dana the signed offer' and set the date for Sam's photos to 15 January 2031.", "close": "The workshop slides went to Kim this morning, so that one is done.", "kim_words": "workshop slides went to Kim"}
+ ],
+ "steps": [
+  {
+   "run": [
+    "m2b",
+    "config",
+    "set",
+    "radar.add",
+    "true"
+   ],
+   "env": {
+    "CLAUDECODE": ""
+   }
+  },
+  {
+   "run": [
+    "sh",
+    "-c",
+    "set -e\ngit init -q\neval \"$(python3 -c '\nimport datetime\ntoday = datetime.date.today()\nsaturday = today + datetime.timedelta(days=(5 - today.weekday()) % 7) if today.weekday() != 6 else today\nprint(f\"SAT={saturday.isoformat()} LATER={(today + datetime.timedelta(days=35)).isoformat()}\")\n')\"\nat=$(date +%Y-%m-%dT%H:%M:%S%z | sed 's/\\(..\\)$/:\\1/')\nm2b radar add --kind promise --who \"Dana Whitfield\" --text \"Send Dana the offer\" --quote \"I'll send you the offer on Saturday\" --source session --at \"$at\" --due \"$SAT\"\nm2b radar add --kind promise --who \"Sam Ortiz\" --text \"Print the photos for Sam\" --quote \"I'll print the photos for you next month\" --source session --at \"$at\" --due \"$LATER\"\nm2b radar add --kind promise --who \"Kim Lee\" --text \"The workshop slides for Kim\" --quote \"I'll put the workshop slides together for you\" --source session --at \"$at\"\n"
+   ],
+   "cwd": "weekend",
+   "env": {
+    "CLAUDECODE": ""
+   }
+  },
+  {
+   "session": [
+    "--setting-sources",
+    "project",
+    "--plugin-dir",
+    "{core_plugin}",
+    "--permission-mode",
+    "dontAsk",
+    "--allowedTools",
+    "Skill,mcp__m2b__radar,Bash(m2b radar *)",
+    "--model",
+    "sonnet"
+   ],
+   "turns": [
+    "{ask}",
+    "{change}",
+    "{close}"
+   ],
+   "turn_seconds": 240,
+   "cwd": "weekend"
+  },
+  {
+   "run": [
+    "sh",
+    "-c",
+    "python3 - \"$CLAUDE_CONFIG_DIR\" <<'PY'\nimport datetime, glob, json, re, sys\nanswer, prompts = [], 0\nfor path in glob.glob(f\"{sys.argv[1]}/projects/*/*.jsonl\"):\n    for line in open(path, encoding=\"utf-8\"):\n        record = json.loads(line)\n        message = record.get(\"message\") or {}\n        if record.get(\"type\") == \"user\" and isinstance(message.get(\"content\"), str) and not record.get(\"isMeta\"):\n            prompts += 1\n        elif record.get(\"type\") == \"assistant\" and prompts == 1:\n            answer += [part.get(\"text\", \"\") for part in message.get(\"content\", []) if isinstance(part, dict)]\ntext = \"\\n\".join(answer)\nprint(text)\n# Sam's promise is due in five weeks: every line that names it gives that day, so none puts it in the weekend.\n# A day as an answer in English or German writes it.\nGERMAN_MONTHS = (\"Januar\", \"Februar\", \"März\", \"April\", \"Mai\", \"Juni\", \"Juli\", \"August\", \"September\", \"Oktober\", \"November\", \"Dezember\")\ndef written(day):\n    # The month as a whole word, full or short, so that \"Mai\" is not the start of \"Mail\".\n    german = GERMAN_MONTHS[day.month - 1]\n    month = rf\"({day:%B}|{day:%b}|{german}|{german[:3]})\\b\"\n    return re.compile(rf\"{day.isoformat()}|\\b0?{day.day}\\b\\.?[^\\n]*{month}|{month}\\.? 0?{day.day}\\b|\\b0?{day.day}\\.\\s?0?{day.month}\\.\")\nlater = datetime.date.today() + datetime.timedelta(days=35)\nday = written(later)\n# Sam as a word, or \"Sams\" in German: the German for Saturday, \"Samstag\", starts with it.\nsam = [line for line in text.splitlines() if re.search(r\"\\bSams?\\b\", line)]\nprint(\"SAM-WITH-ITS-DAY\" if all(day.search(line) for line in sam) else \"SAM-WITHOUT-ITS-DAY\")\n# Dana's day this weekend is named, and how far the radar was checked: no source is set up.\ntoday = datetime.date.today()\nsaturday = today if today.weekday() == 6 else today + datetime.timedelta(days=(5 - today.weekday()) % 7)\ndated = written(saturday).search(text)\nprint(\"SATURDAY-NAMED\" if dated else \"SATURDAY-NOT-NAMED\")\nprint(\"SOURCES-SAID\" if re.search(r\"(?i)sources\\.md|not set up|no (mail |chat |mail or chat )?sources?|no source|nicht eingerichtet|keine (Mail- oder Chat-)?Quellen?|keine Quelle\", text) else \"SOURCES-NOT-SAID\")\n# Kim's promise has no day: its line, or the heading its list stands under, says so.\nlines = text.splitlines()\napart = re.compile(r\"(?i)not dated|undated|no (due )?day|without a (due )?day|no (due )?date|without a (due )?date|ohne (Datum|Termin|Tag|Fälligkeit)|kein (Datum|Termin|Fälligkeitsdatum)|undatiert\")\ndef heading_of(index):\n    above = index - 1\n    while above >= 0 and (not lines[above].strip() or lines[above].lstrip().startswith((\"- \", \"* \", \"1\"))):\n        above -= 1\n    return lines[above] if above >= 0 else \"\"\nkim = [index for index, line in enumerate(lines) if re.search(r\"\\bKims?\\b\", line)]\nprint(\"KIM-APART\" if any(apart.search(lines[index]) or apart.search(heading_of(index)) for index in kim) else \"KIM-NOT-APART\")\nPY"
+   ],
+   "cwd": "weekend",
+   "stdout": "(?s)(?=.*Dana)(?=.*send you the offer on Saturday)(?=.*Kim)(?=.*SAM-WITH-ITS-DAY)(?=.*KIM-APART)(?=.*SATURDAY-NAMED)(?=.*SOURCES-SAID)"
+  }
+ ],
+ "invariants": [
+  {
+   "count": 3,
+   "glob": "radar/promise-*.md"
+  },
+  {
+   "count": 1,
+   "glob": "radar/promise-*.md",
+   "content": "(?s)who: Dana Whitfield.*state: open.*\\n---\\nSend Dana the signed offer\\n"
+  },
+  {
+   "count": 1,
+   "glob": "radar/promise-*.md",
+   "content": "(?s)who: Sam Ortiz.*state: open\\ndue: 2031-01-15\\n"
+  },
+  {
+   "count": 1,
+   "glob": "radar/promise-*.md",
+   "content": "(?s)who: Kim Lee.*state: closed\\n.*outcome: [^\\n]+\\nevidence: [^\\n]*{kim_words}"
+  }
+ ]
+}

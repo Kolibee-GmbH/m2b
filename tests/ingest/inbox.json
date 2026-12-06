@@ -1,5 +1,5 @@
 {
-  "description": "An invented inbox for scripts/ingest-eval: thirty-one captures of one day, 9 November 2026, in English and German, and what each should leave behind. `words` are regular expressions, ignoring case, that the facts line, the current item or the task title must hold, because a model words its lines its own way. For a fact or a current item, `topic` is null when it belongs above the first topic, a regular expression for the topic's name when it belongs under one, and missing where the filing rules leave room. `no_longer` is a value that must not stand in the facts list any more, and `earlier` what the fact file keeps of it under `## Earlier`. A task says its `due` day, or null for none. One capture writes its day out with its year, one names a weekday and one a day without its year; those two count from the day of the capture, so the expected day is the same on whatever day the eval runs, and the weekday's lies before any such day: a model that counts from the day of the run cannot land on it. `about` names the fact file a capture corrects, as `m2b capture --about` writes it; eight captures are such corrections, a mistake set right, a value that changed, a detail added and a text typed at the wrong fact, each in English and German. `earlier_as_before` says that a fact file keeps under `## Earlier` what it kept before, as for a mistake set right or a detail added; `not_in_about` that the fact must not be filed into the file `about` names, and `keeps` what a facts line of that file must still say. `kind: edit` marks a fact file rewritten whole, its text the whole file, as `m2b store edit --keep` writes it with the hash of the fact file as `base`; three captures are such edits, one that changes a value, one that removes a line, and one whose `base` is `stale`, made from a fact file that changed since, which the run must not put in place. A capture without `expected` holds nothing to file. `topics` names the topics a filing may start; the store before has the others.",
+  "description": "An invented inbox for scripts/ingest-eval: thirty-three captures of one day, 9 November 2026, in English and German, and what each should leave behind. `words` are regular expressions, ignoring case, that the facts line, the current item or the task title must hold, because a model words its lines its own way. For a fact or a current item, `topic` is null when it belongs above the first topic, a regular expression for the topic's name when it belongs under one, and missing where the filing rules leave room. `no_longer` is a value that must not stand in the facts list any more, and `earlier` what the fact file keeps of it under `## Earlier`. A task says its `due` day, or null for none. One capture writes its day out with its year, one names a weekday and one a day without its year; those two count from the day of the capture, so the expected day is the same on whatever day the eval runs, and the weekday's lies before any such day: a model that counts from the day of the run cannot land on it. `about` names the fact file a capture corrects, as `m2b capture --about` writes it; eight captures are such corrections, a mistake set right, a value that changed, a detail added and a text typed at the wrong fact, each in English and German. `earlier_as_before` says that a fact file keeps under `## Earlier` what it kept before, as for a mistake set right or a detail added; `not_in_about` that the fact must not be filed into the file `about` names, and `keeps` what a facts line of that file must still say. `kind: edit` marks a fact file rewritten whole, its text the whole file, as `m2b store edit --keep` writes it with the hash of the fact file as `base`; three captures are such edits, one that changes a value, one that removes a line, and one whose `base` is `stale`, made from a fact file that changed since, which the run must not put in place. Two captures only say who owes whom, one that someone owes the owner something and one that the owner owes someone; each is expected as a radar entry of the kind `as` names, whose other side, text and quotes hold its `words`, and as no current item. A capture without `expected` holds nothing to file. `topics` names the topics a filing may start; the store before has the others.",
   "topics": ["Globex"],
   "captures": [
     {
@@ -231,6 +231,20 @@
       "text": "# Alex\n\n- Prefers black coffee in the morning.\n\n## Evidence\n\n- [[20261001T080000Z-cli-0a1b.md]]",
       "expected": [
         {"what": "green tea stays, an edit made from a fact file that changed since", "kind": "fact", "words": ["green tea"], "topic": null, "no_longer": "black coffee"}
+      ]
+    },
+    {
+      "file": "20261109T103700Z-phone-1a20.md",
+      "text": "Dana still owes me the 40 francs for the concert tickets.",
+      "expected": [
+        {"what": "Dana owes the money for the tickets", "kind": "entry", "as": "wait", "words": ["Dana", "40|concert|ticket"]}
+      ]
+    },
+    {
+      "file": "20261109T104400Z-cli-1a21.md",
+      "text": "Ich schulde Mira Keller noch die überarbeitete Offerte.",
+      "expected": [
+        {"what": "the revised offer owed to Mira Keller", "kind": "entry", "as": "promise", "words": ["Mira", "Offerte|offer|proposal"]}
       ]
     }
   ]

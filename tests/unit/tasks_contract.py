@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from m2b.tasks import markers
-from m2b.tasks.base import Due, Tasks, UnknownTaskError
+from m2b.tasks.base import Due, Tasks, TaskStateError, UnknownTaskError
 
 
 def local_date(due: Due | None) -> datetime.date | None:
@@ -167,3 +167,78 @@ class Contracts:
             for call in (self.tasks.complete, self.tasks.uncomplete, self.tasks.delete, self.tasks.drop):
                 with self.subTest(call=call.__name__), self.assertRaises(UnknownTaskError):
                     call("0123456789ab")
+            with self.assertRaises(UnknownTaskError):
+                self.tasks.rename("0123456789ab", "Another title")
+            with self.assertRaises(UnknownTaskError):
+                self.tasks.set_due("0123456789ab", datetime.date(2026, 12, 9))
+
+        def test_a_renamed_task_keeps_its_id_notes_and_day(self) -> None:
+            """Covers: B326"""
+            task_id = self.tasks.add("Call Dana", notes="about the shed roof", due=datetime.date(2026, 12, 1))
+
+            self.tasks.rename(task_id, "Call Dana about the shed roof")
+
+            (task,) = self.tasks.items()
+            self.assertEqual(
+                (task.id, task.title, task.notes), (task_id, "Call Dana about the shed roof", "about the shed roof")
+            )
+            self.assertEqual(local_date(task.due), datetime.date(2026, 12, 1))
+
+        def test_a_title_must_be_one_line(self) -> None:
+            task_id = self.tasks.add("Call Dana")
+
+            for title in ("", "  ", "two\nlines"):
+                with self.subTest(title=title), self.assertRaises(ValueError):
+                    self.tasks.rename(task_id, title)
+            self.assertEqual([task.title for task in self.tasks.items()], ["Call Dana"])
+
+        def test_a_title_that_starts_with_a_dash_stays_text(self) -> None:
+            task_id = self.tasks.add("Call Dana")
+
+            self.tasks.rename(task_id, "--notes=not an option")
+
+            self.assertEqual([task.title for task in self.tasks.items()], ["--notes=not an option"])
+
+        def test_a_redated_task_has_the_new_day_and_keeps_title_and_notes(self) -> None:
+            """Covers: B326"""
+            task_id = self.tasks.add(
+                "Send Alex the plan", notes=markers.with_marker(markers.CAPTURE, "see the note", "n.md", "t1")
+            )
+
+            now_id = self.tasks.set_due(task_id, datetime.date(2026, 12, 9))
+
+            (task,) = self.tasks.items()
+            self.assertEqual(task.id, now_id)
+            self.assertEqual((task.title, task.notes), ("Send Alex the plan", "m2b:capture n.md t1\nsee the note"))
+            self.assertEqual(local_date(task.due), datetime.date(2026, 12, 9))
+
+        def test_a_task_redated_to_none_has_no_day(self) -> None:
+            task_id = self.tasks.add("Send Alex the plan", due=datetime.date(2026, 12, 1))
+
+            now_id = self.tasks.set_due(task_id, None)
+
+            (task,) = self.tasks.items()
+            self.assertEqual((task.id, task.due), (now_id, None))
+
+        def test_a_task_gets_a_time_of_day(self) -> None:
+            task_id = self.tasks.add("Call Dana")
+            at = datetime.datetime(2026, 12, 9, 14, 30).astimezone()
+
+            now_id = self.tasks.set_due(task_id, at)
+
+            (task,) = self.tasks.items()
+            self.assertEqual((task.id, task.due), (now_id, at))
+
+        def test_a_completed_task_is_not_redated_or_renamed(self) -> None:
+            task_id = self.tasks.add("Water the plants", due=datetime.date(2026, 12, 1))
+            self.tasks.complete(task_id)
+
+            with self.assertRaises(TaskStateError):
+                self.tasks.set_due(task_id, datetime.date(2026, 12, 9))
+            with self.assertRaises(TaskStateError):
+                self.tasks.rename(task_id, "Water the garden")
+
+            (task,) = self.tasks.items(include_completed=True)
+            self.assertEqual(
+                (task.id, task.title, local_date(task.due)), (task_id, "Water the plants", datetime.date(2026, 12, 1))
+            )

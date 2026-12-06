@@ -450,7 +450,7 @@ export function factFilePane(
   return [facts, evidence]
 }
 
-/** The label of the tab beside the six for a fact file: its name without `.md`, cut as a topic's is. */
+/** The label of the tab beside the seven for a fact file: its name without `.md`, cut as a topic's is. */
 export function factTabLabel(file: string): string {
   return topicLabel(file.replace(/\.md$/, ''))
 }

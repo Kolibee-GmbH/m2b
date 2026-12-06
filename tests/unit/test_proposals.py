@@ -597,6 +597,42 @@ class HandedInTest(ProposalsFixture):
         )
 
 
+class WhoInFileTest(ProposalsFixture):
+    """A commitment's ``who`` is written where there is one and raises no format."""
+
+    def test_who_is_written_and_read_back(self) -> None:
+        """Covers: B348"""
+        self.kept(dataclasses.replace(LADDER, who="Sam"))
+
+        (entry,) = self.written()["proposals"].values()
+        self.assertEqual(entry["who"], "Sam")
+        self.assertEqual(self.written()["format"], proposals.FORMAT_WITHOUT_SOURCE)
+        (loaded,) = proposals.load(self.store).entries.values()
+        self.assertEqual(loaded.who, "Sam")
+
+    def test_without_who_the_file_holds_no_field(self) -> None:
+        """Covers: B348"""
+        self.kept(LADDER)
+
+        (entry,) = self.written()["proposals"].values()
+        self.assertNotIn("who", entry)
+        (loaded,) = proposals.load(self.store).entries.values()
+        self.assertIsNone(loaded.who)
+
+    def test_a_who_that_is_no_name_is_read_as_none(self) -> None:
+        """Covers: B348"""
+        self.kept(dataclasses.replace(LADDER, who="Sam"))
+        for given in (7, "", "Sam\nLee", "Sam\rLee", "S" * 81, "Sam\u200b"):
+            with self.subTest(who=given):
+                written = self.written()
+                (key,) = written["proposals"]
+                written["proposals"][key]["who"] = given
+                (self.root / proposals.PROPOSALS_FILE).write_text(json.dumps(written), encoding="utf-8")
+
+                (loaded,) = proposals.load(self.store).entries.values()
+                self.assertIsNone(loaded.who)
+
+
 class RefusingTest(ProposalsFixture):
     def test_reading_the_same_period_a_second_time_adds_nothing(self) -> None:
         """Covers: B118"""

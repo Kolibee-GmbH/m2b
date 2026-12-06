@@ -12,6 +12,7 @@ export const NOW = Date.parse('2026-03-14T17:30:00Z')
 export const SESSION_ID = '0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c'
 /** A machine config in which the owner turned handing in on. */
 export const HANDING_IN_ON = JSON.stringify({ version: 1, sessions: { propose: true } })
+export const RADAR_ADD_ON = JSON.stringify({ version: 1, radar: { add: true } })
 
 export const ENGINES_OWN_DRAWING = 'engine'
 
@@ -202,6 +203,10 @@ export class FakeM2b {
   todosUnreadable: { path: string; reason: string }[] = []
   /** When set, `m2b tasks complete` fails with this as its message, and nothing is completed. */
   completeFails: string | null = null
+  /** Set, `m2b tasks rename` and `m2b tasks due` fail with this. */
+  changeFails: string | null = null
+  /** Set, `m2b tasks due` gives the task this id, as Apple Reminders does. */
+  redatedId: string | null = null
   status: unknown = STATUS
   failure: string | null = null
   statusFails = false
@@ -332,6 +337,20 @@ export class FakeM2b {
   readonly handedIn: string[] = []
   /** How `m2b proposals add` ends. */
   handInAnswer: ProcessRunResult = ok('handed in; go on with the task\n')
+  /** What `m2b radar from-session` was handed: standard input and the variables, one entry per call. */
+  readonly radarCalls: { stdin: string; env: Record<string, string> | undefined }[] = []
+  /** How `m2b radar from-session` ends. */
+  radarAnswer: ProcessRunResult = ok('added promise-5bcc220552a6\n')
+  /** What `m2b radar --json` answers: the topics with their three lists, and the sources not read. */
+  radarView: { topics: Record<string, unknown>[]; not_read: { source: string; reason: string }[] } = { topics: [], not_read: [] }
+  /** When set, `m2b radar --json` prints this in place of its answer, whatever its shape. */
+  radarViewPrints: string | null = null
+  /** When set, `m2b radar --json` fails with this as its message. */
+  radarViewFails: string | null = null
+  /** When set, `m2b radar close` fails with this as its message, and nothing is closed. */
+  radarCloseFails: string | null = null
+  /** What `m2b radar close` was handed: its arguments and the variables, one entry per call. */
+  readonly radarCloses: { args: string[]; env: Record<string, string> | undefined }[] = []
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -483,6 +502,17 @@ export class FakeM2b {
     if (args[0] === 'curate') {
       return args.includes('--after-answers') ? this.afterAnswers() : this.curateAnswer
     }
+    if (args[0] === 'radar' && args[1] === '--json') {
+      return this.radarViewAnswer()
+    }
+    if (args[0] === 'radar' && args[1] === 'close') {
+      this.radarCloses.push({ args: [...args], env })
+      return this.radarCloseFails === null ? this.closeOnRadar(args[2] ?? '') : fail(this.radarCloseFails)
+    }
+    if (args[0] === 'radar' && args[1] === 'from-session') {
+      this.radarCalls.push({ stdin: stdin ?? '', env })
+      return this.radarAnswer
+    }
     if (args[0] === 'proposals' && args[1] === 'add') {
       this.handedIn.push(stdin ?? '')
       return this.handInAnswer
@@ -522,6 +552,9 @@ export class FakeM2b {
     if (verb === 'complete' && this.completeTodo(id)) {
       return ok('')
     }
+    if (verb === 'rename' || verb === 'due') {
+      return this.changeTodo(verb, id, rest.at(-1) ?? '')
+    }
     const task = this.tasks.find(open => open.id === id)
     if (task === undefined) {
       return fail(`no task with id ${id}`)
@@ -529,6 +562,27 @@ export class FakeM2b {
     task.completed = true
     task.dropped = verb === 'drop'
     return ok('')
+  }
+
+  /** As `m2b radar --json` answers. */
+  radarViewAnswer(): ProcessRunResult {
+    if (this.radarViewFails !== null) {
+      return fail(this.radarViewFails)
+    }
+    return ok(this.radarViewPrints ?? `${JSON.stringify(this.radarView)}\n`)
+  }
+
+  /** As `m2b radar close` does: the entry leaves the lists of the view, or the close is refused. */
+  closeOnRadar(id: string): ProcessRunResult {
+    let found = false
+    for (const topic of this.radarView.topics) {
+      for (const kind of ['promise', 'ask', 'wait']) {
+        const entries = (topic[kind] ?? []) as { id: string }[]
+        found ||= entries.some(entry => entry.id === id)
+        topic[kind] = entries.filter(entry => entry.id !== id)
+      }
+    }
+    return found ? ok('') : fail(`no radar entry ${id}`)
   }
 
   /** As `m2b todos --json` answers: the open tasks by group, no unreadable file and no calendar. */
@@ -553,6 +607,31 @@ export class FakeM2b {
     }
     this.todos[group] = this.todos[group].filter(open => open.id !== id)
     return true
+  }
+
+  /**
+   * As `m2b tasks rename` and `m2b tasks due`: changes the open task `id` of the owner's list; a new
+   * day puts it under `later`, none under `without_date`. `due` prints the id the task has then:
+   * `redatedId` where set, as Apple Reminders gives a new one, else the same.
+   */
+  changeTodo(verb: 'rename' | 'due', id: string | undefined, value: string): ProcessRunResult {
+    if (this.changeFails !== null) {
+      return fail(this.changeFails)
+    }
+    const groups: TodoGroup[] = ['overdue', 'due_within_7_days', 'later', 'without_date']
+    const group = groups.find(name => this.todos[name].some(open => open.id === id))
+    const task = group === undefined ? undefined : this.todos[group].find(open => open.id === id)
+    if (group === undefined || task === undefined) {
+      return fail(`no task with id ${id}`)
+    }
+    if (verb === 'rename') {
+      task.title = value
+      return ok('')
+    }
+    const changed = { ...task, id: this.redatedId ?? task.id, due: value === 'none' ? null : value }
+    this.todos[group] = this.todos[group].filter(open => open.id !== id)
+    this.todos[changed.due === null ? 'without_date' : 'later'].push(changed)
+    return ok(`${changed.id}\n`)
   }
 
   /** The calls that read the owner's open tasks. */
@@ -1352,7 +1431,7 @@ export async function answerKeys(ui: { findAll: (q: { type: string }) => Promise
 
 /** The key of the box that holds the pane's row of tabs. */
 const TABS = 'tabs'
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
 
 /**
  * A tab of the pane's row as drawn: its label, and the key of its button; `key` is null for the
@@ -1375,7 +1454,7 @@ export async function shownTabs(ui: Drawn): Promise<ShownTab[]> {
 
 /** Which tab the row marks as the one shown: one of the six by its place, or the seventh beside them. */
 export async function shownTab(ui: Drawn): Promise<Shown> {
-  // One of the six is shown as a button in the accent, a tab beside them as text.
+  // One of the seven is shown as a button in the accent, a tab beside them as text.
   const at = elementsIn((await ui.find({ key: TABS }))?.children).findIndex(tab => tab.type === 'Text' || tab.props['variant'] === 'primary')
   if (at === -1) {
     throw new Error('the pane marks no tab as the one shown')

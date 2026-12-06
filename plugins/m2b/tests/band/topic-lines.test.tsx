@@ -310,7 +310,7 @@ test('an answer that comes after another tab was pressed is dropped too, and dra
   await pressed
 
   expect(await shownTab(ui)).toBe('review')
-  expect(await shownTabs(ui)).toHaveLength(6)
+  expect(await shownTabs(ui)).toHaveLength(7)
   expect(await texts(ui)).not.toContain(KIM)
   await pressTab(ui, 'overview')
   expect(await texts(ui)).not.toContain(KIM)

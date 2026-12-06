@@ -52,7 +52,18 @@ proposes, and as the repository a lesson or a fix is kept for. The folder itself
 store. The days a repository was worked in are kept on this machine, in
 `~/.local/state/m2b/project-days.json`. For leaving work out a note counts for 30 days after it was last
 renewed; the note itself stays while its folder is there and is removed at a session start once
-the folder is gone and no session start renewed it for 30 days.
+the folder is gone and no session start renewed it for 30 days. For the radar, the band writes for
+each session `~/.local/state/m2b/sessions/<session id>.json`: its folder, whether it works, waits on
+you or is idle, since when, and the last 300 characters of its last answer, so that `m2b radar` can
+say what a session asked you. Nothing of what you typed is in it. `m2b radar` removes the file of a
+session Claude Code no longer lists, and nothing of it reaches the store. Where `gh` is installed and
+logged in, `m2b radar` asks it for the open pull requests that wait on your review and your own
+(`gh search prs`, as you are logged in there); it reads them to show them and writes nothing, to
+GitHub or to the store. `radar.github` set to `false` in the machine config turns that off. With
+`radar.add` on, which only you turn on, a session adds to the radar through its tool, on words that
+stand in it (what you typed or pasted, or a tool's result, never only Claude's own answer) or on
+your yes, which Claude Code asks you for before the call runs; an entry is filed at once, and one
+session adds ten at most. A session that worked where m2b does not read adds nothing.
 
 The model runs only fenced: from an empty folder, without your settings or other plugins, with
 exactly the commands and store paths its step lists, and nothing else allowed. A tool call outside
@@ -408,7 +419,9 @@ A note typed into the field `note` of the m2b pane is held by the field and by t
 until it is written as a capture, never in the session's state: another plugin that reads or
 watches m2b's state sees that a note waits for `undo`, and the day chosen, but not its words. A
 correction typed into the field `what is right` of a fact's file is held the same way, together
-with the name of the fact file it corrects, which can name a customer. What you type into the
+with the name of the fact file it corrects, which can name a customer. A new title typed into the
+field `title` of the tab `Tasks` is held the same way until `m2b tasks rename` writes it, as the
+titles that tab shows are. What you type into the
 field `search` of the tab `Facts` stays in the band's module until Enter. The search Enter starts
 is the view `/m2b-search` makes, which keeps its words and its hits in the session's state, as
 the command does.
@@ -463,8 +476,9 @@ as the skills run their commands without asking; then neither the classifier of 
 every word of it stands in one prompt you submitted in the session (typed, sent over Remote Control,
 or the prompt a headless run was started with), apart from additions of up to four words in square
 brackets, which together hold fewer words than the rest has different ones, and it holds no
-invisible format characters. For any other note Claude Code's ask stands, so
-text the model read elsewhere does not reach the inbox through the tool unseen. Two limits: text you
+invisible format characters. For any other note Claude Code's ask stands, and the mod writes
+the note only after that ask was answered yes, so text the model read elsewhere does not reach the
+inbox through the tool unseen. Two limits: text you
 paste into a prompt is part of that prompt, and the check covers the tool only. The `capture` skill
 still runs `m2b capture` without asking, whatever the text, so a model that follows text it read
 can note through the skill, and the `todos` skill runs `m2b tasks complete` without asking, so such

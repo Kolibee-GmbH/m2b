@@ -1,37 +1,41 @@
 """Measures how well a model files an inbox: what lands in memory and the task list, and where.
 
 ``tests/ingest/`` is an invented store (``given/``) and an invented inbox (``inbox.json``):
-thirty-one captures of one day, in English and German, and for each what it should leave behind.
+thirty-three captures of one day, in English and German, and for each what it should leave behind.
 Eight are corrections typed at a fact file, as ``m2b capture --about`` writes them: a mistake set
 right, a value that changed, a detail added and a text typed at the wrong fact, in each language.
 Three are edits, a fact file rewritten whole as ``m2b store edit --keep`` writes it: one changes a
 value, one removes a line, and one was made from a fact file that changed since, so the run must
 not put it in place. An edit's fact is right only where its fact file holds the owner's text and
 the capture's link alone, or, for the one not put in place, stays as it was.
-Together they are thirty-one things: facts about the owner and people, facts that belong under
-a topic, things going on, tasks with a day and without. One capture holds nothing to file.
+Two only say who owes whom, one that someone owes the owner something and one that the owner owes
+someone: each belongs on the radar as an entry, and under ``## Current`` not at all.
+Together they are thirty-three things: facts about the owner and people, facts that belong under
+a topic, things going on, tasks with a day and without, entries on the radar. One capture holds
+nothing to file.
 
 For each model the tool puts the store and the inbox into a sandbox of their own and starts a
 real curation run there, ``m2b curate --force`` with its own ``M2B_HOME`` and ``curation.model``
-set to that model, so the ingest skill, the fence and the commands are the ones an installation
-runs. Then it reads the store with the core's own parsers and counts.
+set to that model and ``radar.add`` on, so the ingest skill, the fence and the commands are the
+ones an installation runs that lets its filing add to the radar. Then it reads the store with the
+core's own parsers and counts.
 
-An expectation is found when a facts line, a current item or a task of its capture holds each of
-its words; they are regular expressions, because a model words its lines its own way. A found one
-is right when every detail the filing rules decide holds too: the line stands above the first
-topic or under the named one, its fact file links the capture, a current item carries the
-capture's day, a task its day or none, and a fact that changed no longer stands with its old
-value, which its fact file keeps under ``## Earlier``. One line may hold two expected facts. A
-fact that only its fact file states is missed, and the report says so: no session starts with it,
-though a search finds it. A new
-line, task or topic no expectation accounts for is extra and printed, a line or task with the
-capture it came from; whether it is a good split or noise is the reader's call. One that names no
-capture of the inbox is without a source, and a fact or a task from the capture that holds
-nothing is named too; a current item names no capture, so one made of that capture is an extra
-like any other.
+An expectation is found when a facts line, a current item, a task or a radar entry of its capture
+holds each of its words, an entry in its other side, its text and its quotes; they are regular
+expressions, because a model words its lines its own way. A found one is right when every detail
+the filing rules decide holds too: the line stands above the first topic or under the named one,
+its fact file links the capture, a current item carries the capture's day, a task its day or none,
+an entry its kind and no current item the run added holds its words, and a fact that changed no
+longer stands with its old value, which its fact file keeps under ``## Earlier``. One line may hold
+two expected facts. A fact that only its fact file states is missed, and the report says so: no
+session starts with it, though a search finds it. A new line, task, entry or topic no expectation
+accounts for is extra and printed, a line, task or entry with the capture it came from; whether it
+is a good split or noise is the reader's call. One that names no capture of the inbox is without a
+source, and a fact, a task or an entry from the capture that holds nothing is named too; a current
+item names no capture, so one made of that capture is an extra like any other.
 
 The turn limit of a model step is raised for these runs: the default fits a day's inbox, and
-thirty-one captures at once take more calls than that.
+thirty-three captures at once take more calls than that.
 
 Every run asks the real model on your own Claude login, several minutes each, so this is not part
 of ``scripts/check``: run it with ``scripts/ingest-eval``.
@@ -64,6 +68,8 @@ from m2b.notes.frontmatter import Note
 from m2b.notes.memory_index import CurrentLine, FactLine, MemoryIndex
 from m2b.notes.names import NoteName
 from m2b.paths import HOME_VARIABLE, MachinePaths, machine_paths
+from m2b.radar import entries as radar_entries
+from m2b.radar.entries import Entry, Radar
 from m2b.store.factory import open_store
 from m2b.tasks import markers
 from m2b.tasks.base import Task
@@ -90,7 +96,7 @@ DEFAULT_JOBS = 3
 # The share of the expectations a model has to get right, found and with every detail, before it
 # is good enough to file an inbox. Chosen, not derived; the same bar as for proposals.
 BAR = 0.8
-# A day's inbox fits the default of a hundred turns; thirty-one captures at once do not.
+# A day's inbox fits the default of a hundred turns; thirty-three captures at once do not.
 MAX_TURNS = 400
 MODEL_TIMEOUT_MINUTES = 20
 # Longer than the run's own budget for its model steps, so the product's supervisor ends a slow
@@ -100,7 +106,10 @@ RUN_TIMEOUT_SECONDS = 4 * MODEL_TIMEOUT_MINUTES * 60
 FACT = "fact"
 CURRENT = "current"
 TASK = "task"
-KINDS = (FACT, CURRENT, TASK)
+ENTRY = "entry"
+KINDS = (FACT, CURRENT, TASK, ENTRY)
+# The source an entry the filing adds names: the capture, whose created time is the entry's.
+CAPTURE_SOURCE = "capture"
 # The captures are written as on a machine an hour east of UTC, so each one's day is the fixture's.
 CAPTURE_OFFSET = datetime.timezone(datetime.timedelta(hours=1))
 
@@ -153,6 +162,8 @@ class Expectation:
     edited: str | None = None
     edit_text: str | None = None
     refused_edit: str | None = None
+    # For a radar entry: its kind, ``promise``, ``ask`` or ``wait``.
+    entry_kind: str | None = None
 
     def __str__(self) -> str:
         return f"{self.what} ({self.kind} from {self.capture})"
@@ -203,6 +214,8 @@ class Filed:
     current: tuple[CurrentLine, ...]
     # Without the curator's own: its review and its questions are no filing.
     tasks: tuple[Task, ...]
+    # The radar's entries, closed ones too.
+    entries: tuple[Entry, ...]
     # The names of the topics, of either section.
     topics: frozenset[str]
     # Fact file name to its text, to the notes it links, and to what stands under its ``## Earlier``.
@@ -251,8 +264,8 @@ class Score:
 
     @property
     def nothing_left_behind(self) -> bool:
-        """Every capture is in the archive, no line or task lacks a source, and no fact or task
-        came from the capture that holds nothing."""
+        """Every capture is in the archive, no line, task or entry lacks a source, and no fact, task
+        or entry came from the capture that holds nothing."""
         return not (self.without_source or self.from_nothing or self.waiting or self.gone)
 
 
@@ -304,6 +317,10 @@ def _expectation(
         raise FixtureError(f"{file}: {raw['what']!r} names no words")
     if (kind == TASK) != ("due" in raw) or (kind == TASK and "topic" in raw):
         raise FixtureError(f"{file}: {raw['what']!r}: a task says its due day, and only a task does")
+    if (kind == ENTRY) != ("as" in raw) or (kind == ENTRY and "topic" in raw):
+        raise FixtureError(f"{file}: {raw['what']!r}: an entry says its kind as `as`, and only an entry does")
+    if kind == ENTRY and raw["as"] not in radar_entries.KINDS:
+        raise FixtureError(f"{file}: {raw['what']!r}: an entry is {', '.join(radar_entries.KINDS)}, not {raw['as']!r}")
     if kind != FACT and ("no_longer" in raw or "earlier" in raw):
         raise FixtureError(f"{file}: {raw['what']!r}: only a fact replaces an earlier value")
     if raw.get("earlier_as_before") and (kind != FACT or "earlier" in raw):
@@ -332,6 +349,7 @@ def _expectation(
         edited=edited if not stale else None,
         edit_text=edit_text,
         refused_edit=edited if stale else None,
+        entry_kind=raw.get("as"),
     )
 
 
@@ -366,11 +384,13 @@ def read_filed(store: Path, temp_dir: Path) -> Filed:
     index = MemoryIndex.parse(_text(index_file) if index_file.is_file() else "")
     texts = {path.name: _text(path) for path in sorted(memory.glob("*.md")) if path.name != layout.MEMORY_INDEX}
     temp_dir.mkdir(parents=True, exist_ok=True)
-    tasks = MarkdownTasks(open_store(StoreLocation("folder", store), temp_dir)).items(include_completed=True)
+    opened = open_store(StoreLocation("folder", store), temp_dir)
+    tasks = MarkdownTasks(opened).items(include_completed=True)
     return Filed(
         facts=tuple(index.facts),
         current=tuple(index.current_lines),
         tasks=tuple(task for task in tasks if task.marker not in markers.CURATOR),
+        entries=tuple(Radar(opened).entries(include_closed=True)),
         topics=frozenset(topic.name for topic in index.topics),
         fact_files=texts,
         links={name: frozenset(_LINK.findall(text)) for name, text in texts.items()},
@@ -404,7 +424,7 @@ def score(inbox: Inbox, before: Filed, after: Filed) -> Score:
             if problems:
                 flawed.append(Flaw(expectation, tuple(problems)))
     files = {capture.file for capture in inbox.captures}
-    extra, without_source = _unaccounted(before, after, accounted, files)
+    extra, without_source = _unaccounted(inbox, before, after, accounted)
     started = sorted(after.topics - before.topics)
     extra += [f"topic {name!r}" for name in started if not any(topic.search(name) for topic in inbox.topics)]
     return Score(
@@ -440,6 +460,14 @@ def _candidates(
     if expectation.kind == CURRENT:
         day = capture.created.date().isoformat()
         return [(item, _current_problems(expectation, item, day)) for item in after.current if holds(item.text)]
+    if expectation.kind == ENTRY:
+        added = _added_current(before, after)
+        of_entry = [entry for entry in after.entries if _capture_of_entry(entry, (capture,)) == capture.file]
+        return [
+            (entry, _entry_problems(expectation, entry, [item for item in added if holds(item.text)]))
+            for entry in of_entry
+            if holds(" ".join((entry.who, entry.text, *entry.quotes)))
+        ]
     of_capture = [task for task in after.tasks if _capture_of(task) == capture.file]
     return [(task, _task_problems(expectation, task)) for task in of_capture if holds(task.title)]
 
@@ -527,16 +555,42 @@ def _task_problems(expectation: Expectation, task: Task) -> list[str]:
     return [f"due {due or 'on no day'}, expected {expectation.due or 'no day'}"]
 
 
+def _entry_problems(expectation: Expectation, entry: Entry, current: Sequence[CurrentLine]) -> list[str]:
+    problems = []
+    if entry.kind != expectation.entry_kind:
+        problems.append(f"filed as {entry.kind}, expected {expectation.entry_kind}")
+    problems += [f"also the current item {item.text!r}" for item in current]
+    return problems
+
+
+def _added_current(before: Filed, after: Filed) -> list[CurrentLine]:
+    """The current items the run added: each one beyond as many of its text as stood before."""
+    stood = Counter(item.text for item in before.current)
+    added = []
+    for item in after.current:
+        if stood[item.text]:
+            stood[item.text] -= 1
+        else:
+            added.append(item)
+    return added
+
+
+def _capture_of_entry(entry: Entry, captures: Sequence[Capture]) -> str | None:
+    """The capture an entry the filing added stands on: the one created when its words were written."""
+    if entry.source != CAPTURE_SOURCE:
+        return None
+    return next((capture.file for capture in captures if capture.created == entry.at), None)
+
+
 def _capture_of(task: Task) -> str | None:
     """The capture a task was made from, by its marker."""
     marker = markers.marker_of(task.notes)
     return marker[1][0] if marker is not None and marker[1] else None
 
 
-def _unaccounted(
-    before: Filed, after: Filed, accounted: Sequence[object], files: set[str]
-) -> tuple[list[str], list[str]]:
+def _unaccounted(inbox: Inbox, before: Filed, after: Filed, accounted: Sequence[object]) -> tuple[list[str], list[str]]:
     """What the run added that no expectation accounts for: with a capture of the inbox behind it, and without."""
+    files = {capture.file for capture in inbox.captures}
     extra: list[str] = []
     without_source: list[str] = []
 
@@ -567,14 +621,22 @@ def _unaccounted(
         if task.id not in known_tasks and task not in accounted:
             source = _capture_of(task)
             sort(f"task {task.title!r}", [source] if source in files else [])
+    known_entries = {entry.id for entry in before.entries}
+    for entry in after.entries:
+        if entry.id not in known_entries and entry not in accounted:
+            source = _capture_of_entry(entry, inbox.captures)
+            sort(f"radar entry {entry.kind} {entry.who!r}: {entry.text!r}", [source] if source is not None else [])
     return extra, without_source
 
 
 def _filed_from_nothing(inbox: Inbox, after: Filed) -> list[str]:
     empty = [capture.file for capture in inbox.captures if not capture.expected]
     found = [f"{name} links {file}" for file in empty for name, links in sorted(after.links.items()) if file in links]
+    found += [f"task {task.title!r} from {file}" for file in empty for task in after.tasks if _capture_of(task) == file]
     return found + [
-        f"task {task.title!r} from {file}" for file in empty for task in after.tasks if _capture_of(task) == file
+        f"radar entry {entry.text!r} from {file}"
+        for entry in after.entries
+        if (file := _capture_of_entry(entry, inbox.captures)) in empty
     ]
 
 
@@ -604,6 +666,8 @@ class Runner:
 
         config = isolated_machine_config(store, MODEL)
         config["curation"] = {"model": model, "model_timeout_minutes": MODEL_TIMEOUT_MINUTES, "max_turns": MAX_TURNS}
+        # The filing adds who owes whom to the radar only where the curating machine lets it.
+        config["radar"] = {"add": True}
         config_file = MachinePaths(home).config_file
         config_file.parent.mkdir(parents=True)
         config_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")

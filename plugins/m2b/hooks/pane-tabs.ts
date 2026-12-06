@@ -6,32 +6,33 @@ import type { Tab } from './look'
 import { topicNameOf } from './topic'
 
 /*
- * The tabs above every view of the m2b pane: six that stay, always in one order, and a seventh for
+ * The tabs above every view of the m2b pane: seven that stay, always in one order, and an eighth for
  * a topic's lines, a fact's file, a note a current item names, a search or the settings that only
- * inform, which stands there only while it is shown. A source a fact rests on stands under an
- * eighth, beside the seventh that bears its fact file and leads back to it; so does a fact file
- * opened from a topic, beside the seventh that bears the topic's name. A tab is the one way from a
+ * inform, which stands there only while it is shown. A source a fact rests on stands under a
+ * ninth, beside the eighth that bears its fact file and leads back to it; so does a fact file
+ * opened from a topic, beside the eighth that bears the topic's name. A tab is the one way from a
  * view to another, so no view has a button that leads back.
  */
 
 /** A tab that stays, named like the view it turns the pane to. */
-export type TabId = 'overview' | 'proposals' | 'review' | 'tasks' | 'facts' | 'settings'
+export type TabId = 'overview' | 'proposals' | 'review' | 'tasks' | 'radar' | 'facts' | 'settings'
 
-/** What the pane shows, as its row of tabs has it: one of the six, or the seventh beside them. */
+/** What the pane shows, as its row of tabs has it: one of the seven, or one beside them. */
 export type Shown = TabId | 'aside'
 
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
   review: 'Review',
   tasks: 'Tasks',
+  radar: 'Radar',
   facts: 'Facts',
   settings: 'Settings',
 }
 const SEARCH = 'Search'
-// The letter of each tab that stays: its first, all six different.
-const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', facts: 'f', settings: 's' }
+// The letter of each tab that stays: its first, all different; Radar's second, as Review has the r.
+const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', radar: 'a', facts: 'f', settings: 's' }
 
 export function shownOf(view: PaneView | null): Shown {
   if (view === null) {
@@ -64,7 +65,7 @@ export function focusKeyAfterTab(to: TabId): string {
 
 /**
  * The key of the tab the focus is asked for once a press in the view `from` opened a view beside
- * the six (a topic's lines, a fact's file, a note): `from`'s tab, which leads back.
+ * the seven (a topic's lines, a fact's file, a note): `from`'s tab, which leads back.
  */
 export function backTabKey(from: TabId): string {
   return tabKey(from, 'aside')
@@ -75,7 +76,7 @@ function asideLabel(view: PaneView | null): string | null {
     return topicLabel(topicNameOf(view.press))
   }
   // A fact file's tab is drawn by `paneTabs` itself: shown, it is a button.
-  // A note opened from a current item: no fact file stands above it, so its tab is the seventh.
+  // A note opened from a current item: no fact file stands above it, so its tab is the eighth.
   if (view?.kind === 'source') {
     return sourceLabelOf(view.press)
   }
@@ -95,7 +96,7 @@ export const FACT_FILE_TAB_KEY = 'tab:fact:shown'
 export const BACK_TO_THE_TOPIC_KEY = 'tab:topic:in:fact'
 
 /**
- * The presses on a tab beside the six: one that leads back, to the fact file a source was shown
+ * The presses on a tab beside the seven: one that leads back, to the fact file a source was shown
  * from or to the topic a fact file was opened from, and a fact file's own tab, which reads it again.
  */
 export type BackTabs = { toFactFile: (from: string) => void; toTopic: (fact: string) => void; readFactFileAgain: () => void }
@@ -115,7 +116,7 @@ export function paneTabs(view: PaneView | null, waiting: number, onTurn: (to: Ta
   if (view?.kind === 'fact') {
     const fact = view.press
     const topic = topicOfFactFile(fact)
-    // Shown, a fact file's tab is a button as each of the six is: Enter on it reads the file again.
+    // Shown, a fact file's tab is a button as each of the seven is: Enter on it reads the file again.
     const own: Tab = { label: factTabLabel(factFileNameOf(fact)), turn: { key: FACT_FILE_TAB_KEY, onPress: () => back.readFactFileAgain() }, isShown: true, hotkey: null }
     if (topic === null) {
       return [...staying, own]

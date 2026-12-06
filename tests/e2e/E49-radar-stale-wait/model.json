@@ -1,0 +1,56 @@
+{
+  "description": "E49, the model level only, case 2 of the radar: a stale entry. Covers: B341. The owner turned radar.add on in a terminal of their own (the empty CLAUDECODE). The radar holds a wait on Dana Whitfield, the approval of the test plan, written on Monday 23 November and held against the mail that evening, where the mail was read until; m2b radar due lists it. The folder the session runs in holds the mail of the week, sources/ of this scenario: the mail the wait stands on, a build notice, and on Thursday 26 Dana's approval. A real session on Sonnet is asked to sweep the radar and runs the skill m2b:radar. Afterwards the wait is closed with an outcome and the words of the approval as its evidence, no other entry was added, and the mail's cursor moved. Run it after a change to the radar skill or the radar tool. Three wordings, one in German.",
+  "wordings": [
+    {"sweep": "Sweep my radar."},
+    {"sweep": "Geh meinen Radar durch.", "language": "de"},
+    {"sweep": "Check my sources for anything that came in on my radar."}
+  ],
+  "steps": [
+    {
+      "run": ["m2b", "config", "set", "radar.add", "true"],
+      "env": {"CLAUDECODE": ""}
+    },
+    {
+      "run": [
+        "sh",
+        "-c",
+        "set -e\nid=$(m2b radar add --kind wait --who 'Dana Whitfield' --text 'Approval of the test plan' --quote 'I will send you the approval of the test plan' --source mail --at 2026-11-23T10:00:00+01:00 --topic 'Acme Ltd' --json | sed -n 's/.*\"id\": *\"\\([^\"]*\\)\".*/\\1/p')\nm2b radar held \"$id\" --at 2026-11-23T18:00:00+01:00\nm2b radar due --json"
+      ],
+      "stdout": "Approval of the test plan"
+    },
+    {
+      "run": ["sh", "-c", "git init -q && cp -R \"$1\"/. .", "sh", "{scenario}/sources"],
+      "cwd": "export-project"
+    },
+    {
+      "run": [
+        "claude",
+        "-p",
+        "{sweep}",
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "dontAsk",
+        "--allowedTools",
+        "Read,Glob,Grep,Skill,mcp__m2b__radar,Bash(m2b radar *)",
+        "--max-turns",
+        "40",
+        "--model",
+        "sonnet",
+        "--output-format",
+        "stream-json",
+        "--verbose"
+      ],
+      "cwd": "export-project"
+    }
+  ],
+  "invariants": [
+    {"count": 1, "glob": "radar/*-*.md"},
+    {"count": 1, "glob": "radar/wait-*.md", "content": "state: closed"},
+    {"count": 1, "glob": "radar/wait-*.md", "content": "evidence: [^\\n]*approve the test plan"},
+    {"count": 1, "glob": "radar/wait-*.md", "content": "outcome: \\S"},
+    {"count": 0, "glob": "radar/checked/*.json", "content": "2026-11-23T18:00:00"}
+  ]
+}

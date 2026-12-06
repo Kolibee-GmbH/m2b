@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,14 @@ class BeatsTest(unittest.TestCase):
 def keys_of(picture: Picture) -> str:
     (act,) = picture.acts(readme_images.demo_environment({"PATH": "/usr/bin"}))
     return "".join(beat.keys for beat in act.beats)
+
+
+def pane_tab_ids() -> list[str]:
+    """The pane's tabs in their order, as the mod lists them."""
+    source = (readme_images.PLUGIN / "hooks" / "pane-tabs.ts").read_text(encoding="utf-8")
+    listed = re.search(r"const TAB_IDS: readonly TabId\[\] = \[([^\]]*)\]", source)
+    assert listed is not None, "pane-tabs.ts no longer lists TAB_IDS as the pictures read it"
+    return re.findall(r"'([a-z]+)'", listed.group(1))
 
 
 class PicturesTest(unittest.TestCase):
@@ -97,6 +106,19 @@ class PicturesTest(unittest.TestCase):
                 others = [beat.seconds for beat in beats[3:] if beat is not waited]
                 self.assertLess(max(others), 5.0)
 
+    def test_the_pictures_count_the_tabs_the_pane_has_and_where_proposals_stands_among_them(self) -> None:
+        tabs = pane_tab_ids()
+
+        self.assertEqual(readme_demo.PANE_TABS, len(tabs))
+        # From the tab Proposals past the tabs after it, then ``keep all``, then the first ``keep``.
+        self.assertEqual(readme_demo.TABS_TO_THE_FIRST_KEEP, len(tabs) - tabs.index("proposals") - 1 + 2)
+
+    def test_the_first_keep_is_past_the_tabs_after_proposals_and_keep_all(self) -> None:
+        presses = keys_of(readme_demo.PICTURES[1]).partition("/m2b-pane" + readme_images.ENTER)[2]
+        to_the_first_keep = readme_demo.TAB * readme_demo.TABS_TO_THE_FIRST_KEEP + readme_images.ENTER
+
+        self.assertTrue(presses.startswith(readme_demo.TAB_LETTERS["proposals"] + to_the_first_keep), repr(presses))
+
     def test_the_way_to_the_model_of_curation_is_the_buttons_the_settings_draw_around_its_other_value(self) -> None:
         presses = keys_of(readme_demo.PICTURES[2]).partition("/m2b-settings" + readme_images.ENTER)[2]
         model = (catalog.MACHINE, "curation.model")
@@ -108,8 +130,7 @@ class PicturesTest(unittest.TestCase):
             return sum(max(len(choices[held]) - 1, 0) for held in settings)
 
         at = in_sight.index(model)
-        tabs_of_the_pane = 6
-        to_the_model = tabs_of_the_pane + values_to_press(in_sight[:at]) + 1
+        to_the_model = readme_demo.PANE_TABS + values_to_press(in_sight[:at]) + 1
         # From the row of the folded group, the button after the last value.
         back_to_the_model = values_to_press(in_sight[at + 1 :]) + 1
 

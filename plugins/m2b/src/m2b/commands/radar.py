@@ -1,0 +1,663 @@
+"""``radar`` (the view), ``radar list / add / close / reopen / edit / due / held / sources / checked``."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import sys
+from pathlib import Path, PurePath
+from typing import Any
+
+from m2b.commands import Context, ProblemError, UsageError
+from m2b.commands.backends import configured_store, configured_tasks
+from m2b.commands.output import iso, print_json
+from m2b.commands.settings import CLAUDE_CODE_VARIABLE
+from m2b.commands.times import parse_day
+from m2b.config.errors import ConfigError
+from m2b.config.machine import load_machine_config
+from m2b.config.store_settings import require_store_writable
+from m2b.handed_in import form_problem
+from m2b.notes.frontmatter import KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
+from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
+from m2b.notes.memory_index import Topic, TopicBlock, split_topics
+from m2b.radar import entries, from_session, pulls, sessions, task_link, view
+from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
+from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
+from m2b.repository_places import REPOSITORY_LINE
+from m2b.session_remotes import address_of
+from m2b.store.base import Store, StoreError
+from m2b.tasks.base import Tasks, TasksError
+from m2b.topic_match import names_topic_in_path, project_place
+
+NONE = "none"
+NOW = "now"
+# How much of the question a waiting session asked one line of `m2b radar` shows.
+QUESTION_SHOWN = 120
+
+
+def _store(context: Context) -> Store:
+    return configured_store(load_machine_config(context.machine), context.machine)
+
+
+def _tasks(context: Context) -> Tasks | None:
+    """The task list, or None where it cannot be opened: the radar works without it, and its tasks
+    wait for the next read."""
+    try:
+        config = load_machine_config(context.machine)
+        # Settling writes entries and tasks: never into a store of a newer format.
+        require_store_writable(configured_store(config, context.machine))
+        return configured_tasks(config, context.machine)
+    except (TasksError, ConfigError, StoreError):
+        return None
+
+
+def _settle(store: Store, context: Context) -> None:
+    """Before the radar is read: the tasks ticked or dropped close their entries, and a promise with a
+    day that has no task yet gets one."""
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.settle(store, tasks)
+
+
+def _refuse_inside_claude_code(context: Context, what: str) -> None:
+    """The owner's yes and a close come from the owner, never from a session's Bash, whose every command
+    Claude Code starts with ``CLAUDECODE`` set: a session could otherwise close what it was told to."""
+    if context.environ.get(CLAUDE_CODE_VARIABLE):
+        raise UsageError(f"{what} is refused inside Claude Code; run it in a terminal of your own")
+
+
+LIST_TITLES = ((PROMISE, "You promised"), (ASK, "Waits on you"), (WAIT, "You wait on"))
+
+
+def radar_view(arguments: argparse.Namespace, context: Context) -> int:
+    """The open entries in three lists per topic, then the sources not read and why."""
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
+    _settle(store, context)
+    radar = Radar(store)
+    today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
+    waiting = sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
+    try:
+        sources = Sources(store)
+        listed = sources.listed()
+        cursors = {source.slug: sources.cursor(source.slug) for source in listed or []}
+        problems = sources.problems()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    blocks = split_topics(_distillate(store)).blocks
+    topics = [block.topic for block in blocks]
+    home = context.environ.get("HOME")
+    placed = [(_topic_of(session.folder, topics, home), session) for session in waiting.sessions]
+    found = pulls.pull_requests([config.executables.get("gh", "gh")], config.radar.github)
+    placed_pulls = [
+        (_topic_of_repository(pull.repository, blocks), pull, review_requested)
+        for review_requested, listed_pulls in ((True, found.review_requested), (False, found.authored))
+        for pull in listed_pulls
+    ]
+    shown = view.build(
+        radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed, pulls=placed_pulls
+    )
+    if not waiting.checked:
+        shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
+    if found.not_read is not None:
+        shown.not_read.append(view.NotRead("github", found.not_read))
+    _name_unreadable(radar)
+    _name_problems(problems + waiting.unreadable)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if arguments.json:
+        print_json(
+            {
+                "topics": [
+                    {
+                        "topic": topic.topic,
+                        **{
+                            kind: [
+                                {**entry_json(one.entry), "not_checked": list(one.not_checked)}
+                                for one in topic.lists[kind]
+                            ]
+                            for kind, _ in LIST_TITLES
+                        },
+                        "sessions": [_session_json(session, now) for session in topic.sessions],
+                        "pull_requests": {
+                            "review_requested": [_pull_json(pull) for pull in topic.review_requested],
+                            "authored": [_pull_json(pull) for pull in topic.authored],
+                        },
+                    }
+                    for topic in shown.topics
+                ],
+                "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
+            }
+        )
+        return 0
+    if not shown.topics:
+        print("Nothing open on the radar.")
+    for topic in shown.topics:
+        print(topic.topic or "No topic")
+        for kind, title in LIST_TITLES:
+            more = _more_lines(topic, kind, now)
+            if topic.lists[kind] or more:
+                print(f"  {title}")
+                for one in topic.lists[kind]:
+                    print(f"    {_line(one)}")
+                for line in more:
+                    print(f"    {line}")
+    if shown.not_read:
+        print(f"Sources not read: {_not_read_text(shown.not_read)}")
+    return 0
+
+
+def _line(one: view.Shown) -> str:
+    entry = one.entry
+    day = (
+        f"  (due {entry.due.isoformat()})"
+        if entry.due
+        else f"  (follow up {entry.follow_up.isoformat()})"
+        if entry.follow_up
+        else ""
+    )
+    unchecked = f"  (not checked whether you answered: {', '.join(one.not_checked)})" if one.not_checked else ""
+    return f"{entry.id}  {entry.who}: {entry.text}{day}{unchecked}"
+
+
+def _more_lines(topic: view.TopicView, kind: str, now: datetime.datetime) -> list[str]:
+    """What a list shows after its entries: the waiting sessions and the pull requests for a review
+    under "Waits on you", the owner's own pull requests under "You wait on"."""
+    if kind == ASK:
+        return [_session_line(session, now) for session in topic.sessions] + [
+            _pull_line(pull, "waits on your review") for pull in topic.review_requested
+        ]
+    if kind == WAIT:
+        return [
+            _pull_line(pull, "your pull request, open" + (", draft" if pull.draft else "")) for pull in topic.authored
+        ]
+    return []
+
+
+def _pull_line(pull: pulls.PullRequest, what: str) -> str:
+    """`pull request acme/export#12  Add the CSV export: waits on your review`"""
+    return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
+
+
+def _pull_json(pull: pulls.PullRequest) -> dict[str, Any]:
+    return {
+        "repository": pull.repository,
+        "number": pull.number,
+        "title": pull.title,
+        "url": pull.url,
+        "author": pull.author,
+        "updated": iso(pull.updated),
+        "draft": pull.draft,
+    }
+
+
+def _topic_of_repository(repository: str, blocks: list[TopicBlock]) -> str | None:
+    """The first topic whose repository line names this GitHub repository, as a project topic does."""
+    wanted = address_of(f"github.com/{repository}")
+    for block in blocks:
+        for line in block.text.split("\n"):
+            found = REPOSITORY_LINE.match(line)
+            if found is not None and address_of(found.group("address")) == wanted:
+                return block.topic.name
+    return None
+
+
+def _session_json(session: sessions.SessionRecord, now: datetime.datetime) -> dict[str, Any]:
+    return {
+        "session": session.session,
+        "folder": session.folder,
+        "status": session.status,
+        "waiting_for": session.waiting_for,
+        "since": iso(session.since),
+        "minutes": _minutes(session, now),
+        "question": session.answer if session.ends_in_question else None,
+    }
+
+
+def _session_line(session: sessions.SessionRecord, now: datetime.datetime) -> str:
+    """`session 0f6a3c1e  acme-export: waits on a permission prompt, for 2 h`, or what it asked."""
+    place = PurePath(session.folder).name if session.folder else "a session"
+    age = _age(_minutes(session, now))
+    if session.status == sessions.WAITING:
+        what = f"{_waits_on(session.waiting_for)}, for {age}"
+    else:
+        what = f'asked, {age} ago: "{_one_line(session.answer)[-QUESTION_SHOWN:]}"'
+    return f"session {session.session[:8]}  {place}: {what}"
+
+
+def _minutes(session: sessions.SessionRecord, now: datetime.datetime) -> int:
+    return max(0, int((now - session.since).total_seconds() // 60))
+
+
+def _age(minutes: int) -> str:
+    if minutes < 60:
+        return f"{minutes} min"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} h"
+    return f"{minutes // (24 * 60)} days"
+
+
+# What a session waits on, in the words of a line: Claude Code names six.
+WAITING_FOR = {
+    "permission prompt": "waits on a permission prompt",
+    "input needed": "needs your input",
+    "dialog open": "waits on an open dialog",
+    "goal proposal": "waits on a goal it proposed",
+    "sandbox request": "waits on a sandbox request",
+    "worker request": "waits on a worker's request",
+}
+
+
+def _waits_on(waiting_for: str | None) -> str:
+    if waiting_for is None:
+        return "waits on you"
+    return WAITING_FOR.get(waiting_for, f"waits: {waiting_for}")
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _topic_of(folder: str | None, topics: list[Topic], home: str | None) -> str | None:
+    """The first topic the session's folder names, as a session started there is given it."""
+    if folder is None:
+        return None
+    place = project_place(Path(folder), home)
+    return next((topic.name for topic in topics if names_topic_in_path(topic, place)), None)
+
+
+def _distillate(store: Store) -> str:
+    try:
+        return store.read_bytes(f"{MEMORY}/{MEMORY_INDEX}").decode("utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def _not_read_text(items: list[view.NotRead]) -> str:
+    if len(items) == 1 and items[0].reason == view.NOT_SET_UP:
+        return f"{view.NOT_SET_UP} ({SOURCES_FILE} names none)"
+    return ", ".join(f"{item.source} ({item.reason})" for item in items)
+
+
+def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
+    """The sources the owner's list names, with their cursors, and the built-in ones."""
+    sources = Sources(_store(context))
+    listed, rows = _sources_and_cursors(sources)
+    if arguments.json:
+        print_json(_sources_json(listed, rows))
+        return 0
+    if not listed:
+        print(f"no source is set up: {SOURCES_FILE} names none")
+    for source, cursor in rows:
+        outgoing = "" if source.outgoing else ", nothing goes out"
+        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}")
+    print(f"built in: {', '.join(BUILT_IN)}")
+    return 0
+
+
+def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
+    """What a sweep starts from, in one answer: the time now, the sources with their cursors and the
+    waits to hold against their source. The skill loads it with its text, so a sweep with nothing new
+    spends no model request on asking for it."""
+    store = _store(context)
+    listed, rows = _sources_and_cursors(Sources(store))
+    _settle(store, context)
+    radar = Radar(store)
+    found = radar.due(datetime.date.today())
+    _name_unreadable(radar)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    print_json({"now": iso(now), **_sources_json(listed, rows), "due": [entry_json(entry) for entry in found]})
+    return 0
+
+
+def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tuple[Source, Cursor]]]:
+    try:
+        listed = sources.listed()
+        rows = [(source, sources.cursor(source.slug)) for source in listed or []]
+        problems = sources.problems()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    _name_problems(problems)
+    return listed, rows
+
+
+def _sources_json(listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+    return {
+        "sources": [
+            {
+                "slug": source.slug,
+                "name": source.name,
+                "text": source.text,
+                "outgoing": source.outgoing,
+                "read_until": iso(cursor.read_until),
+                "outgoing_until": iso(cursor.outgoing_until),
+            }
+            for source, cursor in rows
+        ],
+        "not_set_up": not listed,
+        "built_in": list(BUILT_IN),
+    }
+
+
+def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
+    """Moves the cursors of one or more sources forward to the same times; a time earlier than the one
+    a cursor holds leaves it where it is. A source the list does not name moves none of them. With
+    ``--show`` the radar follows, so a sweep ends in one call that cannot show the sources unread."""
+    store = _store(context)
+    require_store_writable(store)
+    until = _time_or_now(arguments.until, "--until")
+    outgoing = (
+        _time_or_now(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
+    )
+    try:
+        moved = Sources(store).check_all(arguments.source, until, outgoing)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    for name, stayed in moved:
+        for line in stayed:
+            print(f"m2b: {name}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr)
+    if arguments.show:
+        return radar_view(arguments, context)
+    return 0
+
+
+# A call is a few hundred characters; the command reads no more than this.
+FROM_SESSION_INPUT = 64 * 1024
+
+
+def radar_from_session(arguments: argparse.Namespace, context: Context) -> int:
+    """One call of a session's tool, read as JSON from standard input: an entry added or closed."""
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
+    written = sys.stdin.buffer.read(FROM_SESSION_INPUT + 1)
+    try:
+        if len(written) > FROM_SESSION_INPUT:
+            raise ValueError("longer than a call")
+        raw = json.loads(written.decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise UsageError("m2b radar from-session reads one JSON object from standard input") from error
+    if config.radar.add:
+        require_store_writable(store)
+    topics = tuple(block.topic.name for block in split_topics(_distillate(store)).blocks)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    try:
+        action, done = from_session.take(store, config, context.machine, context.environ, raw, now, topics)
+    except from_session.FromSessionError as error:
+        raise ProblemError(str(error)) from error
+    if action == "close":
+        print(f"closed {done.entry_id}")
+    else:
+        print(f"added {done.entry_id}" if done.is_new else f"exists as {done.entry_id}; nothing added")
+    return 0
+
+
+def radar_list(arguments: argparse.Namespace, context: Context) -> int:
+    store = _store(context)
+    _settle(store, context)
+    radar = Radar(store)
+    found = radar.entries(include_closed=arguments.include_closed)
+    _name_unreadable(radar)
+    if arguments.json:
+        print_json([entry_json(entry) for entry in found])
+        return 0
+    for entry in found:
+        state = f"  [closed: {entry.outcome}]" if entry.state == entries.CLOSED else ""
+        print(f"{entry.id}  {entry.kind}  {entry.who}: {entry.text}{state}")
+    return 0
+
+
+def radar_add(arguments: argparse.Namespace, context: Context) -> int:
+    if arguments.confirmed:
+        _refuse_inside_claude_code(context, "an entry with your yes (--confirmed)")
+    if arguments.quote is None and not arguments.confirmed:
+        raise UsageError("an entry stands on --quote, the words as written, or on your yes with --confirmed")
+    if arguments.same_as is not None and arguments.new:
+        raise UsageError("--same-as and --new exclude each other")
+    store = _store(context)
+    require_store_writable(store)
+    if arguments.capture is not None:
+        source, at = _from_capture(store, arguments.capture, arguments)
+    else:
+        if arguments.source is None or arguments.at is None:
+            raise UsageError("an entry names --source and --at, where and when its words were written, or --capture")
+        if arguments.source == CAPTURE_SOURCE:
+            raise UsageError(
+                "an entry from a capture is added with --capture, which checks the capture holds its words"
+            )
+        _check_source(store, arguments.source)
+        source, at = arguments.source, _time(arguments.at, "--at")
+    entry = Entry(
+        id="",
+        kind=arguments.kind,
+        who=arguments.who,
+        text=arguments.text,
+        source=source,
+        at=at,
+        level=CONFIRMED if arguments.confirmed else QUOTED,
+        quotes=(arguments.quote,) if arguments.quote is not None else (),
+        topic=_topic(store, arguments.topic),
+        due=_day(arguments.due, "--due"),
+        follow_up=_day(arguments.follow_up, "--follow-up"),
+    )
+    try:
+        added = Radar(store).add(entry, same_as=arguments.same_as, new=arguments.new)
+    except EntryExistsError as error:
+        raise ProblemError(str(error)) from error
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.link(store, tasks, Radar(store).get(added.id))
+    if arguments.json:
+        print_json({"id": added.id, "added": added.added})
+    else:
+        print(added.id)
+    return 0
+
+
+CAPTURE_SOURCE = "capture"
+
+
+def _from_capture(store: Store, name: str, arguments: argparse.Namespace) -> tuple[str, datetime.datetime]:
+    """Where and when the words of an entry the filing adds were written: the capture of the inbox
+    they stand in, as it was created. The filing reads every capture, a worklog note too, so code
+    checks what it may rest on: a capture in the inbox, no worklog note, its words in it."""
+    if arguments.source is not None or arguments.at is not None or arguments.confirmed:
+        raise UsageError(
+            "--capture gives the source and the time, and stands on a quote: no --source, --at or --confirmed with it"
+        )
+    if arguments.quote is None:
+        raise UsageError("an entry from a capture stands on --quote, the words as the capture holds them")
+    # As the tool holds a session's words: a quote of a word or two stands in almost any capture.
+    problem = form_problem(arguments.text, arguments.quote)
+    if problem is not None:
+        raise UsageError(problem)
+    if PurePath(name).name != name or not name.endswith(".md"):
+        raise UsageError(f"--capture names a capture of the inbox by its file name, not {name!r}")
+    relative = f"{INBOX}/{name}"
+    try:
+        note = Note.parse(store.read_text(relative))
+    except FileNotFoundError as error:
+        raise UsageError(f"no capture {name} in the inbox") from error
+    except (StoreError, UnicodeDecodeError, NoteFormatError) as error:
+        raise ProblemError(f"{relative} cannot be read: {error}") from error
+    fields = note.frontmatter
+    if fields is None:
+        raise UsageError(f"{relative} has no frontmatter; it is no capture")
+    if fields.get(KIND) == KIND_WORKLOG:
+        raise UsageError("a worklog note gives no entry: a program wrote it, the owner said none of it")
+    if entries.normalized(arguments.quote) not in entries.normalized(note.body):
+        raise UsageError(f"the quote does not stand in {name}; copy the words as the capture holds them")
+    created = read_created(fields)
+    if created is None or not created.has_offset:
+        raise UsageError(f"{relative} has no created time with its offset; run m2b ingest normalize first")
+    return CAPTURE_SOURCE, created.value
+
+
+def radar_close(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_inside_claude_code(context, "closing an entry")
+    if (arguments.evidence is None) != (arguments.evidence_at is None):
+        raise UsageError("--evidence and --evidence-at come together")
+    store = _store(context)
+    require_store_writable(store)
+    evidence_at = _time(arguments.evidence_at, "--evidence-at") if arguments.evidence_at is not None else None
+    radar = Radar(store)
+    try:
+        radar.close(arguments.id, arguments.outcome, arguments.evidence, evidence_at)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.complete(tasks, radar.get(arguments.id))
+    return 0
+
+
+def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
+    store = _store(context)
+    require_store_writable(store)
+    radar = Radar(store)
+    radar.reopen(arguments.id)
+    tasks = _tasks(context)
+    if tasks is not None:
+        task_link.reopen(store, tasks, radar.get(arguments.id))
+    return 0
+
+
+def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
+    store = _store(context)
+    require_store_writable(store)
+    changes: dict[str, object] = {}
+    for name in ("text", "who"):
+        if getattr(arguments, name) is not None:
+            changes[name] = getattr(arguments, name)
+    if arguments.topic is not None:
+        changes["topic"] = None if arguments.topic == NONE else _topic(store, arguments.topic)
+    for name, option in (("due", "--due"), ("follow_up", "--follow-up")):
+        value = getattr(arguments, name)
+        if value is not None:
+            changes[name] = None if value == NONE else parse_day(value, option)
+    if not changes:
+        raise UsageError("an edit names what changes: --text, --who, --topic, --due or --follow-up")
+    radar = Radar(store)
+    try:
+        radar.edit(arguments.id, **changes)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    tasks = _tasks(context)
+    if "due" in changes and tasks is not None:
+        entry = radar.get(arguments.id)
+        task_link.redate(store, tasks, entry, entry.due)
+    return 0
+
+
+def radar_held(arguments: argparse.Namespace, context: Context) -> int:
+    when = _time(arguments.at, "--at") if arguments.at is not None else datetime.datetime.now().astimezone()
+    store = _store(context)
+    require_store_writable(store)
+    try:
+        Radar(store).held(arguments.id, when)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    return 0
+
+
+def radar_due(arguments: argparse.Namespace, context: Context) -> int:
+    today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
+    radar = Radar(_store(context))
+    found = radar.due(today)
+    _name_unreadable(radar)
+    if arguments.json:
+        print_json([entry_json(entry) for entry in found])
+        return 0
+    for entry in found:
+        follow_up = f"  (follow up {entry.follow_up.isoformat()})" if entry.follow_up else ""
+        print(f"{entry.id}  {entry.who}: {entry.text}{follow_up}")
+    return 0
+
+
+def _name_problems(problems: list[str]) -> None:
+    for problem in problems:
+        print(f"m2b: {problem}", file=sys.stderr)
+
+
+def _name_unreadable(radar: Radar) -> None:
+    """Could not read is never nothing there: each entry file a list leaves out is named."""
+    for _, problem in radar.unreadable():
+        print(f"m2b: {problem}; it is left out until the file is fixed", file=sys.stderr)
+
+
+def entry_json(entry: Entry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "kind": entry.kind,
+        "topic": entry.topic,
+        "who": entry.who,
+        "text": entry.text,
+        "quotes": list(entry.quotes),
+        "source": entry.source,
+        "at": iso(entry.at),
+        "level": entry.level,
+        "state": entry.state,
+        "due": iso(entry.due),
+        "follow_up": iso(entry.follow_up),
+        "task": entry.task,
+        "checked": iso(entry.checked),
+        "closed": iso(entry.closed),
+        "outcome": entry.outcome,
+        "evidence": entry.evidence,
+        "evidence_at": iso(entry.evidence_at),
+    }
+
+
+def _check_source(store: Store, source: str) -> None:
+    """An entry names a source of the owner's list or a built-in one, so the view can tell where it was read."""
+    if source in BUILT_IN:
+        return
+    try:
+        known = Sources(store).known()
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    if source not in known:
+        raise UsageError(
+            f"--source is one of {', '.join(known)}: the headings of {SOURCES_FILE} and the built-in ones, "
+            f"not {source!r}"
+        )
+
+
+def _time(text: str, option: str) -> datetime.datetime:
+    try:
+        value = parse_time(text)
+    except (NoteFormatError, ValueError) as error:
+        raise UsageError(
+            f"{option} takes a time with its offset, like 2026-11-28T14:02:00+01:00, not {text!r}"
+        ) from error
+    if value.utcoffset() is None:
+        raise UsageError(f"{option} takes a time with its offset, like 2026-11-28T14:02:00+01:00, not {text!r}")
+    return value
+
+
+def _time_or_now(text: str, option: str) -> datetime.datetime:
+    """A time with its offset, or ``now``: a skill that reads a source to its end has no clock of its
+    own, and a source read today was read until the moment of the reading."""
+    if text == NOW:
+        return datetime.datetime.now().astimezone().replace(microsecond=0)
+    return _time(text, option)
+
+
+def _day(text: str | None, option: str) -> datetime.date | None:
+    return parse_day(text, option) if text is not None else None
+
+
+def _topic(store: Store, name: str | None) -> str | None:
+    """The topic as the distillate names it; one the distillate lacks is refused, so an entry never
+    waits under a topic no session is ever given."""
+    if name is None:
+        return None
+    text = _distillate(store)
+    wanted = name.strip().casefold()
+    for block in split_topics(text).blocks:
+        if block.topic.name.casefold() == wanted:
+            return block.topic.name
+    raise UsageError(f"the distillate has no topic {name!r}; an entry names a topic as its heading does, or none")

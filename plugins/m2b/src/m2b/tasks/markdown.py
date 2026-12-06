@@ -21,7 +21,7 @@ from typing import Any
 from m2b.notes import layout
 from m2b.notes.frontmatter import Frontmatter, Note, NoteFormatError, parse_time, set_created
 from m2b.store.base import ConflictCopy, Store, StoreError
-from m2b.tasks.base import Due, Task, Tasks, TasksUnreachableError, UnknownTaskError, keep
+from m2b.tasks.base import Due, Task, Tasks, TaskStateError, TasksUnreachableError, UnknownTaskError, keep
 
 STATUS = "status"
 DUE = "due"
@@ -72,6 +72,31 @@ class MarkdownTasks(Tasks):
         title = note.body.split("\n", 1)[0]
         note.body = _body(title, notes)
         self._write(task_id, note)
+
+    def rename(self, task_id: str, title: str) -> None:
+        _check_title(title)
+        note = self._open(task_id)
+        _, _, notes = note.body.partition("\n")
+        note.body = f"{title}\n{notes}"
+        self._write(task_id, note)
+
+    def set_due(self, task_id: str, due: Due | None) -> str:
+        note = self._open(task_id)
+        fields = _frontmatter_of(note)
+        if due is None:
+            fields.remove(DUE)
+        else:
+            fields.set(DUE, _due_text(due))
+        self._write(task_id, note)
+        return task_id
+
+    def _open(self, task_id: str) -> Note:
+        """The note of an open task; the same refusal for a completed one as Apple Reminders gives."""
+        note = self._read(task_id)
+        status = (note.frontmatter.get(STATUS) if note.frontmatter else None) or OPEN
+        if status != OPEN:
+            raise TaskStateError(f"the task {task_id} is {status}; reopen it before changing it")
+        return note
 
     def complete(self, task_id: str) -> None:
         note = self._read(task_id)

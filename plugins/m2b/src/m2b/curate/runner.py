@@ -182,6 +182,9 @@ INGEST_RULES = (
     "Read(<store>/memory/**)",
     "Edit(<store>/memory/**)",
 )
+# Where the curating machine offers the radar (`radar.add`), ingest adds from a capture, and from
+# nothing else: the command checks that the words stand in that capture and that it is no worklog.
+INGEST_RADAR_RULE = "Bash(m2b radar add --capture *)"
 LINT_RULES = (
     "Bash(m2b lint *)",
     "Bash(m2b search *)",
@@ -672,7 +675,15 @@ class _Run:
         self._put_kept_edits_in_place()
         result = HarvestReport()
         try:
-            harvest(self.store, tasks, locale.text(PREFIX_KEY), self.clock(), result, self.config.machine_id)
+            harvest(
+                self.store,
+                tasks,
+                locale.text(PREFIX_KEY),
+                self.clock(),
+                result,
+                self.config.machine_id,
+                radar=self.config.radar.add,
+            )
         finally:
             # A harvest that fails has still said what waits and why.
             self.findings += [report.Finding(HARVEST, report.ACTION, problem) for problem in result.problems]
@@ -868,7 +879,8 @@ class _Run:
                 return Skipped("only captures that are not downloaded wait in the inbox")
             return Skipped("only files the last run could not file wait in the inbox")
         # Only a step that ran to its end had normalize try every file; a failed one leaves them due.
-        self._guarded(INGEST, INGEST_SKILL, INGEST_RULES, token)
+        rules = (*INGEST_RULES, INGEST_RADAR_RULE) if self.config.radar.add else INGEST_RULES
+        self._guarded(INGEST, INGEST_SKILL, rules, token)
         self._record_stuck(set(inbox.files))
         return None
 

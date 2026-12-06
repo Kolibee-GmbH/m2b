@@ -515,6 +515,7 @@ test('the seventh tab bears the file name without .md, cut to 20 characters, and
     { label: 'Proposals', key: 'tab:proposals:in:aside' },
     { label: 'Review', key: 'tab:review:in:aside' },
     { label: 'Tasks', key: 'tab:tasks:in:aside' },
+    { label: 'Radar', key: 'tab:radar:in:aside' },
     { label: 'Facts', key: 'tab:facts:in:aside' },
     { label: 'Settings', key: 'tab:settings:in:aside' },
     { label: 'dana', key: 'tab:fact:shown' },
@@ -695,7 +696,7 @@ test('the tab Facts above a fact file leads back to the facts, read anew, and no
   for (const line of [...FACT_LINES, EARLIER, 'What it rests on']) {
     expect(await everyText(ui)).not.toContain(line)
   }
-  expect(await shownTabs(ui)).toHaveLength(6)
+  expect(await shownTabs(ui)).toHaveLength(7)
   await ui.unmount()
 })
 
@@ -724,7 +725,7 @@ for (const [to, label] of [
     await clock.advance(1)
 
     expect(await shownTab(ui)).toBe(to)
-    expect(await shownTabs(ui)).toHaveLength(6)
+    expect(await shownTabs(ui)).toHaveLength(7)
     for (const line of [...FACT_LINES, 'What it rests on', READING_FILE]) {
       expect(await everyText(ui)).not.toContain(line)
     }

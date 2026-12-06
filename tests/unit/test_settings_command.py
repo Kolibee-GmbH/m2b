@@ -104,7 +104,7 @@ class SettingsListTest(SettingsFixture):
         scopes = [entry["scope"] for entry in answer["settings"]]
         self.assertEqual(sorted(scopes, key=["machine", "store", "owner"].index), scopes)
         self.assertEqual(answer["settings"][0]["key"], "version")
-        self.assertEqual(len(scopes), 35)
+        self.assertEqual(len(scopes), 37)
 
     def test_as_json_every_setting_names_its_group_and_its_place_and_the_groups_come_in_their_order(self) -> None:
         """Covers: B210"""
@@ -226,7 +226,7 @@ class SettingsListTest(SettingsFixture):
         self.assertEqual(
             {key: entry["shows"] for (_, key), entry in shown.items()},
             {
-                "executables": "3 named",
+                "executables": "4 named",
                 "distillate.skip_under": "1 folder",
                 "addons.worklog": "off",
                 "spheres": "2 spheres",
@@ -567,7 +567,7 @@ class RulesOfAChangeTest(SettingsFixture):
 class WhatAnotherDeviceWroteTest(SettingsFixture):
     """The store's files can be written from other devices; nothing in them forges a line or leaks a name."""
 
-    LINES = 35 * 3 + 3 + 2
+    LINES = 37 * 3 + 3 + 2
 
     def write_raw(self, name: str, raw: dict[str, Any]) -> None:
         (self.store_root / name).write_text(json.dumps(raw), encoding="utf-8")

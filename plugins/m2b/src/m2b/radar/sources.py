@@ -1,0 +1,218 @@
+"""The radar's sources: the owner's list in ``radar/sources.md`` and how far each was read.
+
+The list is text the owner writes, one ``## `` heading per source, and below it how a session
+reads that source with its own tools, where the owner's outgoing messages are and what is noise.
+m2b names no service; it takes from the list only the headings, each as a slug, and whether a
+source has an outgoing side. A source has one unless its section says ``Outgoing: none``: where
+nothing is said, an answer the owner sent there has to be looked for before anything is his to
+answer.
+
+How far a source was read lies beside the list, one file per source,
+``radar/checked/<slug>.json``: ``read_until``, the time up to which the source was read, and
+``outgoing_until``, the time up to which the owner's own messages in it were read. Each is the
+time of the reading, not of the last message found: a source with nothing new, read today, was
+read until today. Both only move forward.
+
+Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
+captures of the inbox, from which the filing adds with `m2b radar add --capture`.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from m2b.notes import layout
+from m2b.notes.frontmatter import NoteFormatError, parse_time
+from m2b.store.base import Store, StoreError
+
+SOURCES_FILE = f"{layout.RADAR}/sources.md"
+CHECKED_FOLDER = f"{layout.RADAR}/checked"
+# `capture`: a capture of the inbox the filing read, for an entry ingest adds with `m2b radar add --capture`.
+BUILT_IN = ("session", "tasks", "github", "capture")
+
+_HEADING = re.compile(r"## +(?P<name>\S.*?)\s*\Z")
+_NO_OUTGOING = re.compile(r"\s*outgoing\s*:\s*none\s*\Z", re.IGNORECASE)
+
+
+class SourcesError(Exception):
+    """The list of sources or a cursor could not be read or written."""
+
+
+@dataclass(frozen=True)
+class Source:
+    slug: str
+    name: str
+    text: str
+    outgoing: bool
+
+
+@dataclass(frozen=True)
+class Cursor:
+    read_until: datetime.datetime | None = None
+    outgoing_until: datetime.datetime | None = None
+
+
+def slug(name: str) -> str:
+    """The heading as a source's name: lower case letters and digits of any script, a dash for the rest."""
+    return re.sub(r"[\W_]+", "-", unicodedata.normalize("NFKC", name).casefold()).strip("-")
+
+
+def parse_sources(text: str) -> tuple[list[Source], list[str]]:
+    """The sources a list names, in its order, and the headings left out: one that gives no name,
+    and one that gives the name of a heading above it."""
+    sources: list[Source] = []
+    dropped: list[str] = []
+    current: tuple[str, list[str]] | None = None
+
+    def close() -> None:
+        if current is None:
+            return
+        name, lines = current
+        key = slug(name)
+        if not key or key in {source.slug for source in sources}:
+            dropped.append(name)
+            return
+        body = "\n".join(lines).strip()
+        outgoing = not any(_NO_OUTGOING.match(line) for line in lines)
+        sources.append(Source(key, name, body, outgoing))
+
+    for line in text.split("\n"):
+        heading = _HEADING.match(line.rstrip("\r"))
+        if heading:
+            close()
+            current = (heading.group("name"), [])
+        elif line.startswith("# "):
+            close()
+            current = None
+        elif current is not None:
+            current[1].append(line.rstrip("\r"))
+    close()
+    return sources, dropped
+
+
+class Sources:
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def listed(self) -> list[Source] | None:
+        """The sources the owner's list names, or None where there is no list."""
+        try:
+            text = self._store.read_bytes(SOURCES_FILE).decode("utf-8")
+        except FileNotFoundError:
+            return None
+        except (StoreError, UnicodeDecodeError) as error:
+            raise SourcesError(f"{SOURCES_FILE} could not be read: {error}") from error
+        return parse_sources(text)[0]
+
+    def problems(self) -> list[str]:
+        """What the list and the cursors hold that no source can be read from: a heading left out,
+        and a sync service's conflict copy of the list or of a cursor."""
+        try:
+            text = self._store.read_bytes(SOURCES_FILE).decode("utf-8")
+        except FileNotFoundError:
+            text = ""
+        except (StoreError, UnicodeDecodeError) as error:
+            raise SourcesError(f"{SOURCES_FILE} could not be read: {error}") from error
+        found = [
+            f"{SOURCES_FILE}: the heading {name!r} gives no name, or the name of a heading above it; "
+            "it is no source until it is renamed"
+            for name in parse_sources(text)[1]
+        ]
+        try:
+            copies = self._store.conflict_copies(layout.RADAR)
+        except StoreError as error:
+            raise SourcesError(f"the radar could not be read: {error}") from error
+        for copy in copies:
+            if copy.original == SOURCES_FILE or copy.original.startswith(f"{CHECKED_FOLDER}/"):
+                found.append(
+                    f"{copy.path} is a conflict copy of {copy.original}; "
+                    "keep what holds in that file and remove the copy"
+                )
+        return found
+
+    def known(self) -> list[str]:
+        """Every name an entry's source can have: the list's slugs, then the built-in sources."""
+        return [source.slug for source in self.listed() or []] + list(BUILT_IN)
+
+    def cursor(self, source_slug: str) -> Cursor:
+        path = _cursor_path(source_slug)
+        try:
+            data = json.loads(self._store.read_bytes(path).decode("utf-8"))
+        except FileNotFoundError:
+            return Cursor()
+        except (StoreError, UnicodeDecodeError, ValueError) as error:
+            raise SourcesError(f"{path} could not be read: {error}") from error
+        if not isinstance(data, dict):
+            raise SourcesError(f"{path} holds no cursor")
+        return Cursor(_time(data.get("read_until"), path), _time(data.get("outgoing_until"), path))
+
+    def check(
+        self, source_slug: str, until: datetime.datetime, outgoing_until: datetime.datetime | None = None
+    ) -> tuple[Cursor, list[str]]:
+        """Moves the cursor of a listed source forward and answers it, with what stayed because it was later already."""
+        listed = self.listed() or []
+        if source_slug not in {source.slug for source in listed}:
+            names = ", ".join(source.slug for source in listed) or "none"
+            raise ValueError(f"{SOURCES_FILE} names no source {source_slug!r}; it names {names}")
+        before = self.cursor(source_slug)
+        stayed: list[str] = []
+        read_until = _later(before.read_until, until, "read_until", stayed)
+        outgoing = before.outgoing_until
+        if outgoing_until is not None:
+            outgoing = _later(before.outgoing_until, outgoing_until, "outgoing_until", stayed)
+        after = Cursor(read_until, outgoing)
+        payload = {"read_until": _text(after.read_until), "outgoing_until": _text(after.outgoing_until)}
+        try:
+            self._store.replace(_cursor_path(source_slug), (json.dumps(payload, indent=2) + "\n").encode("utf-8"))
+        except StoreError as error:
+            raise SourcesError(f"the cursor of {source_slug} could not be written: {error}") from error
+        return after, stayed
+
+    def check_all(
+        self, source_slugs: list[str], until: datetime.datetime, outgoing_until: datetime.datetime | None = None
+    ) -> list[tuple[str, list[str]]]:
+        """Moves the cursors of several listed sources to the same times, each with what stayed. A
+        source the list does not name, or a cursor that cannot be read, moves none of them."""
+        listed = {source.slug for source in self.listed() or []}
+        unknown = [name for name in source_slugs if name not in listed]
+        if unknown:
+            names = ", ".join(sorted(listed)) or "none"
+            raise ValueError(f"{SOURCES_FILE} names no source {', '.join(unknown)}; it names {names}; nothing moved")
+        named = list(dict.fromkeys(source_slugs))
+        for name in named:
+            self.cursor(name)
+        return [(name, self.check(name, until, outgoing_until)[1]) for name in named]
+
+
+def _cursor_path(source_slug: str) -> str:
+    return f"{CHECKED_FOLDER}/{source_slug}.json"
+
+
+def _later(
+    before: datetime.datetime | None, given: datetime.datetime, name: str, stayed: list[str]
+) -> datetime.datetime:
+    if before is not None and given < before:
+        stayed.append(f"{name} stays at {_text(before)}")
+        return before
+    return given
+
+
+def _time(value: object, path: str) -> datetime.datetime | None:
+    """A time of a cursor file, which carries its offset: one without could not be compared with an entry's."""
+    if value is None or value == "":
+        return None
+    try:
+        parsed = parse_time(value) if isinstance(value, str) else None
+    except NoteFormatError as error:
+        raise SourcesError(f"{path} holds a time that cannot be read: {error}") from error
+    if parsed is None or parsed.utcoffset() is None:
+        raise SourcesError(f"{path} holds {value!r}, not a time with its offset like 2026-11-29T18:00:00+01:00")
+    return parsed
+
+
+def _text(value: datetime.datetime | None) -> str | None:
+    return value.isoformat(timespec="seconds") if value is not None else None

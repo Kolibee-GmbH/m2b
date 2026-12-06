@@ -42,7 +42,7 @@ Every hook always exits 0.
 - `SessionStart`, `m2b-worklog hook session-start`: the worklog add-on's recording switch; prints
   nothing while the add-on is off, which it is until its own setup.
 - `UserPromptSubmit`, `m2b-prompt-hook`: when the prompt names a topic of the distillate, adds that
-  topic's facts, at most 4 KB, once per session.
+  topic's facts and its open entries of the radar, at most 4 KB, once per session.
 - `PreToolUse` on Bash, `m2b-tool-hook`: when the command holds the words of a lesson you kept about
   a command, stops the first such call of a session with the lesson as the reason, lets the next
   one through with it, or has Claude Code ask you first.

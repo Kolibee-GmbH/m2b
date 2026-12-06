@@ -1,0 +1,417 @@
+import type { EngineInterface, ResolveInput } from 'claude-code'
+
+import type { BandPress, PaneView } from '../types'
+import { button, part, pressLine, said, styleOf, under } from './look'
+import type { ButtonSpec } from './look'
+import { runM2b } from './m2b'
+import { plainLine } from './plain-text'
+import { undoKey } from './rows'
+
+/*
+ * The tab "Radar": what the owner promised, what waits on him and what he waits on, as `m2b radar
+ * --json` answers at the moment the tab is turned to, in three parts. An entry has `close` after
+ * it, which opens the field `outcome`; Enter there closes the entry with those words after the
+ * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
+ * are listed where they belong and have no button: they are no entries, and what ends them is the
+ * session or GitHub.
+ *
+ * Who and what are this module's alone, for the opening that read them, and dropped the moment the
+ * pane turns away, as the titles of the tab `Tasks` are: the session's state is one every plugin can
+ * read. An entry's id is a hash of its kind and words, so a press may stand under it there.
+ */
+
+/** One row of a list: an entry, which `close` ends, or a session or pull request, which only says. */
+export type RadarRow =
+  | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null }
+  | { kind: 'said'; key: string; text: string; topic: string | null }
+
+export type RadarList = 'promise' | 'ask' | 'wait'
+
+export type RadarLook =
+  | { state: 'reading' }
+  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[] }
+  | { state: 'failed'; error: string }
+
+const LISTS: readonly { list: RadarList; title: string }[] = [
+  { list: 'promise', title: 'You promised' },
+  { list: 'ask', title: 'Waits on you' },
+  { list: 'wait', title: 'You wait on' },
+]
+
+/** The entry whose row `close` opened, with the words as they stand in its field. */
+type Closing = { id: string; draft: string }
+
+/** What a press on a row that waits or writes does, in words, and the line the row shows below it. */
+type Doing = { words: string; line: string }
+
+let held: { press: string; look: RadarLook } | null = null
+const refusals = new Map<string, string>()
+let closing: Closing | null = null
+const doing = new Map<string, Doing>()
+
+export function beginRadar(press: string): void {
+  held = { press, look: { state: 'reading' } }
+  refusals.clear()
+  closing = null
+  doing.clear()
+}
+
+/** Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned away. */
+export function fillRadar(press: string, look: RadarLook): boolean {
+  if (held === null || held.press !== press) {
+    return false
+  }
+  held = { press, look }
+  return true
+}
+
+export function heldRadar(press: string): RadarLook {
+  return held !== null && held.press === press ? held.look : { state: 'reading' }
+}
+
+/** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
+export function holdsRadar(): boolean {
+  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0
+}
+
+export function forgetRadarUnless(view: PaneView | null): void {
+  if (held !== null && !(view !== null && view.kind === 'radar' && view.press === held.press)) {
+    held = null
+    refusals.clear()
+    closing = null
+    doing.clear()
+  }
+}
+
+/** `close` on a row: its field opens empty; any other row's field closes. */
+export function openClosing(opening: string, id: string): void {
+  if (held !== null && held.press === opening) {
+    closing = { id, draft: '' }
+  }
+}
+
+/** `cancel`, and a close written: the field of the entry `id` closes. */
+export function cancelClosing(id: string): void {
+  if (closing?.id === id) {
+    closing = null
+  }
+}
+
+/** Every change of the text in the open field, kept so it is drawn again and given back after undo. */
+export function typedOutcome(id: string, value: string): void {
+  if (closing?.id === id) {
+    closing.draft = value
+  }
+}
+
+/**
+ * Enter in the field of the entry `id`: the outcome to write, one line, or null for a text of
+ * blanks alone, which writes nothing. The text stays in the field, so undo and a refusal find it.
+ */
+export function takeOutcome(id: string, value: string): string | null {
+  if (closing?.id !== id) {
+    return null
+  }
+  closing.draft = value
+  const line = plainLine(value).trim()
+  return line === '' ? null : line
+}
+
+/** What a press on the row of the entry `id` does while it waits and writes; null once it is over. */
+export function noteDoing(id: string, what: Doing | null): void {
+  if (what === null) {
+    doing.delete(id)
+  } else {
+    doing.set(id, what)
+  }
+}
+
+/** Notes what `m2b radar close` refused on a row, or clears it, for the opening `opening` names alone. */
+export function noteRefusal(opening: string, id: string, reason: string | null): void {
+  if (held === null || held.press !== opening) {
+    return
+  }
+  if (reason === null) {
+    refusals.delete(id)
+  } else {
+    refusals.set(id, reason)
+  }
+}
+
+/** The key under which the presses hold a press on the entry `id`: its id names no person. */
+export function radarPressKey(id: string): string {
+  return `radar:${id}`
+}
+
+const READ_TIMEOUT_MS = 30_000
+// As much of a waiting session's question as the core's own line shows: its end, where the question is.
+const QUESTION_SHOWN = 120
+const OTHER_SHAPE = 'm2b answered something other than the radar'
+const READING = 'm2b is reading the radar…'
+const NOTHING_OPEN = 'Nothing open on the radar.'
+// The one part where no list can be named; a part never bears the name of its tab.
+const OPEN = 'Open'
+const NOT_READ = 'Not read'
+
+/** Reads the radar as the store holds it now; whatever fails, the look says why. */
+export async function readRadar($: EngineInterface): Promise<RadarLook> {
+  const outcome = await runM2b($, ['radar', '--json'], READ_TIMEOUT_MS)
+  if (!outcome.ok) {
+    return { state: 'failed', error: outcome.error }
+  }
+  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout)
+}
+
+type Fields = Record<string, unknown>
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/** An entry of the answer as a row; null for one of another shape. */
+function entryOf(value: unknown, topic: string | null): RadarRow | null {
+  if (!isFields(value)) {
+    return null
+  }
+  const [id, who, what] = [text(value['id']), text(value['who']), text(value['text'])]
+  if (id === null || who === null || what === null) {
+    return null
+  }
+  const due = text(value['due'])
+  const followUp = text(value['follow_up'])
+  const when = due !== null ? `due ${due}` : followUp !== null ? `follow up ${followUp}` : null
+  return { kind: 'entry', id, who, text: what, when, topic }
+}
+
+/** A waiting session as the line the list shows: its folder's name and what it waits on, or what it asked. */
+function sessionOf(value: unknown, topic: string | null): RadarRow | null {
+  if (!isFields(value) || text(value['session']) === null) {
+    return null
+  }
+  const session = text(value['session']) ?? ''
+  const folder = text(value['folder'])
+  const place = folder === null ? 'a session' : (folder.split('/').filter(Boolean).at(-1) ?? 'a session')
+  const question = text(value['question'])
+  const waitingFor = text(value['waiting_for'])
+  const what = question !== null ? `asked: "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
+  return { kind: 'said', key: `session:${session}`, text: `session ${place}: ${what}`, topic }
+}
+
+function pullOf(value: unknown, topic: string | null, what: string): RadarRow | null {
+  if (!isFields(value)) {
+    return null
+  }
+  const [repository, title, number] = [text(value['repository']), text(value['title']), value['number']]
+  if (repository === null || title === null || typeof number !== 'number') {
+    return null
+  }
+  const draft = value['draft'] === true ? ', draft' : ''
+  return { kind: 'said', key: `pull:${repository}#${number}`, text: `pull request ${repository}#${number} ${title}: ${what}${draft}`, topic }
+}
+
+/** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
+function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarRow[] | null {
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const rows = value.map(row)
+  return rows.every(one => one !== null) ? (rows as RadarRow[]) : null
+}
+
+/**
+ * The answer of `m2b radar --json`, its topics joined into the three lists: a list holds the
+ * entries of every topic in the order the core gives them, then, under "Waits on you", the waiting
+ * sessions and the pull requests that wait on a review, under "You wait on" the owner's own pull
+ * requests. One of any other shape is could not read, never nothing open.
+ */
+export function parseRadar(answer: string): RadarLook {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(answer)
+  } catch {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
+  if (!isFields(parsed) || !Array.isArray(parsed['topics']) || !Array.isArray(parsed['not_read'])) {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
+  const lists: Record<RadarList, RadarRow[]> = { promise: [], ask: [], wait: [] }
+  const more: Record<RadarList, RadarRow[]> = { promise: [], ask: [], wait: [] }
+  for (const topicPart of parsed['topics']) {
+    if (!isFields(topicPart)) {
+      return { state: 'failed', error: OTHER_SHAPE }
+    }
+    const topic = text(topicPart['topic'])
+    const pulls = isFields(topicPart['pull_requests']) ? topicPart['pull_requests'] : {}
+    const found = {
+      promise: rowsOf(topicPart['promise'], item => entryOf(item, topic)),
+      ask: rowsOf(topicPart['ask'], item => entryOf(item, topic)),
+      wait: rowsOf(topicPart['wait'], item => entryOf(item, topic)),
+      sessions: rowsOf(topicPart['sessions'] ?? [], item => sessionOf(item, topic)),
+      review: rowsOf(pulls['review_requested'] ?? [], item => pullOf(item, topic, 'waits on your review')),
+      authored: rowsOf(pulls['authored'] ?? [], item => pullOf(item, topic, 'your pull request, open')),
+    }
+    if (Object.values(found).some(rows => rows === null)) {
+      return { state: 'failed', error: OTHER_SHAPE }
+    }
+    lists.promise.push(...(found.promise ?? []))
+    lists.ask.push(...(found.ask ?? []))
+    lists.wait.push(...(found.wait ?? []))
+    more.ask.push(...(found.sessions ?? []), ...(found.review ?? []))
+    more.wait.push(...(found.authored ?? []))
+  }
+  const notRead = parsed['not_read'].flatMap(item =>
+    isFields(item) && text(item['source']) !== null && text(item['reason']) !== null ? [`${text(item['source'])}: ${text(item['reason'])}`] : [],
+  )
+  return {
+    state: 'read',
+    lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
+    notRead,
+  }
+}
+
+/** Whether a radar read holds the entry `id` as open. */
+export function isOpenOn(look: Extract<RadarLook, { state: 'read' }>, id: string): boolean {
+  return Object.values(look.lists).some(rows => rows.some(row => row.kind === 'entry' && row.id === id))
+}
+
+/**
+ * What a row's buttons do: `close` opens the field, `cancel` closes it, Enter in the field closes
+ * the entry after the undo window, `undo` takes that press back.
+ */
+export type RadarActions = {
+  open: (id: string) => Promise<void>
+  cancel: (id: string) => Promise<void>
+  close: (row: Extract<RadarRow, { kind: 'entry' }>, value: string) => Promise<void>
+  undo: (id: string) => Promise<void>
+}
+
+/** The key of the field `outcome` of the open row: one row's field is open at a time. */
+export const OUTCOME_FIELD = 'radar:outcome'
+// Below this width of the pane's body the label would leave the words a few characters.
+const LABEL_FROM_COLUMNS = 36
+
+function entryLine(row: Extract<RadarRow, { kind: 'entry' }>): string {
+  return `${plainLine(row.who)}: ${plainLine(row.text)}`
+}
+
+/** What a row adds after its words in the quiet color: the day, and the topic where it has one. */
+function aside(row: RadarRow): string {
+  const parts = [row.kind === 'entry' ? row.when : null, row.topic === null ? null : plainLine(row.topic)]
+  return parts.filter(part => part !== null).join(' · ')
+}
+
+function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
+  const ui = $.ui.resolve(e)
+  const { Box, Text } = ui
+  const after = aside(row)
+  return (
+    <Box key={`radar:${row.key}`} flexDirection="row" columnGap={1}>
+      <Text wrap="wrap">{plainLine(row.text)}</Text>
+      {after !== '' && (
+        <Box flexShrink={0}>
+          <Text {...styleOf('quiet')}>{after}</Text>
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+/**
+ * One entry on its lines: who and what, its day and topic in the quiet color, and `close`; once
+ * pressed, `cancel` in its place and the field `outcome` below. While a press waits, `undo` and
+ * what it will do, the entry below; while it writes, that line alone; what the command refused
+ * stands below the row until the next press there.
+ */
+function entryRow(
+  $: EngineInterface,
+  e: ResolveInput,
+  row: Extract<RadarRow, { kind: 'entry' }>,
+  pressed: BandPress | undefined,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  const { Box, Input, Text } = ui
+  const what = doing.get(row.id) ?? { words: 'closing', line: entryLine(row) }
+  if (pressed?.phase === 'writing') {
+    return <Box key={`radar:${row.id}`}>{said(ui, `${what.words}: ${plainLine(what.line)}`, 'quiet')}</Box>
+  }
+  if (pressed?.phase === 'waiting') {
+    return (
+      <Box key={`radar:${row.id}`} flexDirection="column">
+        {pressLine(ui, [{ key: undoKey(row.id), label: 'undo', kind: 'default', onPress: () => actions.undo(row.id) }], what.words)}
+        <Text wrap="wrap">{plainLine(what.line)}</Text>
+      </Box>
+    )
+  }
+  const isClosing = closing?.id === row.id
+  const toggle: ButtonSpec = isClosing
+    ? { key: `cancel:${row.id}`, label: 'cancel', kind: 'quiet', onPress: () => void actions.cancel(row.id) }
+    : { key: `close:${row.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.open(row.id) }
+  const after = aside(row)
+  const refusal = refusals.get(row.id)
+  return (
+    <Box key={`radar:${row.id}`} flexDirection="column">
+      <Box flexDirection="row" columnGap={1}>
+        <Text wrap="wrap">{entryLine(row)}</Text>
+        {after !== '' && (
+          <Box flexShrink={0}>
+            <Text {...styleOf('quiet')}>{after}</Text>
+          </Box>
+        )}
+        <Box flexShrink={0}>{button(ui, toggle)}</Box>
+      </Box>
+      {isClosing && closing !== null && (
+        <Input
+          key={OUTCOME_FIELD}
+          {...(columns >= LABEL_FROM_COLUMNS ? { label: 'outcome', placeholder: 'what became of it' } : { placeholder: 'outcome' })}
+          // Drawn as a plain line: a control character in a drawn text makes the engine refuse the pane.
+          value={plainLine(closing.draft)}
+          submitLabel="close"
+          onInput={value => typedOutcome(row.id, value)}
+          onSubmit={value => void actions.close(row, value)}
+        />
+      )}
+      {refusal !== undefined && under(ui, `m2b could not close it: ${plainLine(refusal)}`, 'trouble')}
+    </Box>
+  )
+}
+
+/** The tab's view: one part for each list that holds something, then the sources not read. */
+export function radarPane(
+  $: EngineInterface,
+  e: ResolveInput,
+  look: RadarLook,
+  presses: Record<string, BandPress>,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  if (look.state !== 'read') {
+    const line =
+      look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
+    return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
+  }
+  const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
+  const parts =
+    shown.length === 0
+      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet')])]
+      : shown.map(({ list, title }) =>
+          part(
+            ui,
+            { key: `radar:${list}`, title, waits: false, columns },
+            look.lists[list].map(row =>
+              row.kind === 'entry' ? entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns) : saidRow($, e, row),
+            ),
+          ),
+        )
+  if (look.notRead.length === 0) {
+    return parts
+  }
+  const notRead = part(ui, { key: 'radar:not-read', title: NOT_READ, waits: false, columns }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))
+  return [...parts, notRead]
+}

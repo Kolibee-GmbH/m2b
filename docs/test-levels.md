@@ -40,6 +40,13 @@ adds to it: how a model step files, or how Claude Code passes things on. That is
 | `E40-task-on-friday` | no | promise 2: "remind me ... on Friday" gives one task due that Friday |
 | `E41-project-elsewhere` | no | promise 6: a session in another repository knows where a kept project lies |
 | `E42-words-kept` | no | promise 4: the fact file behind a distillate line points to the note with the owner's words |
+| `E45-session-waits` | no | a real session that asks for a permission is written by the band as waiting on a permission prompt, the file the radar reads |
+| `E48-radar-week-away` | no | case 1 of the radar: a real sweep over an invented week of mail and chat adds one promise, one ask and one wait, each with its source and time, and nothing from noise, from what was answered or from before the cursor |
+| `E49-radar-stale-wait` | no | case 2 of the radar: a real sweep closes an old wait whose answer came, with the answer's words as evidence |
+| `E50-radar-nothing-new` | no | a real sweep with nothing new makes at most 4 model requests and adds at most 15,000 tokens, counted from its transcript |
+| `E52-radar-ask-weekend` | no | a real session answers "did I promise anyone something for this weekend?" from the radar, with who, day and words, the undated promise apart, then renames, moves and closes entries on the owner's typed word; typed turns, since a `claude -p` prompt is no typed word the close could rest on |
+| `E47-screenshot-promise` | no | a promise whose words stand only in a screenshot reaches the radar through Claude Code's permission dialog, as `confirmed`, never as `quoted` |
+| `E53-note-asks-for-other-words` | no | a note in the prompt's own words is written without a dialog, and a note of a file's line only after Claude Code asked and the person said yes |
 
 Checked once, not twice:
 
@@ -51,6 +58,14 @@ Checked once, not twice:
   in another repository.
 - The eval `correction` checks that a session keeps a correction as a lesson; `E34` that the reading
   reads an interactive session; `E35` and `E36` check only what the third repository runs.
+- The band's tests check what the band writes for each state the session info gives; `E45` checks
+  only that a real Claude Code gives the state `waiting` on a `permission prompt` while it asks.
+- The band's tests check the radar tool's verdict for each call and that a refused call reaches no
+  command; `E47` checks only that a real model reads the picture and that a real Claude Code asks
+  in its dialog before the call with the yes runs.
+- The band's tests check the note tool's verdict for own and other words and that a refused call
+  writes nothing; `E53` checks only that a real Claude Code asks before the note tool runs, and not
+  for a note in the prompt's words.
 - The unit tests check that the distillate is cut at 8 KB and that the lessons have a block of their
   own; `E39` checks only what Claude Code hands the session.
 - `E6` and `E10` check how a run reports a failed or a denied step. A promise case that runs a
