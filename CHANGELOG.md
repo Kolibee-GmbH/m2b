@@ -5,6 +5,33 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.19.0] - 2026-12-06
+
+### Added
+
+- A pull request's title in the tab `Radar` is a link to it on GitHub: a click opens it in a
+  terminal that draws links and in the desktop app ([#81](https://github.com/Kolibee-GmbH/m2b/pull/81)).
+- While sessions do not add to the radar or `radar/sources.md` names no source, the tab `Radar`
+  shows a part `How the radar fills`: `on` turns `radar.add` on as the same press in the settings
+  does, and `set up sources` puts a request in your prompt box, sent by you, for a session to write
+  the list with you. Turned on, it says that it holds for the sessions that start after it, and an
+  empty radar shows an example. `m2b radar sources --json` names the file under `file`
+  ([docs/radar.md](docs/radar.md#sources), [#81](https://github.com/Kolibee-GmbH/m2b/pull/81)).
+
+### Changed
+
+- Each row of the tab `Radar` is its title in bold with where it comes from below it, dim; pull
+  requests and waiting sessions stand under a line of their own, without `pull request` and
+  `your pull request, open` in every row ([#81](https://github.com/Kolibee-GmbH/m2b/pull/81)).
+- Setup lists the radar among the steps left to do by hand until `radar.add` is on, and turns
+  nothing on ([#81](https://github.com/Kolibee-GmbH/m2b/pull/81)).
+
+### Fixed
+
+- A radar sweep that tries a command the skill does not allow no longer stops short: the sources it
+  read move on all the same, so the next sweep does not read them again, and a source whose reading
+  was refused keeps its place ([#82](https://github.com/Kolibee-GmbH/m2b/pull/82)).
+
 ## [0.18.0] - 2026-12-06
 
 ### Added
