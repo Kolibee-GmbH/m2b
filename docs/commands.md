@@ -147,7 +147,7 @@ the same words read twice are one entry.
 | `m2b radar edit <id> [--text] [--who] [--topic] [--due] [--follow-up]` | changes an entry; when the words were written and the words stay |
 | `m2b radar due [--today <day>] [--json]` | the open waits whose follow-up day came and that were not held against their source since, or that were not held against it for three days |
 | `m2b radar held <id> [--at <time>]` | notes that an open wait was held against its source and is still open |
-| `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`, `capture`) |
+| `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`, `capture`); `--json` names the file's path under `file` |
 | `m2b radar checked <source>... --until <time> [--outgoing-until <time>] [--show]` | moves how far each source was read forward, never back; `now` is the moment it runs; `--show` shows the radar after |
 | `m2b radar sweep` | what a sweep starts from, as JSON in one answer: the time now, the sources with how far each was read, and the waits to hold against their source |
 | `m2b radar from-session -` | one call of a session's tool, as JSON on standard input: adds an entry on words that stand in the session, typed, pasted or in a tool's result, or on your yes, and closes one with the words that show it; off until `radar.add` is on, at most 10 entries a session |

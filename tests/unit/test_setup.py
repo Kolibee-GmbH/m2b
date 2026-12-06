@@ -234,6 +234,21 @@ class NewStoreTest(SetupTest):
         self.assertEqual(code, 0, err)
         self.assertTrue(load_machine_config(self.machine).sessions.propose)
 
+    def test_no_answer_of_setup_turns_the_radar_on(self) -> None:
+        """Covers: B355"""
+        code, _, err = self.apply(self.answers(radar={"add": True}))
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("radar", self.config())
+        self.assertFalse(load_machine_config(self.machine).radar.add)
+
+    def test_setup_keeps_the_radar_switch_as_the_owner_set_it(self) -> None:
+        """Covers: B355"""
+        self.apply(self.answers())
+        set_machine_config_value(self.machine, "radar.add", True)
+        code, _, err = self.apply(self.answers())
+        self.assertEqual(code, 0, err)
+        self.assertTrue(load_machine_config(self.machine).radar.add)
+
     def test_a_yes_to_reading_the_sessions_is_recorded_and_a_run_without_the_answer_keeps_it(self) -> None:
         """Covers: B123"""
         code, _, err = self.apply(self.answers(read_sessions=True))
@@ -653,6 +668,18 @@ class SetupSkillTest(unittest.TestCase):
         self.assertEqual(fields["allowed-tools"], "Bash(m2b setup *), Bash(m2b doctor), Bash(m2b doctor *)")
         for command in ("m2b setup inspect --json", "m2b setup apply --json --answers", "m2b doctor"):
             self.assertIn(command, text)
+
+    def test_the_skill_leaves_the_radar_to_the_owners_press_in_its_tab(self) -> None:
+        """Covers: B355"""
+        text = self.skill.read_text(encoding="utf-8")
+        by_hand = text.split("## 5. ", 1)[1].split("\n## ", 1)[0]
+
+        self.assertIn("`Radar`", by_hand)
+        for button in ("`on`", "`set up sources`", "`radar.add`"):
+            self.assertIn(button, by_hand)
+        for line in text.splitlines():
+            if "m2b setup apply" in line:
+                self.assertNotIn("radar", line)
 
 
 if __name__ == "__main__":

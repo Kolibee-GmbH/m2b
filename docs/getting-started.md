@@ -39,7 +39,8 @@ nor a model. Both end with a first capture, a curation run and a first search.
 
    It writes the machine config, the store's files (`store.json`, `profile.json`, `STORE.md`,
    `memory/MEMORY.md`), the folders and the launcher `~/.local/bin/m2b`, then runs `m2b doctor`
-   and lists anything left for you to do by hand, such as the Reminders permission on macOS.
+   and lists anything left for you to do by hand, such as the Reminders permission on macOS, and
+   the radar, which fills once you press `on` in its tab in the pane ([the radar](radar.md)).
    Running it again with the same answers changes nothing. After the core, it offers the one
    add-on, the worklog.
 

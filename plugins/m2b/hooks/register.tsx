@@ -143,7 +143,9 @@ import {
   foldedTitle,
   forgetSettingsUnless,
   heldSettings,
+  holdsChange,
   openSettings,
+  pressTurnsSessionSwitchOn,
   readSettings,
   restKey,
   settingsPane,
@@ -197,15 +199,22 @@ import {
   heldRadar,
   isOpenOn,
   noteDoing as noteRadarDoing,
+  noteRadarTool,
   noteRefusal as noteRadarRefusal,
+  noteSourcesAsked,
+  noteTurnOnRefusal,
   openClosing,
   OUTCOME_FIELD,
   radarPane,
   radarPressKey,
   readRadar,
+  SOURCES_REQUEST,
+  RADAR_ADD,
+  sourcesAsked,
   takeOutcome,
+  TURN_ON_KEY,
 } from './radar-tab'
-import type { RadarActions, RadarRow } from './radar-tab'
+import type { RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -819,6 +828,10 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTopicUnless(view, topicBehind(view))
   forgetSettingsUnless(view)
   forgetTasksUnless(view)
+  if (view?.kind !== 'radar') {
+    // As the settings take back a press on a value: away from the tab, nobody could take it back.
+    await takeBack($, TURN_ON_KEY)
+  }
   forgetRadarUnless(view)
   forgetFactsUnless(view)
   forgetSourceUnless(view)
@@ -1019,6 +1032,55 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       noteRadarDoing(id, null)
       await drawRadar($, opening)
     },
+    turnOn: async surface => {
+      // Asked again of the press itself: the view can be drawn on several surfaces at once.
+      // One change of the machine config at a time from this pane: a press on a value in the
+      // settings that waits or is being written holds this one off, as it holds off another there.
+      if (!pressTurnsSessionSwitchOn(RADAR_ADD, true, surface) || holdsChange()) {
+        return
+      }
+      noteTurnOnRefusal(opening, null)
+      await press($, TURN_ON_KEY, 'turn on', radarTurnOnOf($, opening), undoKey(TURN_ON_KEY))
+    },
+    undoTurnOn: async () => {
+      await undo($, TURN_ON_KEY)
+      await drawRadar($, opening)
+    },
+    setUpSources: async () => {
+      let asked: SourcesAsked
+      try {
+        // After what the owner may have typed in the box, which `replace` would throw away unseen.
+        const filled = await $.prompt.fill({ text: SOURCES_REQUEST, mode: 'append' })
+        asked = sourcesAsked(filled.isFilled, filled.refusal)
+      } catch {
+        asked = sourcesAsked(false, undefined)
+      }
+      noteSourcesAsked(opening, asked)
+      await drawRadar($, opening)
+    },
+  }
+}
+
+/**
+ * The write of a press on `on` in the tab: `radar.add` set as the owner's own press, as in the
+ * settings; written, the tab reads the radar again and the line goes, refused, it says why.
+ */
+function radarTurnOnOf($: EngineInterface, opening: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['settings', 'set', '--', RADAR_ADD.key, 'true'], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteTurnOnRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    await readRadarFor($, opening)
+    return true
   }
 }
 
@@ -1380,6 +1442,10 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
       await focusInPane($, backTabKey('settings'))
     },
     choose: async (at, place, surface) => {
+      // A press on `on` in the tab `Radar` writes the same file: one change at a time.
+      if ((await read($, pressesAtom))[TURN_ON_KEY] !== undefined) {
+        return
+      }
       const token = await newPressToken($)
       if (beginChange(press, at, place, token, surface)) {
         // A press taken back, or a view that was left, finds nothing to write when this fires.
@@ -2448,13 +2514,17 @@ export const register: Register = on => {
     const radarOn = await isRadarAddOn($)
     const propose = radarOn ? PROPOSE_TOOL_BESIDE_THE_RADAR : PROPOSE_TOOL
     const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [propose] : []), ...(radarOn ? [RADAR_TOOL] : [])]
+    let isRadarOffered = false
     for (const tool of tools) {
       try {
         await $.tool.register(tool)
+        isRadarOffered ||= tool === RADAR_TOOL
       } catch {
         // Without the tool the model runs the skill's command, as where no mod runs.
       }
     }
+    // What the session got, not what it was meant to get: the tab says so where the two differ.
+    noteRadarTool(isRadarOffered)
     minuteTimer = $.clock.every(REFRESH_EVERY_MS, inBackground($, () => refresh($)))
     sessionTimer = $.clock.every(LOOK_EVERY_MS, inBackground($, () => lookAtState($)))
     $.clock.after(0, inBackground($, () => refresh($)))
@@ -2714,12 +2784,13 @@ export const register: Register = on => {
       seatsAfterClose($).catch(() => undefined)
     })
     return result
-  }).catch(async (_, e, next) => {
+  }).catch(async ($, e, next) => {
     // The pane closes without its view being turned: a topic's lines, the settings' values and the
     // tasks and the radar go all the same, and so do the seats, which the pane's next drawing notes anew.
     forgetTopicUnless(null)
     forgetSettingsUnless(null)
     forgetTasksUnless(null)
+    await takeBack($, TURN_ON_KEY)
     forgetRadarUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)

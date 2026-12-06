@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar } from '../../hooks/radar-tab'
-import { FakeM2b, linesAt, pane, pressTab, start, viewButtons } from './harness'
+import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { FakeM2b, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -10,26 +10,40 @@ const FIELD = 'radar:outcome'
 const OFFER = 'promise-0a1b2c3d4e5f'
 const SIGN_OFF = 'ask-1a2b3c4d5e6f'
 const INVOICE = 'wait-2a3b4c5d6e7f'
+const PORTAL_PULL = 'https://github.com/acme/portal/pull/12'
 
-function entry(id: string, kind: string, who: string, text: string, day: Record<string, string> = {}) {
-  return { id, kind, who, text, due: null, follow_up: null, ...day, quotes: [], not_checked: [] }
+function entry(id: string, kind: string, who: string, text: string, more: Record<string, string> = {}) {
+  return { id, kind, who, text, source: 'session', due: null, follow_up: null, ...more, quotes: [], not_checked: [] }
 }
 
-/** A radar with one entry in each list, a session that waits and two pull requests. */
+const ADD_ON = JSON.stringify({ version: 1, radar: { add: true } })
+const FILLS = 'part:radar:fills'
+const TURN_ON = 'radar:add-on'
+const SET_UP_SOURCES = 'radar:sources'
+const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
+const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+const NOT_HERE =
+  'Sessions that start from now on add to the radar; this one does not. In a new session, say what you promised whom, or type /m2b:radar to sweep your sources.'
+const EXAMPLE = 'Say in a session: "I\'ll send Dana the offer by Friday." The promise lands here.'
+
+/** A radar with one entry in each list, a session that waits and two pull requests, on a machine where sessions add to it. */
 function aRadar(): FakeM2b {
   const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
   fake.radarView = {
     topics: [
       {
         topic: 'Acme portal',
-        promise: [entry(OFFER, 'promise', 'Dana', 'Send the offer', { due: '2030-03-08' })],
-        ask: [entry(SIGN_OFF, 'ask', 'Kim Lee', 'Sign off the export')],
+        promise: [entry(OFFER, 'promise', 'Dana', 'Send the offer', { due: '2030-03-08', source: 'chat' })],
+        ask: [entry(SIGN_OFF, 'ask', 'Kim Lee', 'Sign off the export', { source: 'mail' })],
         wait: [],
         sessions: [
           { session: '0f6a3c1e-5b7d', folder: '/home/alex/acme-portal', status: 'waiting', waiting_for: 'permission prompt', minutes: 3, question: null },
         ],
         pull_requests: {
-          review_requested: [{ repository: 'acme/portal', number: 12, title: 'Add the CSV export', url: '', author: 'dana', updated: null, draft: false }],
+          review_requested: [
+            { repository: 'acme/portal', number: 12, title: 'Add the CSV export', url: PORTAL_PULL, author: 'dana', updated: null, draft: false },
+          ],
           authored: [],
         },
       },
@@ -66,24 +80,183 @@ async function typeOutcome(ui: Pane, text: string): Promise<void> {
   await ui.input({ key: FIELD, text })
 }
 
-test('the tab draws the three lists from m2b radar --json: entries with close, sessions and pull requests without, then the sources not read', async ($, on) => {
+test('the tab draws the three lists from m2b radar --json: each row its title, then where it comes from below; entries with close, sessions and pull requests under a line of their own, then the sources not read', async ($, on) => {
   // Covers: B344
   const fake = aRadar()
   await start($, on, fake)
   const ui = await radarView($)
 
   expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json']])
-  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer due 2030-03-08 · Acme portal [close]'])
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer [close]', 'due 2030-03-08 · Acme portal · chat'])
   expect(await linesAt(ui, 'part:radar:ask')).toEqual([
     'Waits on you',
-    'Kim Lee: Sign off the export Acme portal [close]',
-    'session acme-portal: waits on permission prompt Acme portal',
-    'pull request acme/portal#12 Add the CSV export: waits on your review Acme portal',
+    'Kim Lee: Sign off the export [close]',
+    'Acme portal · mail',
+    'Sessions',
+    'acme-portal: waits on permission prompt',
+    'Acme portal',
+    'Pull requests',
+    'Add the CSV export',
+    'portal#12 · by dana · Acme portal',
   ])
-  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Sam: The invoice for the shed follow up 2030-03-01 [close]'])
+  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Sam: The invoice for the shed [close]', 'follow up 2030-03-01 · session'])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'mail: never checked'])
   expect(await viewButtons(ui)).toEqual([`close:${OFFER}`, `close:${SIGN_OFF}`, `close:${INVOICE}`])
+  expect(await linesAt(ui, FILLS)).toBeNull()
   await ui.unmount()
+})
+
+test('while radar.add is off the tab says above the lists how the radar fills, with on; the press turns it on as the owner\'s own after the undo window, and the part then says from when it holds', async ($, on) => {
+  // Covers: B352, B354
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  fake.onSettings = (args, env) => {
+    sets.push({ args, env })
+    fake.machineConfigText = ADD_ON
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await shownParts(ui)).map(shown => shown.key).slice(0, 2)).toEqual(['radar:fills', 'radar:promise'])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]'])
+  await ui.press({ key: TURN_ON })
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[undo] turning on'])
+  await clock.advance(UNDO_MS - 1)
+  expect(sets).toEqual([])
+  await clock.advance(2)
+
+  expect(sets).toEqual([{ args: ['set', '--', 'radar.add', 'true'], env: { CLAUDECODE: '' } }])
+  // This session started without the tool: the part says from when it holds and how an entry comes.
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', NOT_HERE])
+  await ui.unmount()
+})
+
+test('radar.add turned on after the session started, in the settings or a terminal, says the same; a session that started with it says nothing', async ($, on) => {
+  // Covers: B354
+  const fake = aRadar()
+  fake.machineConfigText = null
+  await start($, on, fake)
+  fake.machineConfigText = ADD_ON
+
+  let ui = await radarView($)
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', NOT_HERE])
+  await ui.unmount()
+
+  // The next start, as a new session or a reload of the mod, is offered the tool.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  ui = await radarView($)
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('an empty radar on a machine where sessions add to it shows an example of how an entry comes', async ($, on) => {
+  // Covers: B354
+  const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
+  await start($, on, fake)
+  let ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'Nothing open on the radar.', EXAMPLE])
+  await ui.unmount()
+
+  fake.machineConfigText = null
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'Nothing open on the radar.'])
+  await ui.unmount()
+})
+
+test('a press on on that waits is taken back when the pane turns to another tab, as a press on a value in the settings is', async ($, on) => {
+  // Covers: B352
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: (readonly string[])[] = []
+  fake.onSettings = args => {
+    sets.push(args)
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: TURN_ON })
+  await pressTab(ui, 'tasks')
+  await clock.advance(10_000)
+
+  // A close by the person the test kit cannot make; the same take-back stands where the pane closes.
+  expect(sets).toEqual([])
+  await ui.unmount()
+})
+
+test('undo turns nothing on; a refusal stays below the line; on a surface the switch is not turned on from, the line names the command', async ($, on) => {
+  // Covers: B352
+  const fake = aRadar()
+  fake.machineConfigText = null
+  const sets: (readonly string[])[] = []
+  fake.onSettings = args => {
+    sets.push(args)
+    return { ...ok(''), exitCode: 1, stderr: 'm2b: the config is not writable\n' }
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  const phone = await $.ui.mount({ ...pane(PANE, 80), surface: 'mobile' })
+  expect(await linesAt(phone, FILLS)).toEqual(['How the radar fills', ADD_LINE, 'Turned on in a terminal of your own: m2b settings set radar.add true'])
+  await phone.unmount()
+
+  await ui.press({ key: TURN_ON })
+  await ui.press({ key: `undo:${TURN_ON}` })
+  await clock.advance(10_000)
+  expect(sets).toEqual([])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]'])
+
+  await ui.press({ key: TURN_ON })
+  await clock.advance(UNDO_MS + 1)
+  expect(sets).toHaveLength(1)
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', ADD_LINE, '[on]', 'not turned on: the config is not writable'])
+  await ui.unmount()
+})
+
+test('while radar/sources.md names no source the tab offers to set it up: the press puts a request in the prompt box, never sent, and the line under Not read goes', async ($, on) => {
+  // Covers: B353
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }, { source: 'github', reason: 'gh not found' }]
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', SOURCES_LINE, '[set up sources]'])
+  expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
+  await ui.press({ key: SET_UP_SOURCES })
+
+  expect(world.fills).toHaveLength(1)
+  expect(world.fills[0]).toContain('radar/sources.md')
+  expect(world.fills[0]).toContain('m2b radar sources --json')
+  // After what the owner may have typed, never over it.
+  expect(world.fillModes).toEqual(['append'])
+  expect((await linesAt(ui, FILLS))?.at(-1)).toBe('In your prompt, after what you had typed: send it, and the session writes the list with you.')
+  await ui.unmount()
+})
+
+test('a prompt box that takes nothing says why below the line, and nothing is sent', async ($, on) => {
+  // Covers: B353
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }]
+  fake.fillTakesNothing = true
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SET_UP_SOURCES })
+
+  expect(world.fills).toEqual([])
+  expect((await linesAt(ui, FILLS))?.at(-1)).toBe(
+    "m2b could not put it in your prompt: the prompt box took nothing. Ask a session to set up your radar's sources with you.",
+  )
+  await ui.unmount()
+})
+
+test('each cause Claude Code gives for a prompt box that took nothing is said in words', () => {
+  // Covers: B353
+  expect(sourcesAsked(false, 'dialog').line).toContain(': a dialog holds the keys.')
+  expect(sourcesAsked(false, 'no_composer').line).toContain(': this surface has no prompt box.')
+  // No app answered: the text may have landed, so the line does not say it is missing.
+  expect(sourcesAsked(false, 'unanswered').line).toBe("No app answered: the request may be in your prompt. If it is not, ask a session to set up your radar's sources with you.")
 })
 
 test('a waiting session shows the end of its question, as the core does, and a draft pull request says so', async ($, on) => {
@@ -109,9 +282,77 @@ test('a waiting session shows the end of its question, as the core does, and a d
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).toContain(`asked: "${question.slice(-120)}"`)
+  expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).toContain(`garden-site: asked "${question.slice(-120)}"`)
   expect((await linesAt(ui, 'part:radar:ask'))?.join(' ')).not.toContain('Earlier today')
-  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'pull request alex/garden-site#7 Fix the gallery: your pull request, open, draft'])
+  expect(await linesAt(ui, 'part:radar:wait')).toEqual(['You wait on', 'Pull requests', 'Fix the gallery', 'garden-site#7 · draft'])
+  await ui.unmount()
+})
+
+test('a title stands out and where it comes from steps back, below it and indented, at 36 and at 24 columns', async ($, on) => {
+  // Covers: B344
+  await start($, on, aRadar())
+  for (const columns of [36, 24]) {
+    const ui = await radarView($, columns)
+    const drawn = await inView(ui, 'Text')
+    const textOf = (words: string) => drawn.find(found => shownText(found).trim() === words)
+
+    for (const title of ['Dana: Send the offer', 'acme-portal: waits on permission prompt', 'Add the CSV export']) {
+      expect(textOf(title)?.props).toMatchObject({ weight: 'bold', wrap: 'wrap' })
+    }
+    for (const origin of ['due 2030-03-08 · Acme portal · chat', 'Acme portal', 'portal#12 · by dana · Acme portal']) {
+      expect(textOf(origin)?.props).toMatchObject({ dimColor: true, wrap: 'wrap' })
+    }
+    for (const heading of ['Sessions', 'Pull requests']) {
+      expect(textOf(heading)?.props).toMatchObject({ dimColor: true })
+    }
+    for (const key of [`origin:${OFFER}`, 'origin:session:0f6a3c1e-5b7d', 'origin:pull:acme/portal#12']) {
+      expect((await ui.find({ key }))?.props['paddingLeft']).toBe(2)
+    }
+    expect(drawn.map(found => shownText(found)).join(' ')).not.toMatch(/pull request |your pull request|acme\//)
+    await ui.unmount()
+  }
+})
+
+/** The links the view draws, by the text they stand on and where they lead. */
+async function links(ui: Pane): Promise<{ text: string; href: unknown }[]> {
+  return (await ui.findAll({})).filter(found => found.type === 'Link').map(found => ({ text: shownText(found).trim(), href: found.props['href'] }))
+}
+
+test("a pull request's title is a link to it, with the address gh gave", async ($, on) => {
+  // Covers: B351
+  await start($, on, aRadar())
+  const ui = await radarView($)
+
+  expect(await links(ui)).toEqual([{ text: 'Add the CSV export', href: PORTAL_PULL }])
+  expect(await linesAt(ui, 'radar:pull:acme/portal#12')).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal'])
+  await ui.unmount()
+})
+
+test('a pull request without an https address has its title as plain text, no link', async ($, on) => {
+  // Covers: B351
+  const fake = new FakeM2b()
+  const pull = (number: number, url: unknown) => ({ repository: 'alex/garden-site', number, title: `Change ${number}`, url, author: 'alex', updated: null, draft: false })
+  fake.radarView = {
+    topics: [
+      {
+        topic: null,
+        promise: [],
+        ask: [],
+        wait: [],
+        sessions: [],
+        pull_requests: {
+          review_requested: [],
+          authored: [pull(1, ''), pull(2, 'http://github.com/alex/garden-site/pull/2'), pull(3, 'javascript:alert(1)'), pull(4, null), pull(5, ' https://github.com/x')],
+        },
+      },
+    ],
+    not_read: [],
+  }
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await links(ui)).toEqual([])
+  expect(await linesAt(ui, 'part:radar:wait')).toContain('Change 3')
   await ui.unmount()
 })
 
@@ -197,7 +438,8 @@ test('a close the core refuses leaves the row and says why below it', async ($, 
   await clock.advance(UNDO_MS + 1)
 
   expect(await linesAt(ui, `radar:${OFFER}`)).toEqual([
-    'Dana: Send the offer due 2030-03-08 · Acme portal [cancel]',
+    'Dana: Send the offer [cancel]',
+    'due 2030-03-08 · Acme portal · chat',
     'outcome: sent on Thursday',
     'm2b could not close it: the store is not writable on this machine',
   ])
@@ -251,7 +493,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [] })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [], isAddOn: true, hasSources: true })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)

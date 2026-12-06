@@ -71,15 +71,22 @@ export function said(ui: Pick<ElementTable, 'Text'>, text: string, tone: Tone = 
 // How far a text stands in that belongs to the line above it.
 const INDENT = 2
 
-/** What belongs to the line above it, indented whole: where a text in it wraps, its further lines stand in as well. */
-export function inset(ui: Pick<ElementTable, 'Box'>, child: RenderChildren) {
+/**
+ * What belongs to the line above it, indented whole: where a text in it wraps, its further lines
+ * stand in as well. `key` names it where a drawing has to find it.
+ */
+export function inset(ui: Pick<ElementTable, 'Box'>, child: RenderChildren, key?: string) {
   const { Box } = ui
-  return <Box paddingLeft={INDENT}>{child}</Box>
+  return (
+    <Box key={key} paddingLeft={INDENT}>
+      {child}
+    </Box>
+  )
 }
 
 /** A text that belongs to the line above it, indented whole and, where no tone is named, stepped back. */
-export function under(ui: Pick<ElementTable, 'Box' | 'Text'>, text: string, tone: Tone = 'quiet') {
-  return inset(ui, said(ui, text, tone))
+export function under(ui: Pick<ElementTable, 'Box' | 'Text'>, text: string, tone: Tone = 'quiet', key?: string) {
+  return inset(ui, said(ui, text, tone), key)
 }
 
 export const M2B = 'm2b'

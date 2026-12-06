@@ -132,6 +132,11 @@ List only the steps that apply, as a numbered list, each with where to click or 
 2. Apple Calendar: System Settings, Privacy & Security, Calendars: full access for the terminal or
    Claude.
 3. A missing executable from `missing_executables`: the line `m2b config set executables.<name> <path>`.
+4. The radar, unless `machine_config` sets `radar.add` to `true`: it fills once the owner presses
+   `on` in the tab `Radar` of the m2b pane, which turns `radar.add` on for the sessions that start
+   after it, and `set up sources` there names the mail and chats a sweep reads. Setup turns neither
+   on: a session's entries land without a question, so that is the owner's own press, and from a
+   session's shell m2b refuses it.
 
 ## 6. Add-ons
 

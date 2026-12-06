@@ -630,11 +630,28 @@ as long as the tab is shown, and never in the session's state, which other plugi
 
 The tab `Radar` shows the radar, read with `m2b radar --json` the moment you turn the
 pane to it, in three parts: `You promised`, `Waits on you` and `You wait on`, a part with nothing
-in it left out, then under `Not read` each source that was not read and why. An entry is the
-person and what it is about, then in the quiet color its day (`due 2030-03-08`, `follow up
-2030-03-01`) and its topic, and `close`. A session that waits on you and a pull request that waits
-on your review stand under `Waits on you`, your own pull requests under `You wait on`, without a
-button: what ends them is the session or GitHub.
+in it left out, then under `Not read` each source that was not read and why. Each row is its title
+in bold and below it, indented and in the quiet color, where it comes from. An entry is the person
+and what it is about, with `close`, and below it its day (`due 2030-03-08`, `follow up
+2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull
+request that waits on your review stand under `Waits on you`, your own pull requests under `You
+wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:
+what ends them is the session or GitHub. A session is its folder's name and what it waits on; a
+pull request is its title, and below it the repository without its owner and the number
+(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`). The
+title is a link to the pull request on GitHub: a click opens it, in a terminal that draws links
+(in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
+address after the title.
+
+While sessions do not add to the radar (`radar.add` is off) or `radar/sources.md` names no source,
+a part `How the radar fills` stands above the lists. `on` turns `radar.add` on, as the same press in
+the settings does: after five seconds of `[ undo ] turning on`, and only in the terminal, VS Code and
+the desktop app; elsewhere the line names the command for a terminal of your own. `set up sources`
+puts a request in your prompt box, after what you had typed, and sends nothing: sent, the session asks you which mail, chats
+and other places to read and shows you the list before it writes it. Each line goes once its step
+is done. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+the part says so until you start a new one. A radar with nothing open then shows an example of how
+a promise gets on it.
 
 A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
 Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with

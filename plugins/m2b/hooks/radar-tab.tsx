@@ -1,4 +1,4 @@
-import type { EngineInterface, ResolveInput } from 'claude-code'
+import type { ElementTable, EngineInterface, ResolveInput } from 'claude-code'
 
 import type { BandPress, PaneView } from '../types'
 import { button, part, pressLine, said, styleOf, under } from './look'
@@ -6,6 +6,8 @@ import type { ButtonSpec } from './look'
 import { runM2b } from './m2b'
 import { plainLine } from './plain-text'
 import { undoKey } from './rows'
+import { pressTurnsSessionSwitchOn } from './settings'
+import { isRadarAddOn } from './tools'
 
 /*
  * The tab "Radar": what the owner promised, what waits on him and what he waits on, as `m2b radar
@@ -20,16 +22,28 @@ import { undoKey } from './rows'
  * read. An entry's id is a hash of its kind and words, so a press may stand under it there.
  */
 
-/** One row of a list: an entry, which `close` ends, or a session or pull request, which only says. */
+/**
+ * One row of a list: an entry, which `close` ends, or a session or pull request, which only says.
+ * Each is drawn as its title and, below it in the quiet color, where it comes from: an entry's
+ * day, topic and source; a session's or pull request's `origin`, then its topic.
+ */
 export type RadarRow =
-  | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null }
-  | { kind: 'said'; key: string; text: string; topic: string | null }
+  | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null; source: string | null }
+  | { kind: 'said'; group: SaidGroup; key: string; title: string; origin: string[]; topic: string | null; href: string | null }
+
+/** What a row that only says is: they stand after a list's entries, each group under its own line. */
+type SaidGroup = 'sessions' | 'pulls'
+
+const GROUPS: readonly { group: SaidGroup; title: string }[] = [
+  { group: 'sessions', title: 'Sessions' },
+  { group: 'pulls', title: 'Pull requests' },
+]
 
 export type RadarList = 'promise' | 'ask' | 'wait'
 
 export type RadarLook =
   | { state: 'reading' }
-  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[] }
+  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[]; isAddOn: boolean; hasSources: boolean }
   | { state: 'failed'; error: string }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
@@ -48,12 +62,26 @@ let held: { press: string; look: RadarLook } | null = null
 const refusals = new Map<string, string>()
 let closing: Closing | null = null
 const doing = new Map<string, Doing>()
+// Whether this session was offered the radar tool when it started: the mod offers it only then, so a
+// `radar.add` turned on later holds for the sessions that start after it. Null until the start said.
+let toolOffered: boolean | null = null
+
+/** Notes whether the session start offered the radar tool, each time it registers the tools. */
+export function noteRadarTool(offered: boolean): void {
+  toolOffered = offered
+}
+
+// What the last press on `on` or `set up sources` came to, said below its line until the next press there.
+let turnOnRefusal: string | null = null
+let lastSourcesAsk: SourcesAsked | null = null
 
 export function beginRadar(press: string): void {
   held = { press, look: { state: 'reading' } }
   refusals.clear()
   closing = null
   doing.clear()
+  turnOnRefusal = null
+  lastSourcesAsk = null
 }
 
 /** Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned away. */
@@ -71,7 +99,7 @@ export function heldRadar(press: string): RadarLook {
 
 /** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
 export function holdsRadar(): boolean {
-  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0
+  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0 || turnOnRefusal !== null || lastSourcesAsk !== null
 }
 
 export function forgetRadarUnless(view: PaneView | null): void {
@@ -80,6 +108,22 @@ export function forgetRadarUnless(view: PaneView | null): void {
     refusals.clear()
     closing = null
     doing.clear()
+    turnOnRefusal = null
+    lastSourcesAsk = null
+  }
+}
+
+/** Notes what `m2b settings set radar.add true` refused on a press on `on`, or clears it, for the opening `opening` names alone. */
+export function noteTurnOnRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    turnOnRefusal = reason
+  }
+}
+
+/** Notes what became of a press on `set up sources`, said below its line, for the opening `opening` names alone. */
+export function noteSourcesAsked(opening: string, asked: SourcesAsked): void {
+  if (held !== null && held.press === opening) {
+    lastSourcesAsk = asked
   }
 }
 
@@ -153,14 +197,18 @@ const NOTHING_OPEN = 'Nothing open on the radar.'
 const OPEN = 'Open'
 const NOT_READ = 'Not read'
 
-/** Reads the radar as the store holds it now; whatever fails, the look says why. */
+/** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
-  const outcome = await runM2b($, ['radar', '--json'], READ_TIMEOUT_MS)
+  const [outcome, isAddOn] = await Promise.all([runM2b($, ['radar', '--json'], READ_TIMEOUT_MS), isRadarAddOn($)])
   if (!outcome.ok) {
     return { state: 'failed', error: outcome.error }
   }
-  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout)
+  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn)
 }
+
+// How the core names, among the sources not read, a list of sources that names none.
+const SOURCES = 'sources'
+const NOT_SET_UP = 'not set up'
 
 type Fields = Record<string, unknown>
 
@@ -184,10 +232,10 @@ function entryOf(value: unknown, topic: string | null): RadarRow | null {
   const due = text(value['due'])
   const followUp = text(value['follow_up'])
   const when = due !== null ? `due ${due}` : followUp !== null ? `follow up ${followUp}` : null
-  return { kind: 'entry', id, who, text: what, when, topic }
+  return { kind: 'entry', id, who, text: what, when, topic, source: text(value['source']) }
 }
 
-/** A waiting session as the line the list shows: its folder's name and what it waits on, or what it asked. */
+/** A waiting session as the row the list shows: its folder's name and what it waits on, or what it asked. */
 function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   if (!isFields(value) || text(value['session']) === null) {
     return null
@@ -197,11 +245,25 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const place = folder === null ? 'a session' : (folder.split('/').filter(Boolean).at(-1) ?? 'a session')
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
-  const what = question !== null ? `asked: "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', key: `session:${session}`, text: `session ${place}: ${what}`, topic }
+  const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
+  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null }
 }
 
-function pullOf(value: unknown, topic: string | null, what: string): RadarRow | null {
+// The one kind of address a pull request's title links to: what gh gives. Any other scheme a
+// terminal would open as it stands, so it is drawn as no link.
+const LINKED_SCHEME = 'https://'
+
+/** The address a title links to, or null for one that is no `https:` address. */
+function linkOf(url: string | null): string | null {
+  return url !== null && url.startsWith(LINKED_SCHEME) && url.length > LINKED_SCHEME.length ? url : null
+}
+
+/**
+ * A pull request as the row the list shows: its title, a link to it, and below it the repository
+ * without its owner and the number, whether it is a draft, and who asks for the review. The list it
+ * stands in says whether it waits on the owner's review or is his own, so the row does not.
+ */
+function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): RadarRow | null {
   if (!isFields(value)) {
     return null
   }
@@ -209,8 +271,13 @@ function pullOf(value: unknown, topic: string | null, what: string): RadarRow | 
   if (repository === null || title === null || typeof number !== 'number') {
     return null
   }
-  const draft = value['draft'] === true ? ', draft' : ''
-  return { kind: 'said', key: `pull:${repository}#${number}`, text: `pull request ${repository}#${number} ${title}: ${what}${draft}`, topic }
+  const author = text(value['author'])
+  const origin = [
+    `${repository.split('/').at(-1) ?? repository}#${number}`,
+    ...(value['draft'] === true ? ['draft'] : []),
+    ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
+  ]
+  return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic, href: linkOf(text(value['url'])) }
 }
 
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
@@ -228,7 +295,7 @@ function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarR
  * sessions and the pull requests that wait on a review, under "You wait on" the owner's own pull
  * requests. One of any other shape is could not read, never nothing open.
  */
-export function parseRadar(answer: string): RadarLook {
+export function parseRadar(answer: string, isAddOn = true): RadarLook {
   let parsed: unknown
   try {
     parsed = JSON.parse(answer)
@@ -251,8 +318,8 @@ export function parseRadar(answer: string): RadarLook {
       ask: rowsOf(topicPart['ask'], item => entryOf(item, topic)),
       wait: rowsOf(topicPart['wait'], item => entryOf(item, topic)),
       sessions: rowsOf(topicPart['sessions'] ?? [], item => sessionOf(item, topic)),
-      review: rowsOf(pulls['review_requested'] ?? [], item => pullOf(item, topic, 'waits on your review')),
-      authored: rowsOf(pulls['authored'] ?? [], item => pullOf(item, topic, 'your pull request, open')),
+      review: rowsOf(pulls['review_requested'] ?? [], item => pullOf(item, topic, true)),
+      authored: rowsOf(pulls['authored'] ?? [], item => pullOf(item, topic, false)),
     }
     if (Object.values(found).some(rows => rows === null)) {
       return { state: 'failed', error: OTHER_SHAPE }
@@ -263,13 +330,20 @@ export function parseRadar(answer: string): RadarLook {
     more.ask.push(...(found.sessions ?? []), ...(found.review ?? []))
     more.wait.push(...(found.authored ?? []))
   }
+  const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
+  const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
+  // A list that names no source is said where the tab offers to set it up, not again among the sources not read.
   const notRead = parsed['not_read'].flatMap(item =>
-    isFields(item) && text(item['source']) !== null && text(item['reason']) !== null ? [`${text(item['source'])}: ${text(item['reason'])}`] : [],
+    isFields(item) && !notSetUp(item) && text(item['source']) !== null && text(item['reason']) !== null
+      ? [`${text(item['source'])}: ${text(item['reason'])}`]
+      : [],
   )
   return {
     state: 'read',
     lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
     notRead,
+    isAddOn,
+    hasSources,
   }
 }
 
@@ -287,6 +361,99 @@ export type RadarActions = {
   cancel: (id: string) => Promise<void>
   close: (row: Extract<RadarRow, { kind: 'entry' }>, value: string) => Promise<void>
   undo: (id: string) => Promise<void>
+  /** `on`: turns `radar.add` on after the undo window, where `surface` is one it is turned on from. */
+  turnOn: (surface: string) => Promise<void>
+  undoTurnOn: () => Promise<void>
+  /** `set up sources`: puts a request to set up `radar/sources.md` with the owner in the prompt box. */
+  setUpSources: () => Promise<void>
+}
+
+/** The key of `on` in the tab, and of the press it makes. */
+export const TURN_ON_KEY = 'radar:add-on'
+const SET_UP_SOURCES_KEY = 'radar:sources'
+const FILLS_TITLE = 'How the radar fills'
+const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
+const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+const NOT_HERE =
+  'Sessions that start from now on add to the radar; this one does not. In a new session, say what you promised whom, or type /m2b:radar to sweep your sources.'
+// Below `Nothing open on the radar.` where sessions add to it: how an entry comes, with an invented person.
+const EXAMPLE = 'Say in a session: "I\'ll send Dana the offer by Friday." The promise lands here.'
+/** The switch `on` turns on, as the settings name it: the rule of who may turn it on and the write both take it from here. */
+export const RADAR_ADD = { scope: 'machine', key: 'radar.add' } as const
+
+/**
+ * What `set up sources` puts in the prompt box, for the owner to send or change: the session asks
+ * them, writes the list in the form `m2b radar` reads, and shows it before it writes.
+ */
+export const SOURCES_REQUEST =
+  "Set up the sources of my m2b radar with me: ask me which mail, chats and other places a sweep should read. For each, write a `## ` heading in radar/sources.md and below it how you read it with your tools, where my own sent messages are and what is noise, with `Outgoing: none` where nothing goes out. `m2b radar sources --json` names the file under `file`. Show me the list before you write it."
+
+/** What became of a press on `set up sources`: the line said below it, and whether the request is in the prompt box. */
+export type SourcesAsked = { line: string; isFilled: boolean }
+
+const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
+
+/**
+ * What the line below `set up sources` says once the request is in the prompt box, or why it is
+ * not. Where no app answered, the text may have landed all the same, so the line says that.
+ */
+export function sourcesAsked(isFilled: boolean, refusal: string | undefined): SourcesAsked {
+  if (isFilled) {
+    return { line: 'In your prompt, after what you had typed: send it, and the session writes the list with you.', isFilled }
+  }
+  if (refusal === 'unanswered') {
+    return { line: `No app answered: the request may be in your prompt. If it is not, ${ASK_A_SESSION.toLowerCase()}`, isFilled }
+  }
+  const why = refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
+  return { line: `m2b could not put it in your prompt: ${why}. ${ASK_A_SESSION}`, isFilled }
+}
+
+/**
+ * Above the lists, while a step is missing: that sessions add to the radar, with `on` where this
+ * surface turns it on and the command where it does not, and once it is on while this session
+ * started without the tool, from when it holds; and that no source is set up, with `set up
+ * sources`. Each goes once its step is done, the part with both.
+ */
+function fillsPart(
+  $: EngineInterface,
+  e: ResolveInput,
+  look: Extract<RadarLook, { state: 'read' }>,
+  pressed: BandPress | undefined,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  const isOnForLaterSessions = look.isAddOn && toolOffered === false
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions) {
+    return null
+  }
+  const body = []
+  if (isOnForLaterSessions) {
+    body.push(said(ui, NOT_HERE))
+  }
+  if (!look.isAddOn) {
+    body.push(said(ui, ADD_LINE))
+    if (pressed?.phase === 'writing') {
+      body.push(said(ui, 'turning on…', 'quiet'))
+    } else if (pressed?.phase === 'waiting') {
+      body.push(pressLine(ui, [{ key: undoKey(TURN_ON_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoTurnOn() }], 'turning on'))
+    } else if (pressTurnsSessionSwitchOn(RADAR_ADD, true, e.surface)) {
+      body.push(pressLine(ui, [{ key: TURN_ON_KEY, label: 'on', kind: 'accent', onPress: pressedOn => void actions.turnOn(pressedOn.surface) }]))
+    } else {
+      body.push(said(ui, 'Turned on in a terminal of your own: m2b settings set radar.add true'))
+    }
+    if (turnOnRefusal !== null) {
+      body.push(said(ui, `not turned on: ${plainLine(turnOnRefusal)}`, 'trouble'))
+    }
+  }
+  if (!look.hasSources) {
+    body.push(said(ui, SOURCES_LINE))
+    body.push(pressLine(ui, [{ key: SET_UP_SOURCES_KEY, label: 'set up sources', kind: 'default', onPress: () => void actions.setUpSources() }]))
+    if (lastSourcesAsk !== null) {
+      body.push(said(ui, plainLine(lastSourcesAsk.line), lastSourcesAsk.isFilled ? 'quiet' : 'trouble'))
+    }
+  }
+  return part(ui, { key: 'radar:fills', title: FILLS_TITLE, waits: false, columns }, body)
 }
 
 /** The key of the field `outcome` of the open row: one row's field is open at a time. */
@@ -298,24 +465,38 @@ function entryLine(row: Extract<RadarRow, { kind: 'entry' }>): string {
   return `${plainLine(row.who)}: ${plainLine(row.text)}`
 }
 
-/** What a row adds after its words in the quiet color: the day, and the topic where it has one. */
-function aside(row: RadarRow): string {
-  const parts = [row.kind === 'entry' ? row.when : null, row.topic === null ? null : plainLine(row.topic)]
-  return parts.filter(part => part !== null).join(' · ')
+/** Where a row comes from, said below its title: an entry's day, topic and source, a session's or pull request's origin and topic. */
+function originOf(row: RadarRow): string {
+  const parts = row.kind === 'entry' ? [row.when, row.topic, row.source] : [...row.origin, row.topic]
+  return parts
+    .filter(part => part !== null && part !== '')
+    .map(part => plainLine(part ?? ''))
+    .join(' · ')
 }
 
+/**
+ * The line below a row's title, indented, so the next title reads as the next row, and in the
+ * quiet color; nothing where the row says no origin.
+ */
+function originLine(ui: Pick<ElementTable, 'Box' | 'Text'>, key: string, row: RadarRow) {
+  const origin = originOf(row)
+  return origin === '' ? null : under(ui, origin, 'quiet', `origin:${key}`)
+}
+
+/**
+ * A row that only says: its title, a link where it has an address, which the terminal or the
+ * surface opens on a click, and where it comes from below.
+ */
 function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
   const ui = $.ui.resolve(e)
-  const { Box, Text } = ui
-  const after = aside(row)
+  const { Box, Link, Text } = ui
+  const title = plainLine(row.title)
   return (
-    <Box key={`radar:${row.key}`} flexDirection="row" columnGap={1}>
-      <Text wrap="wrap">{plainLine(row.text)}</Text>
-      {after !== '' && (
-        <Box flexShrink={0}>
-          <Text {...styleOf('quiet')}>{after}</Text>
-        </Box>
-      )}
+    <Box key={`radar:${row.key}`} flexDirection="column">
+      <Text {...styleOf('strong')} wrap="wrap">
+        {row.href === null ? title : <Link href={row.href}>{title}</Link>}
+      </Text>
+      {originLine(ui, row.key, row)}
     </Box>
   )
 }
@@ -352,19 +533,16 @@ function entryRow(
   const toggle: ButtonSpec = isClosing
     ? { key: `cancel:${row.id}`, label: 'cancel', kind: 'quiet', onPress: () => void actions.cancel(row.id) }
     : { key: `close:${row.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.open(row.id) }
-  const after = aside(row)
   const refusal = refusals.get(row.id)
   return (
     <Box key={`radar:${row.id}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1}>
-        <Text wrap="wrap">{entryLine(row)}</Text>
-        {after !== '' && (
-          <Box flexShrink={0}>
-            <Text {...styleOf('quiet')}>{after}</Text>
-          </Box>
-        )}
+        <Text {...styleOf('strong')} wrap="wrap">
+          {entryLine(row)}
+        </Text>
         <Box flexShrink={0}>{button(ui, toggle)}</Box>
       </Box>
+      {originLine(ui, row.id, row)}
       {isClosing && closing !== null && (
         <Input
           key={OUTCOME_FIELD}
@@ -379,6 +557,25 @@ function entryRow(
       {refusal !== undefined && under(ui, `m2b could not close it: ${plainLine(refusal)}`, 'trouble')}
     </Box>
   )
+}
+
+/** A list's rows: its entries first, then each group of rows that only say under a line naming the group. */
+function listBody(
+  $: EngineInterface,
+  e: ResolveInput,
+  rows: readonly RadarRow[],
+  presses: Record<string, BandPress>,
+  actions: RadarActions,
+  columns: number,
+) {
+  const ui = $.ui.resolve(e)
+  const { Box } = ui
+  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns)] : []))
+  const groups = GROUPS.flatMap(({ group, title }) => {
+    const inGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [saidRow($, e, row)] : []))
+    return inGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup]
+  })
+  return [...entries, ...groups]
 }
 
 /** The tab's view: one part for each list that holds something, then the sources not read. */
@@ -396,22 +593,22 @@ export function radarPane(
       look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
     return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
   }
+  const fills = fillsPart($, e, look, presses[TURN_ON_KEY], actions, columns)
   const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
   const parts =
     shown.length === 0
-      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet')])]
+      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
       : shown.map(({ list, title }) =>
           part(
             ui,
             { key: `radar:${list}`, title, waits: false, columns },
-            look.lists[list].map(row =>
-              row.kind === 'entry' ? entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns) : saidRow($, e, row),
-            ),
+            listBody($, e, look.lists[list], presses, actions, columns),
           ),
         )
+  const above = fills === null ? parts : [fills, ...parts]
   if (look.notRead.length === 0) {
-    return parts
+    return above
   }
   const notRead = part(ui, { key: 'radar:not-read', title: NOT_READ, waits: false, columns }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))
-  return [...parts, notRead]
+  return [...above, notRead]
 }

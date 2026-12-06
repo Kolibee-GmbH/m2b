@@ -42,8 +42,9 @@ comes into the sessions of that topic. The file format is in
 - **You add it** in a terminal: `m2b radar add --kind promise --who "Kim Lee" --text "The
   workshop slides" --quote "I'll have the slides to you by the 12th" --source chat --at
   2026-12-05T10:00:00+01:00 --due 2026-12-12` ([commands](commands.md#the-radar)).
-- **A session adds it**, once you turn on `radar.add`
-  ([configuration](configuration.md)): Claude gets the tool `mcp__m2b__radar` and adds an entry
+- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Radar`, in the settings
+  or in [configuration](configuration.md)): a session that starts after that gets the tool
+  `mcp__m2b__radar`, the one you are in does not, and Claude adds an entry
   on words that stand in the session, what you typed or pasted or what a tool read, never on
   Claude's own answer alone. Where the words stand only in a picture, Claude Code asks you first,
   and the entry is `confirmed`. At most 10 entries a session. The tool and its checks are in
@@ -65,7 +66,9 @@ comes into the sessions of that topic. The file format is in
 ## Sources
 
 `radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
-how a session reads it with its own tools, where your sent messages are, and what is noise.
+how a session reads it with its own tools, where your sent messages are, and what is noise. A
+session writes it with you: `set up sources` in the tab `Radar` puts the request in your prompt, and
+`m2b radar sources --json` names the file under `file`.
 
 ```markdown
 # Sources
@@ -87,7 +90,8 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Radar` in the m2b pane, with `close` on each entry ([the band](band.md)).
+- The tab `Radar` in the m2b pane, with `close` on each entry and a link to each pull request
+  ([the band](band.md)).
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It
