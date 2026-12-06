@@ -68,7 +68,9 @@ class RecordTimedTest(unittest.TestCase):
             command = [
                 "sh",
                 "-c",
-                f"printf 'Do you want to proceed?\\n'; read answer; echo \"$answer\" > {sign}; sleep 5",
+                # Written aside and moved, so the sign exists only once it holds the answer.
+                f"printf 'Do you want to proceed?\\n'; read answer; echo \"$answer\" > {sign}.part; "
+                f"mv {sign}.part {sign}; sleep 5",
             ]
             replies = [terminal.Reply(b"Do you want to proceed?", "yes\r")]
 

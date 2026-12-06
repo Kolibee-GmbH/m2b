@@ -30,7 +30,8 @@ Write the text in the user's words, as they said it after the request itself ("r
 "note that", "merk dir, dass"), turned into a plain sentence where the request made it a clause
 ("merk dir, dass ich lieber am Fenster sitze" becomes "Ich sitze lieber am Fenster."): the capture
 is the original, and curation reads it later. Do not summarize, correct or translate it, and add nothing
-the user did not say, no year to a date, no surname to a first name. Keep "I", "my" and "we": in
+the user did not say, no year to a date, no surname to a first name. Keep their spelling too:
+"gross" stays "gross", never "groß". Keep "I", "my" and "we": in
 the second brain they always mean the owner, so never put the owner's name in their place.
 
 ```bash
