@@ -233,8 +233,9 @@ the Escape. One turn on Haiku, bounded at three minutes, because the band looks 
 promises slides by Monday, and asks it to put the promise on the radar. The words stand only in a
 picture, so the tool takes them only with the person's yes: Claude Code asks in its permission
 dialog, Enter on its first choice answers, and the radar holds one promise with `level: confirmed`
-and none with `level: quoted`. Built-in tools other than Read are left out, so the only dialog is
-the radar's. The picture is drawn from `screenshot.svg` with `qlmanage -t` and cropped with `sips`.
+and none with `level: quoted`. Read and Bash are the only built-in tools, only Read allowed: without
+Bash the mod could not read the rules for the radar's command and every call would ask. Enter
+answers only the dialog that names the radar tool. The picture is drawn from `screenshot.svg` with `qlmanage -t` and cropped with `sips`.
 Two turns on Haiku, the second the yes for a session that asks in its answer first.
 
 `E53-note-asks-for-other-words` runs two sessions in the default permission mode. The first is

@@ -161,7 +161,8 @@ class NewStoreTest(SetupTest):
 
         self.assertEqual(code, cli.EXIT_OK, err)
         self.assertNotIn("gh", load_machine_config(self.machine).executables)
-        self.assertNotIn("gh", json.dumps(result))
+        # As a word: a temporary folder's random name can hold the letters.
+        self.assertNotRegex(json.dumps(result), r"\bgh\b")
 
         gh = self.fake_program("gh", "fake_gh.py", self.gh_state)
         self.apply(self.answers())
