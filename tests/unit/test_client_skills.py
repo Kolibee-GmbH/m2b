@@ -271,6 +271,22 @@ class CapturedTextTest(unittest.TestCase):
                     self.assertIn(sentence, skill)
 
 
+class RadarSweepAfterARefusalTest(unittest.TestCase):
+    def test_a_sweep_reads_files_with_its_tools_and_moves_the_sources_it_read_after_a_refusal(self) -> None:
+        """Covers: B341"""
+        # A sweep once read mail with a shell command, was refused, took all of Bash for refused and
+        # never moved a cursor: the skill says each of these in one place, the sweep's preamble.
+        skill = one_line(skill_text("radar"))
+        for sentence in (
+            "where it names none, read files with Read, Glob and Grep, not with a shell command",
+            "A refused command refuses only itself, not Bash",
+            "`m2b radar checked` for the sources you did read",
+            "A source whose reading was refused keeps its cursor",
+        ):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertIn(sentence, skill)
+
+
 class CurrentItemPlacementTest(unittest.TestCase):
     def test_ingest_says_where_a_current_item_goes(self) -> None:
         """Covers: B138"""

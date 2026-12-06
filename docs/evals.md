@@ -17,7 +17,7 @@ yourself.
 | m2b | 0.18.0 |
 | Claude Code | 2.1.337 |
 | Model | `claude-opus-5-5` |
-| Runs | 102, of which 2 ended in an error and count as failed |
+| Runs | 102, of which 3 ended in an error and count as failed |
 
 | Case | With m2b | Without m2b |
 |---|---|---|
