@@ -76,10 +76,10 @@ class CatalogTest(unittest.TestCase):
             (Case(("no-leak",), promises.EVAL), Case(("leak-a", "leak-b", "leak-c"), promises.EVAL)),
         )
 
-    def test_the_page_lists_the_eight_promises_each_with_cases_that_exist(self) -> None:
+    def test_the_page_lists_the_nine_promises_each_with_cases_that_exist(self) -> None:
         page = promises.read_catalog(promises.CATALOG, e2e.SCENARIO_ROOT, [promises.EVALS, promises.WORDING_EVALS])
 
-        self.assertEqual([promise.number for promise in page], list(range(1, 9)))
+        self.assertEqual([promise.number for promise in page], list(range(1, 10)))
         self.assertEqual([promise.number for promise in page if not promise.cases], [])
 
     def test_a_case_that_names_neither_a_scenario_nor_an_eval_is_an_error(self) -> None:

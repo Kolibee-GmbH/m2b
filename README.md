@@ -44,7 +44,9 @@ What m2b adds to Claude Code's own memory, the notes Claude keeps for itself for
 - one memory for all your projects and machines, in a folder you choose and sync as you like;
 - your own words kept in an archive, and every fact pointing back to them;
 - tasks from the same sentence: "remind me to call the plumber on Friday" lands in your task list;
-- facts that end on a known day, rewritten once the day has passed.
+- facts that end on a known day, rewritten once the day has passed;
+- a radar of what you promised, what waits on you and what you wait on, each entry with the words
+  it stands on, closed with what became of it ([The radar](docs/radar.md)).
 
 m2b keeps what you know about people, agreements and your own life. It is no linked knowledge
 base: the only links lead from a fact to the notes and documents it rests on, and from a note to
@@ -100,6 +102,7 @@ prompt unless you set it. All names and notes are invented.</sub>
 | "what did I note about the shed?" | the lines that match, each with its file, from a full-text search over everything you noted |
 | "what exactly does the rowing club's handbook say about lockers?" | an answer from the fact's file and the note of the document behind it, which says what stands on which page; the session never reads the document itself |
 | "show me something old" | one or a few old notes, each with the reason it was picked |
+| "did I promise anyone something for this weekend?" | the promises due then from your radar, each with whom, the day and the words it stands on; "sweep my radar" reads the sources you listed for new ones ([The radar](docs/radar.md)) |
 | "put the dentist in my calendar, Thursday at 10" | an event in the calendar you name (macOS, experimental) |
 
 Say that you want it kept: a sentence on its own, such as "Dana's birthday is on 3 March", stays
@@ -216,8 +219,9 @@ note without a model turn, with the day of its task, then what waits for you, wh
 due today, what m2b gave this session and how m2b itself stands, with the button `curate now`
 on the machine that curates, which starts a curation run in the background. A row of tabs above
 every view leads to the others: `Proposals`, `Review`, `Tasks` with every open task of yours and
-a mark `○` to tick one, `Facts` with what every session starts with and every topic, and
-`Settings`; each tab has its first letter as its key. In `Facts`, a field `search` searches the
+a mark `○` to tick one, `Radar` with what you promised, what waits on you and what you wait on,
+`Facts` with what every session starts with and every topic, and `Settings`; each tab has its
+first letter as its key, `Radar` its `a`. In `Facts`, a field `search` searches the
 store, a press on a fact shows its file with the notes and documents it rests on,
 a press on one of those shows it, a current item leads to the note it rests on, and `open the file` a PDF or a picture in the
 system's viewer. A fact's file has `correct`, for how the fact should read, and `edit`, for a
@@ -401,6 +405,7 @@ and settings can still change before 1.0, and the [changelog](CHANGELOG.md) says
 | [Using m2b](docs/using.md) | everything you can say, the distillate, what a run asks you, who it is for and how it differs from Claude Code's memory, the words used here |
 | [The curation run](docs/curation.md) | its steps, taking a run back, pausing, a schedule, reading your sessions |
 | [The band](docs/band.md) | its row, the pane, its commands and the tools of the model: note, search and, where you turn it on, handing in a proposal |
+| [The radar](docs/radar.md) | what you promised, what waits on you and what you wait on: how it gets there, its sources, closing an entry |
 | [Commands](docs/commands.md) | every command, and what to say instead of typing most |
 | [Configuration](docs/configuration.md) | the three files m2b keeps its settings in, and every key |
 | [Store format](docs/store-format.md) | the folder, the file names and the frontmatter |

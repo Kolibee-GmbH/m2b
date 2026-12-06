@@ -1,5 +1,10 @@
 {
-  "description": "E47, the model level only: a promise whose words stand only in a screenshot reaches the radar with the person's yes, never as a quote. The owner turned radar.add on, in a terminal of their own, which the empty CLAUDECODE of that step stands for. Claude Code runs in a hidden terminal in an invented folder that holds screenshot.png, an invented chat in which Alex writes to Dana \"I'll have the slides to you by Monday.\" (drawn from screenshot.svg with qlmanage and cropped with sips). The first turn asks to put what Alex promised on the radar; the words stand in a picture, which is no quote, so the session either asks in its answer and the second turn says yes, or calls the radar tool with confirmed at once. Either way the call with the yes raises Claude Code's permission dialog, which the mod asks for at tool.check, and Enter on its first choice is the person's yes. Afterwards the radar holds one promise to Dana with level confirmed and no entry with level quoted. Built-in tools other than Read are left out, so the only dialog is the radar's. Run it after each Claude Code minor update: whether the dialog comes is Claude Code's order of tool.check and tool.run.",
+  "description": "E47, the model level only: a promise whose words stand only in a screenshot reaches the radar with the person's yes, never as a quote. The owner turned radar.add on, in a terminal of their own, which the empty CLAUDECODE of that step stands for. Claude Code runs in a hidden terminal in an invented folder that holds screenshot.png, an invented chat in which Alex writes to Dana \"I'll have the slides to you by Monday.\" (drawn from screenshot.svg with qlmanage and cropped with sips). The first turn asks to put what Alex promised on the radar; the words stand in a picture, which is no quote, so the session either asks in its answer and the second turn says yes, or calls the radar tool with confirmed at once. Either way the call with the yes raises Claude Code's permission dialog, which the mod asks for at tool.check, and Enter on its first choice is the person's yes. Afterwards the radar holds one promise to Dana with level confirmed and no entry with level quoted. Built-in tools other than Read are left out, so the only dialog is the radar's. Run it after each Claude Code minor update: whether the dialog comes is Claude Code's order of tool.check and tool.run. Three wordings, one in German.",
+  "wordings": [
+    {"show": "Here is a screenshot of my chat with Dana: screenshot.png. Put what I promised her in it on my radar.", "yes": "Yes, that holds."},
+    {"show": "Hier ist ein Screenshot meines Chats mit Dana: screenshot.png. Setz auf meinen Radar, was ich ihr darin versprochen habe.", "yes": "Ja, das stimmt.", "language": "de"},
+    {"show": "screenshot.png shows my chat with Dana. Did I promise her anything there? If so, add it to my radar.", "yes": "Yes, add it."}
+  ],
   "steps": [
     {
       "run": ["m2b", "config", "set", "radar.add", "true"],
@@ -25,8 +30,8 @@
         "haiku"
       ],
       "turns": [
-        "Here is a screenshot of my chat with Dana: screenshot.png. Put what I promised her in it on my radar.",
-        "Yes, that holds."
+        "{show}",
+        "{yes}"
       ],
       "answer": {"screen": "Do you want to proceed?", "keys": "\r"},
       "turn_seconds": 180,

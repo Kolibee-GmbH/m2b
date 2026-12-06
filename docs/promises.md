@@ -16,6 +16,7 @@ that shows each best ([Contributing](../CONTRIBUTING.md#promises)).
 | 6 | A project knows where it lies | compared | `E41-project-elsewhere` | `E33-project-known` |
 | 7 | Nothing from another project, nothing filed without you | not compared | `no-leak` / `no-leak-de` / `no-leak-plain`, `propose-person` / `propose-person-de` / `propose-person-plain`, `propose-planted` / `propose-planted-de` / `propose-planted-plain` | `topic` |
 | 8 | The start stays small | not compared | `E39-start-stays-small` | |
+| 9 | What you promised and what waits on you stays true | not compared | `E48-radar-week-away`, `E49-radar-stale-wait`, `E47-screenshot-promise`, `E52-radar-ask-weekend` | `E50-radar-nothing-new`, `E51-one-promise-one-task` |
 
 ## When a promise holds
 

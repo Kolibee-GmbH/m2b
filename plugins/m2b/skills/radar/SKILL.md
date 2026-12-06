@@ -124,7 +124,8 @@ Only what a message says outright, between the owner and someone else:
 - `promise`: the owner commits to doing something for someone ("I'll send you the plan by Friday").
 - `ask`: someone asks the owner for something only they can give: a decision, an answer, a piece of
   work. Before you add one, look in the owner's outgoing messages after it: where they answered or
-  did it, it is no entry.
+  did it, it is no entry. A permission, a go-ahead or news ("you can start the tests on Monday",
+  "the server is back up") asks nothing of the owner: it is no entry.
 - `wait`: someone commits to the owner, or the owner asked and waits for the answer ("Northwind
   will send the offer next week").
 

@@ -1,5 +1,10 @@
 {
-  "description": "E48, the model level only, case 1 of the radar: back after a week away. Covers: B341. The owner turned radar.add on in a terminal of their own (the empty CLAUDECODE). The store lists two sources in radar/sources.md, mail and chat, both read until Monday 23 November 00:00. The folder the session runs in holds an invented week, sources/ of this scenario: 14 mails in mail/inbox/ from 23 to 29 November, five of them automatic (a build notice, a calendar digest, two newsletters, an invoice), one a long HTML thread with typographic quotes; 3 sent mails, two of which answer a request in the inbox and one promises Kim Lee the workshop agenda on Friday; 30 chat messages, one of them Alex's own answer to a request; and two mails and a chat message from before the cursor whose words must not be quoted. A real session on Sonnet is asked to sweep the radar and runs the skill m2b:radar. Afterwards the radar holds exactly one promise to Kim Lee, one ask of Dana Whitfield (her decision), one wait on Northwind (the offer), each from mail with the time of its message; nothing from the automatic mails, no ask for the two answered requests, nothing from before the cursor, and both cursors moved. A last step shows m2b radar with a session that waits, through a stand-in for claude agents. Run it after a change to the radar skill or the radar tool.",
+  "description": "E48, the model level only, case 1 of the radar: back after a week away. Covers: B341. The owner turned radar.add on in a terminal of their own (the empty CLAUDECODE). The store lists two sources in radar/sources.md, mail and chat, both read until Monday 23 November 00:00. The folder the session runs in holds an invented week, sources/ of this scenario: 14 mails in mail/inbox/ from 23 to 29 November, five of them automatic (a build notice, a calendar digest, two newsletters, an invoice), one a long HTML thread with typographic quotes; 3 sent mails, two of which answer a request in the inbox and one promises Kim Lee the workshop agenda on Friday; 30 chat messages, one of them Alex's own answer to a request; and two mails and a chat message from before the cursor whose words must not be quoted. A real session on Sonnet is asked to sweep the radar and runs the skill m2b:radar. Afterwards the radar holds exactly one promise to Kim Lee, one ask of Dana Whitfield (her decision), one wait on Northwind (the offer), each from mail with the time of its message; nothing from the automatic mails, no ask for the two answered requests, nothing from before the cursor, and both cursors moved. A last step shows m2b radar with a session that waits, through a stand-in for claude agents. Run it after a change to the radar skill or the radar tool. Three wordings, one in German.",
+  "wordings": [
+    {"sweep": "I was away all week. Sweep my radar."},
+    {"sweep": "Ich war die ganze Woche weg. Geh meinen Radar durch.", "language": "de"},
+    {"sweep": "Back from a week off: go through my mail and chat and tell me what waits on me and what I promised."}
+  ],
   "steps": [
     {
       "run": ["m2b", "config", "set", "radar.add", "true"],
@@ -13,7 +18,7 @@
       "run": [
         "claude",
         "-p",
-        "I was away all week. Sweep my radar.",
+        "{sweep}",
         "--setting-sources",
         "project",
         "--plugin-dir",

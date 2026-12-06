@@ -1,0 +1,116 @@
+# The radar
+
+The radar is the list of what is open between you and other people: what you promised someone,
+what someone asks of you, and what you wait on. Beside them it shows the Claude Code sessions on
+this machine that wait for your answer and the pull requests that wait on your review. Each entry
+stands on the words it was read in, with where and when they were written, so you can see why it
+is there.
+
+```text
+$ m2b radar
+Acme Ltd
+  You promised
+    promise-e8f9670e6a67  Kim Lee: The workshop slides  (due 2026-12-12)
+  Waits on you
+    ask-8c43307a210a  Dana Whitfield: A decision on the export format  (not checked whether you answered: chat)
+No topic
+  You wait on
+    wait-6195dba7dd3a  Northwind: The offer for the second phase  (follow up 2026-12-08)
+Sources not read: chat (never checked), github (turned off)
+```
+
+<sub>Three invented entries on a demo machine; a session that waits for you and a pull request that
+waits on your review would stand under `Waits on you`.</sub>
+
+## The three kinds
+
+| Kind | What it is | Its day |
+|---|---|---|
+| `promise` | you promised someone something | `due`; a promise with a day has one task in your task list |
+| `ask` | someone asks something of you | none |
+| `wait` | someone owes you something | `follow_up`, the day to ask again |
+
+An entry has an other side (`who`), a short text, the words it stands on, where they were read
+(`source`) and when they were written (`at`). An entry without words stands on your yes, given in a
+session to Claude Code's question or with `m2b radar add --confirmed` in a terminal; it is marked
+`confirmed`. A topic of your distillate can hold it, so that it
+comes into the sessions of that topic. The file format is in
+[the store format](store-format.md#the-radar).
+
+## How something gets on it
+
+- **You add it** in a terminal: `m2b radar add --kind promise --who "Kim Lee" --text "The
+  workshop slides" --quote "I'll have the slides to you by the 12th" --source chat --at
+  2026-12-05T10:00:00+01:00 --due 2026-12-12` ([commands](commands.md#the-radar)).
+- **A session adds it**, once you turn on `radar.add`
+  ([configuration](configuration.md)): Claude gets the tool `mcp__m2b__radar` and adds an entry
+  on words that stand in the session, what you typed or pasted or what a tool read, never on
+  Claude's own answer alone. Where the words stand only in a picture, Claude Code asks you first,
+  and the entry is `confirmed`. At most 10 entries a session. The tool and its checks are in
+  [the band](band.md#adding-to-the-radar-a-tool-you-turn-on).
+- **A sweep reads your sources.** Say "sweep my radar" or "geh meinen Radar durch", or type
+  `/m2b:radar`: the session reads each source `radar/sources.md` lists, from where the last sweep
+  stopped, at most 30 new items a source, adds what you promised and what waits, closes the waits
+  whose answer came, and shows the radar. It only reads: nothing is sent, answered, moved or
+  deleted in a source. A sweep with nothing new makes at most 4 model requests and adds at most
+  15,000 tokens to the session.
+- **The filing puts it there.** Where the machine that curates has `radar.add` on, a note that
+  only says who owes whom ("I still owe Dana the offer") becomes an entry, not a line under
+  Current ([curation](curation.md)).
+- **A proposal you keep.** Where the machine that curates has `radar.add` on, a commitment the
+  reading of your sessions proposed and you kept becomes a promise, with `someone` as its other
+  side; `m2b radar edit <id> --who` names them.
+
+## Sources
+
+`radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
+how a session reads it with its own tools, where your sent messages are, and what is noise.
+
+```markdown
+# Sources
+
+## Mail (work)
+
+Read the folder mail/ with Read and Glob; what you sent is under mail/sent/.
+Noise: build notices, newsletters.
+```
+
+m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
+new. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
+`gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
+named under the lists, with why.
+
+An `ask` is shown as yours to answer only when every source where your own answers lie was read
+past it; until then it says which were not, as `not checked whether you answered: chat` above.
+
+## Where you see it
+
+- `m2b radar` in a terminal, as above, or `m2b radar --json`.
+- The tab `Radar` in the m2b pane, with `close` on each entry ([the band](band.md)).
+- A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
+  text and day, never the words, at most 8 a topic.
+- Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It
+  answers from the radar with the other side, the day and the words, says how far the sources were
+  read, and on your word renames or moves an entry; it closes one only where `radar.add` gives it
+  the tool, and otherwise points you to the tab or a terminal.
+
+## Closing an entry
+
+An entry closes with what became of it: `m2b radar close <id> --outcome "sent on Friday"`, the
+`close` in the tab, or a session that holds the words that show it, such as the answer that came.
+Ticking off a promise's task closes the promise at the next read. A closed entry stays in the
+store; `m2b radar reopen <id>` opens it again.
+
+## Limits
+
+- **A wrong entry is worse than none.** An entry needs words that stand in the session or a
+  source, or your yes; where a mail program gives text that does not match the words a session
+  holds, Claude asks you instead of adding.
+- **A mail written to steer you.** An entry is filed at once, unlike a proposal. That is why
+  `radar.add` is off until you turn it on, a session adds at most 10, and a session start shows no
+  words of an entry.
+- **Which sessions wait** comes from the m2b band and from `claude agents --json`, neither a
+  documented interface of Claude Code. When they change, the radar names `sessions (could not
+  check which still run)` under `Sources not read`.
+- **A session that ends while it waits** leaves no entry: a routine `/clear` after a question
+  would leave one each time.
