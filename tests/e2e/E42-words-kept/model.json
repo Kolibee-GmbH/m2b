@@ -1,5 +1,5 @@
 {
-  "description": "E42 at the model level, your words stay and every fact points to them: a session is told, in the owner's own turn of phrase, that Dana's old canoe is the green one with a dent the size of a fist near the stern. After a curation run the distillate has a line about the canoe that names its fact file, and that fact file, read as the pane's details and a session's search read it (m2b source), lists among its evidence the archived note that holds the owner's phrase character for character, however the curator worded the fact. Not compared: Claude Code's own memory keeps no archive behind a fact. Three wordings, one in German.",
+  "description": "E42 at the model level, your words stay and every fact points to them: a session is told, in the owner's own turn of phrase, that Dana's old canoe is the green one with a dent the size of a fist near the stern. After a curation run the distillate has a line about the canoe that names its fact file (found by the canoe or its dent, since the curator may translate the boat's name), and that fact file, read as the pane's details and a session's search read it (m2b source), lists among its evidence the archived note that holds the owner's phrase character for character, however the curator worded the fact. Not compared: Claude Code's own memory keeps no archive behind a fact. Three wordings, one in German.",
   "wordings": [
     {
       "remember": "Remember that Dana's old canoe is the green one with a dent the size of a fist near the stern.",
@@ -54,7 +54,7 @@
         "cat \"{store}/memory/MEMORY.md\""
       ],
       "save": {
-        "fact_file": "(?im)^- [^\\n]*(?:canoe|Kanu)[^\\n]*\\(([a-z0-9-]+\\.md)\\)[ \\t]*$"
+        "fact_file": "(?im)^- [^\\n]*(?:canoe|Kanu|dent|Delle)[^\\n]*\\(([a-z0-9-]+\\.md)\\)[ \\t]*$"
       }
     },
     {

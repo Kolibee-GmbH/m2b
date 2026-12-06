@@ -31,6 +31,7 @@ SHARED_RULES = {
         "A project's own todos and decisions belong in that project's repository, not here.",
         "Do not summarize, correct or translate it, and add nothing the user did not say, no year to a date, "
         "no surname to a first name.",
+        'Keep their spelling too: "gross" stays "gross", never "groß".',
         'Keep "I", "my" and "we": in the second brain they always mean the owner, so never put the owner\'s '
         "name in their place.",
         "Only where a sentence leans on the conversation, add what it leaves open in square brackets, right "

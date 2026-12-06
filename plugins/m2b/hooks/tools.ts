@@ -36,6 +36,7 @@ const NOTE_RULES = [
   "A project's own todos and decisions belong in that project's repository, not here. When something touches both, the repository gets the content and the capture one sentence naming the file it stands in.",
   'Write the text in the user\'s words, as they said it after the request itself, turned into a plain sentence where the request made it a clause ("merk dir, dass ich lieber am Fenster sitze" becomes "Ich sitze lieber am Fenster.").',
   'Do not summarize, correct or translate it, and add nothing the user did not say, no year to a date, no surname to a first name.',
+  'Keep their spelling too: "gross" stays "gross", never "groß".',
   'Keep "I", "my" and "we": in the second brain they always mean the owner, so never put the owner\'s name in their place.',
   'Only where a sentence leans on the conversation, add what it leaves open in square brackets, right after the word: "He [Sam] brings the plywood on Friday."',
   'follow_up (YYYY-MM-DD) also creates a task due that day; quiet keeps the note out of everything proactive, for "just keep it, don\'t remind me".',
