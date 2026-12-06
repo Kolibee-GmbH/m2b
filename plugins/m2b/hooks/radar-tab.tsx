@@ -27,7 +27,7 @@ import { undoKey } from './rows'
  */
 export type RadarRow =
   | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null; source: string | null }
-  | { kind: 'said'; group: SaidGroup; key: string; title: string; origin: string[]; topic: string | null }
+  | { kind: 'said'; group: SaidGroup; key: string; title: string; origin: string[]; topic: string | null; href: string | null }
 
 /** What a row that only says is: they stand after a list's entries, each group under its own line. */
 type SaidGroup = 'sessions' | 'pulls'
@@ -210,13 +210,22 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
   const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic }
+  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null }
+}
+
+// The one kind of address a pull request's title links to: what gh gives. Any other scheme a
+// terminal would open as it stands, so it is drawn as no link.
+const LINKED_SCHEME = 'https://'
+
+/** The address a title links to, or null for one that is no `https:` address. */
+function linkOf(url: string | null): string | null {
+  return url !== null && url.startsWith(LINKED_SCHEME) && url.length > LINKED_SCHEME.length ? url : null
 }
 
 /**
- * A pull request as the row the list shows: its title, and below it the repository without its
- * owner and the number, whether it is a draft, and who asks for the review. The list it stands in
- * says whether it waits on the owner's review or is his own, so the row does not.
+ * A pull request as the row the list shows: its title, a link to it, and below it the repository
+ * without its owner and the number, whether it is a draft, and who asks for the review. The list it
+ * stands in says whether it waits on the owner's review or is his own, so the row does not.
  */
 function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): RadarRow | null {
   if (!isFields(value)) {
@@ -232,7 +241,7 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     ...(value['draft'] === true ? ['draft'] : []),
     ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
   ]
-  return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic }
+  return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic, href: linkOf(text(value['url'])) }
 }
 
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
@@ -338,12 +347,19 @@ function originLine(ui: Pick<ElementTable, 'Box' | 'Text'>, key: string, row: Ra
   return origin === '' ? null : under(ui, origin, 'quiet', `origin:${key}`)
 }
 
+/**
+ * A row that only says: its title, a link where it has an address, which the terminal or the
+ * surface opens on a click, and where it comes from below.
+ */
 function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
   const ui = $.ui.resolve(e)
-  const { Box } = ui
+  const { Box, Link, Text } = ui
+  const title = plainLine(row.title)
   return (
     <Box key={`radar:${row.key}`} flexDirection="column">
-      {said(ui, plainLine(row.title), 'strong')}
+      <Text {...styleOf('strong')} wrap="wrap">
+        {row.href === null ? title : <Link href={row.href}>{title}</Link>}
+      </Text>
       {originLine(ui, row.key, row)}
     </Box>
   )

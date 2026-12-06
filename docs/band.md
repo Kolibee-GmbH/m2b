@@ -638,7 +638,10 @@ request that waits on your review stand under `Waits on you`, your own pull requ
 wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:
 what ends them is the session or GitHub. A session is its folder's name and what it waits on; a
 pull request is its title, and below it the repository without its owner and the number
-(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`).
+(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`). The
+title is a link to the pull request on GitHub: a click opens it, in a terminal that draws links
+(in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
+address after the title.
 
 A press on `close` opens below the row a field `outcome`, and `cancel` takes the place of `close`.
 Enter in the field writes nothing for five seconds (`[ undo ] closing`), then closes the entry with

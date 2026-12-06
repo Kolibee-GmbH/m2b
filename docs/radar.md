@@ -87,7 +87,8 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Radar` in the m2b pane, with `close` on each entry ([the band](band.md)).
+- The tab `Radar` in the m2b pane, with `close` on each entry and a link to each pull request
+  ([the band](band.md)).
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It

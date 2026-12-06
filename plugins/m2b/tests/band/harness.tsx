@@ -1314,8 +1314,11 @@ function elementsIn(children: unknown[] | undefined, type?: string): Element[] {
     .map(child => ({ ...child, props: child.props ?? {} }))
 }
 
-/** The text an element shows: its own strings and those of the texts inside it, in the order drawn. */
-function shownText(element: HandedOn): string {
+/**
+ * The text an element shows: its own strings and those of the texts inside it, in the order drawn.
+ * A link shows its words alone, as a terminal that draws links does, not its address.
+ */
+export function shownText(element: HandedOn): string {
   return (element.children ?? []).map(child => (isElement(child) ? shownText(child) : String(child))).join('')
 }
 

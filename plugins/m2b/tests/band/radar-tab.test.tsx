@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar } from '../../hooks/radar-tab'
-import { FakeM2b, inView, linesAt, pane, pressTab, start, viewButtons } from './harness'
+import { FakeM2b, inView, linesAt, pane, pressTab, shownText, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -10,6 +10,7 @@ const FIELD = 'radar:outcome'
 const OFFER = 'promise-0a1b2c3d4e5f'
 const SIGN_OFF = 'ask-1a2b3c4d5e6f'
 const INVOICE = 'wait-2a3b4c5d6e7f'
+const PORTAL_PULL = 'https://github.com/acme/portal/pull/12'
 
 function entry(id: string, kind: string, who: string, text: string, more: Record<string, string> = {}) {
   return { id, kind, who, text, source: 'session', due: null, follow_up: null, ...more, quotes: [], not_checked: [] }
@@ -29,7 +30,9 @@ function aRadar(): FakeM2b {
           { session: '0f6a3c1e-5b7d', folder: '/home/alex/acme-portal', status: 'waiting', waiting_for: 'permission prompt', minutes: 3, question: null },
         ],
         pull_requests: {
-          review_requested: [{ repository: 'acme/portal', number: 12, title: 'Add the CSV export', url: '', author: 'dana', updated: null, draft: false }],
+          review_requested: [
+            { repository: 'acme/portal', number: 12, title: 'Add the CSV export', url: PORTAL_PULL, author: 'dana', updated: null, draft: false },
+          ],
           authored: [],
         },
       },
@@ -126,7 +129,7 @@ test('a title stands out and where it comes from steps back, below it and indent
   for (const columns of [36, 24]) {
     const ui = await radarView($, columns)
     const drawn = await inView(ui, 'Text')
-    const textOf = (words: string) => drawn.find(found => found.text.trim() === words)
+    const textOf = (words: string) => drawn.find(found => shownText(found).trim() === words)
 
     for (const title of ['Dana: Send the offer', 'acme-portal: waits on permission prompt', 'Add the CSV export']) {
       expect(textOf(title)?.props).toMatchObject({ weight: 'bold', wrap: 'wrap' })
@@ -140,9 +143,52 @@ test('a title stands out and where it comes from steps back, below it and indent
     for (const key of [`origin:${OFFER}`, 'origin:session:0f6a3c1e-5b7d', 'origin:pull:acme/portal#12']) {
       expect((await ui.find({ key }))?.props['paddingLeft']).toBe(2)
     }
-    expect(drawn.map(found => found.text).join(' ')).not.toMatch(/pull request |your pull request|acme\//)
+    expect(drawn.map(found => shownText(found)).join(' ')).not.toMatch(/pull request |your pull request|acme\//)
     await ui.unmount()
   }
+})
+
+/** The links the view draws, by the text they stand on and where they lead. */
+async function links(ui: Pane): Promise<{ text: string; href: unknown }[]> {
+  return (await ui.findAll({})).filter(found => found.type === 'Link').map(found => ({ text: shownText(found).trim(), href: found.props['href'] }))
+}
+
+test("a pull request's title is a link to it, with the address gh gave", async ($, on) => {
+  // Covers: B351
+  await start($, on, aRadar())
+  const ui = await radarView($)
+
+  expect(await links(ui)).toEqual([{ text: 'Add the CSV export', href: PORTAL_PULL }])
+  expect(await linesAt(ui, 'radar:pull:acme/portal#12')).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal'])
+  await ui.unmount()
+})
+
+test('a pull request without an https address has its title as plain text, no link', async ($, on) => {
+  // Covers: B351
+  const fake = new FakeM2b()
+  const pull = (number: number, url: unknown) => ({ repository: 'alex/garden-site', number, title: `Change ${number}`, url, author: 'alex', updated: null, draft: false })
+  fake.radarView = {
+    topics: [
+      {
+        topic: null,
+        promise: [],
+        ask: [],
+        wait: [],
+        sessions: [],
+        pull_requests: {
+          review_requested: [],
+          authored: [pull(1, ''), pull(2, 'http://github.com/alex/garden-site/pull/2'), pull(3, 'javascript:alert(1)'), pull(4, null), pull(5, ' https://github.com/x')],
+        },
+      },
+    ],
+    not_read: [],
+  }
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await links(ui)).toEqual([])
+  expect(await linesAt(ui, 'part:radar:wait')).toContain('Change 3')
+  await ui.unmount()
 })
 
 test('a pressed row draws who and what as plain text, whatever the entry holds', async ($, on) => {
