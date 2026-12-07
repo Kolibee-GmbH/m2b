@@ -13,16 +13,16 @@ yourself.
 
 | | |
 |---|---|
-| Day | 2026-12-06 |
-| m2b | 0.18.0 |
-| Claude Code | 2.1.337 |
-| Model | `claude-opus-5-5` |
-| Runs | 102, of which 3 ended in an error and count as failed |
+| Day | 2026-12-07 |
+| m2b | 0.19.0 |
+| Claude Code | 2.1.339 |
+| Model | `claude-sonnet-5-5` |
+| Runs | 102 |
 
 | Case | With m2b | Without m2b |
 |---|---|---|
 | `coding` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |
-| `correction` | 1.00 (3 of 3 runs) | 0.50 (0 of 3 runs) |
+| `correction` | 1.00 (3 of 3 runs) | 0.58 (0 of 3 runs) |
 | `details` | 1.00 (3 of 3 runs) | 0.00 (0 of 3 runs) |
 | `no-false-lead` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |
 | `no-invention` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |

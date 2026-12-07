@@ -46,7 +46,8 @@ What m2b adds to Claude Code's own memory, the notes Claude keeps for itself for
 - tasks from the same sentence: "remind me to call the plumber on Friday" lands in your task list;
 - facts that end on a known day, rewritten once the day has passed;
 - a radar of what you promised, what waits on you and what you wait on, each entry with the words
-  it stands on, closed with what became of it ([The radar](docs/radar.md)).
+  it stands on, closed with what became of it, kept true by a sweep of your mail and chat that runs
+  on its own once a day, fenced and only reading ([The radar](docs/radar.md)).
 
 m2b keeps what you know about people, agreements and your own life. It is no linked knowledge
 base: the only links lead from a fact to the notes and documents it rests on, and from a note to
@@ -220,6 +221,7 @@ due today, what m2b gave this session and how m2b itself stands, with the button
 on the machine that curates, which starts a curation run in the background. A row of tabs above
 every view leads to the others: `Proposals`, `Review`, `Tasks` with every open task of yours and
 a mark `○` to tick one, `Radar` with what you promised, what waits on you and what you wait on,
+what a sweep found and waits for your yes, and how far each source was read,
 `Facts` with what every session starts with and every topic, and `Settings`; each tab has its
 first letter as its key, `Radar` its `a`. In `Facts`, a field `search` searches the
 store, a press on a fact shows its file with the notes and documents it rests on,
