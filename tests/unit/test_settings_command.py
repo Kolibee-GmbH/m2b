@@ -115,6 +115,7 @@ class SettingsListTest(SettingsFixture):
             [
                 {"name": "shows", "title": "What m2b shows", "folded": False},
                 {"name": "reads", "title": "What m2b reads", "folded": False},
+                {"name": "radar-sources", "title": "Radar sources", "folded": False},
                 {"name": "curation", "title": "Curation", "folded": False},
                 {"name": "about", "title": "About this setup", "folded": True},
             ],
@@ -142,7 +143,7 @@ class SettingsListTest(SettingsFixture):
             (machine_that_curates["read"], machine_that_curates["group"], machine_that_curates["place"]),
             (False, "curation", 2),
         )
-        self.assertEqual(len(answer["groups"]), 4)
+        self.assertEqual(len(answer["groups"]), 5)
 
     def test_a_switch_comes_with_its_value_its_default_and_its_few_values(self) -> None:
         """Covers: B194"""

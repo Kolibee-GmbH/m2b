@@ -18,6 +18,8 @@ import { isRadarAddOn } from './tools'
  * session or GitHub. What a sweep found and could not file waits in a part of its own, with `keep`,
  * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
  * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
+ * Each source of the owner's list stands in a part of its own with how far it was read, and below it
+ * each window a reading could not read; the sources not read name only the built-in ones after it.
  *
  * Who and what are this module's alone, for the opening that read them, and dropped the moment the
  * pane turns away, as the titles of the tab `Tasks` are: the session's state is one every plugin can
@@ -49,12 +51,20 @@ export type RadarList = 'promise' | 'ask' | 'wait'
  */
 export type PendingRow = { id: string; who: string | null; text: string | null; where: string; words: string | null; why: string }
 
+/**
+ * A source of the owner's list as its row says it: its name and how far it stands, what the last
+ * reading failed on, and each window not read, each a line. `tone` is the color of the first line:
+ * quiet for a source turned off, trouble for one refused.
+ */
+export type SourceRow = { slug: string; line: string; tone: 'plain' | 'quiet' | 'trouble'; failed: string | null; gaps: string[] }
+
 export type RadarLook =
   | { state: 'reading' }
   | {
       state: 'read'
       lists: Record<RadarList, RadarRow[]>
       pending: PendingRow[]
+      sources: SourceRow[]
       notRead: string[]
       isAddOn: boolean
       hasSources: boolean
@@ -222,6 +232,7 @@ const NOTHING_OPEN = 'Nothing open on the radar.'
 const OPEN = 'Open'
 const NOT_READ = 'Not read'
 const PENDING_TITLE = 'Waits for your yes'
+const SOURCES_TITLE = 'Sources'
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
@@ -234,6 +245,9 @@ export async function readRadar($: EngineInterface): Promise<RadarLook> {
 
 // How the core names, among the sources not read, a list of sources that names none.
 const SOURCES = 'sources'
+// What the core names among the sources not read for the built-in ones; a source of the list of the
+// same name does not hide them.
+const BUILT_IN_NOT_READ: readonly string[] = ['github', 'sessions']
 const NOT_SET_UP = 'not set up'
 
 type Fields = Record<string, unknown>
@@ -323,6 +337,39 @@ function pendingOf(value: unknown): PendingRow | null {
   return { id, who: text(value['who']), text: text(value['text']), where, words: text(value['words']), why }
 }
 
+/** A time of the core to the minute, as the message or the reading gave it: its offset is no news to the owner. */
+function minute(at: string): string {
+  return at.slice(0, 16).replace('T', ' ')
+}
+
+/** A window a reading could not read, as its line says it; null for one of another shape. */
+function gapOf(value: unknown): string | null {
+  if (!isFields(value)) {
+    return null
+  }
+  const [from, until, reason] = [text(value['from']), text(value['until']), text(value['reason'])]
+  return from === null || until === null || reason === null ? null : `not read from ${minute(from)} to ${minute(until)}: ${reason}`
+}
+
+/** A source of `sources` as its row, or null where it lacks what every source has. */
+function sourceOf(value: unknown): SourceRow | null {
+  if (!isFields(value)) {
+    return null
+  }
+  const [slug, name, readUntil, failed, refused] = [text(value['slug']), text(value['name']), text(value['read_until']), text(value['failed']), text(value['refused'])]
+  const gaps = Array.isArray(value['gaps']) ? value['gaps'].map(gapOf) : [null]
+  if (slug === null || name === null || typeof value['off'] !== 'boolean' || typeof value['more'] !== 'number' || gaps.some(gap => gap === null)) {
+    return null
+  }
+  const more = value['more'] > 0 ? `, ${value['more']} more to read` : ''
+  const [stands, tone]: [string, SourceRow['tone']] = value['off']
+    ? ['turned off', 'quiet']
+    : refused !== null
+      ? [`not read: ${refused}`, 'trouble']
+      : [readUntil === null ? 'never read' : `read until ${minute(readUntil)}${more}`, 'plain']
+  return { slug, line: `${name}: ${stands}`, tone, failed, gaps: gaps as string[] }
+}
+
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
 function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarRow[] | null {
   if (!Array.isArray(value)) {
@@ -377,11 +424,17 @@ export function parseRadar(answer: string, isAddOn = true): RadarLook {
   if (pendingItems.some(item => item === null)) {
     return { state: 'failed', error: OTHER_SHAPE }
   }
+  const sources = parsed['sources'] === undefined ? [] : Array.isArray(parsed['sources']) ? parsed['sources'].map(sourceOf) : [null]
+  if (sources.some(source => source === null)) {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
+  const listed = new Set((sources as SourceRow[]).map(source => source.slug).filter(slug => !BUILT_IN_NOT_READ.includes(slug)))
   const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
   const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
-  // A list that names no source is said where the tab offers to set it up, not again among the sources not read.
+  // A list that names no source is said where the tab offers to set it up, and a source of the list
+  // in its own part, neither again among the sources not read.
   const notRead = parsed['not_read'].flatMap(item =>
-    isFields(item) && !notSetUp(item) && text(item['source']) !== null && text(item['reason']) !== null
+    isFields(item) && !notSetUp(item) && text(item['source']) !== null && text(item['reason']) !== null && !listed.has(text(item['source']) ?? '')
       ? [`${text(item['source'])}: ${text(item['reason'])}`]
       : [],
   )
@@ -389,6 +442,7 @@ export function parseRadar(answer: string, isAddOn = true): RadarLook {
     state: 'read',
     lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
     pending: pendingItems as PendingRow[],
+    sources: sources as SourceRow[],
     notRead,
     isAddOn,
     hasSources,
@@ -681,7 +735,19 @@ function listBody(
   return [...entries, ...groups]
 }
 
-/** The tab's view: one part for each list that holds something, then the sources not read. */
+/** Each source of the list on its line, and below it, indented, what its last reading failed on and each window not read. */
+function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
+  const { Box } = ui
+  return (
+    <Box key={`radar:source:${row.slug}`} flexDirection="column">
+      {said(ui, plainLine(row.line), row.tone)}
+      {row.failed !== null && under(ui, `last reading failed: ${plainLine(row.failed)}`, 'trouble', `failed:${row.slug}`)}
+      {row.gaps.map((gap, at) => under(ui, plainLine(gap), 'quiet', `gap:${row.slug}:${at}`))}
+    </Box>
+  )
+}
+
+/** The tab's view: one part for each list that holds something, then the sources of the list, then the sources not read. */
 export function radarPane(
   $: EngineInterface,
   e: ResolveInput,
@@ -718,7 +784,11 @@ export function radarPane(
             look.pending.map(row => pendingRow($, e, row, presses[radarPressKey(pendingKey(row.id))], actions)),
           ),
         ]
-  const above = [...(fills === null ? [] : [fills]), ...parts, ...pendingPart]
+  const sourcesPart =
+    look.sources.length === 0
+      ? []
+      : [part(ui, { key: 'radar:source-state', title: SOURCES_TITLE, waits: false, columns }, look.sources.map(row => sourceRow(ui, row)))]
+  const above = [...(fills === null ? [] : [fills]), ...parts, ...pendingPart, ...sourcesPart]
   if (look.notRead.length === 0) {
     return above
   }

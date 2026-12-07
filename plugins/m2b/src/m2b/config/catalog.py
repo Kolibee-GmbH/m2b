@@ -15,9 +15,13 @@ The catalog is held to the keys the three parsers take (``setting_keys`` of each
 and each default here to what a file without the key reads as.
 
 A setting lives in a file, and a person looks for it by what they want from m2b. So the catalog
-also sorts every setting into one of four groups (``groups``), the few choices first: what m2b
-shows, what it reads, curation, and last what only informs or is changed by a command. A list by
-file (``settings``) and a view by intent read the same entries.
+also sorts every setting into one of five groups (``groups``), the few choices first: what m2b
+shows, what it reads, the radar's sources, curation, and last what only informs or is changed by a
+command. A list by file (``settings``) and a view by intent read the same entries.
+
+Each source the owner's ``radar/sources.md`` names is a switch too (``source_setting``), under the
+key ``radar.sources.<name>``, in the group of the radar's sources after the two built in. It is no
+key of the three files: the list names the sources, and its line ``Off: yes`` is the value.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from m2b.config.machine import CONFIG_FILE_NAME, MachineConfig
 from m2b.config.profile import PROFILE_FILE_NAME, Profile
 from m2b.config.store_settings import STORE_SETTINGS_FILE_NAME, StoreSettings
 from m2b.notes.characters import with_unseen_written_out
+from m2b.radar.sources import SOURCES_FILE, Source
 
 MACHINE, STORE, OWNER = "machine", "store", "owner"
 FILES = {MACHINE: CONFIG_FILE_NAME, STORE: STORE_SETTINGS_FILE_NAME, OWNER: PROFILE_FILE_NAME}
@@ -41,7 +46,9 @@ COMMAND, SETUP, HAND, NEVER = "command", "setup", "by hand", "never by hand"
 ON_OFF = (True, False)
 SETUP_SKILL = "/m2b:setup"
 CURATION_SECTION = "curation."
-SHOWS, READS, CURATION, ABOUT = "shows", "reads", "curation", "about"
+SHOWS, READS, RADAR_SOURCES, CURATION, ABOUT = "shows", "reads", "radar-sources", "curation", "about"
+# The key of a source's switch is this and the source's name as ``m2b radar`` gives it.
+SOURCE_KEY_PREFIX = "radar.sources."
 # What a band place the config names none of reads as.
 PLACE_BY_SURFACE = "below in a terminal, else above"
 
@@ -64,10 +71,12 @@ class Setting:
     choices: tuple[Any, ...] = ()
     # Whether its file takes values beyond the choices, written by the command of the file.
     file_takes_more: bool = False
+    # The file it lives in where that is none of the three of its scope: a source's switch.
+    in_file: str | None = None
 
     @property
     def file(self) -> str:
-        return FILES[self.scope]
+        return self.in_file or FILES[self.scope]
 
     @property
     def of_curation(self) -> bool:
@@ -486,14 +495,14 @@ def groups() -> tuple[Group, ...]:
             (
                 (MACHINE, "curation.read_sessions"),
                 (MACHINE, "sessions.propose"),
-                (MACHINE, "radar.github"),
-                (MACHINE, "radar.sessions"),
                 (MACHINE, "radar.add"),
                 (MACHINE, "radar.sweep"),
                 (MACHINE, "radar.keep_sweep_transcripts"),
                 (MACHINE, "distillate.skip_under"),
             ),
         ),
+        # The radar's sources each on a switch: the two built in here, then each source of the list.
+        Group(RADAR_SOURCES, "Radar sources", ((MACHINE, "radar.github"), (MACHINE, "radar.sessions"))),
         Group(
             CURATION,
             "Curation",
@@ -679,6 +688,37 @@ def entries(read: Mapping[tuple[str, str], Shown]) -> list[dict[str, Any]]:
     return [
         entry(setting, read.get((setting.scope, setting.key)), placed[(setting.scope, setting.key)])
         for setting in settings()
+    ]
+
+
+SOURCE_ON = "A sweep reads it. Off: it stays in {file} as you wrote it, and no sweep reads it."
+SOURCE_REFUSED = "Not read: {why}. Off: it stays in {file} as you wrote it, and no sweep reads it."
+
+
+def source_setting(source: Source) -> Setting:
+    """A source of the owner's list as a switch: on unless its section says ``Off: yes``.
+
+    Its name and why it is refused come from the store, which other devices write, so a character
+    that draws nothing or steers a terminal is written out in both.
+    """
+    key = f"{SOURCE_KEY_PREFIX}{source.slug}"
+    refused = None if source.off else source.refused
+    does = (
+        SOURCE_ON.format(file=SOURCES_FILE)
+        if refused is None
+        else SOURCE_REFUSED.format(why=with_unseen_written_out(refused), file=SOURCES_FILE)
+    )
+    change = f"m2b settings set {key} {'|'.join(as_argument(choice) for choice in ON_OFF)}"
+    title = with_unseen_written_out(source.name)
+    return Setting(key, STORE, SWITCH, title, does, COMMAND, change, True, ON_OFF, in_file=SOURCES_FILE)
+
+
+def source_entries(sources: list[Source]) -> list[dict[str, Any]]:
+    """Each source's switch as ``m2b settings --json`` answers it, after the settings its group holds."""
+    (group,) = [group for group in groups() if group.name == RADAR_SOURCES]
+    return [
+        entry(source_setting(source), _plain(not source.off), (RADAR_SOURCES, len(group.holds) + place))
+        for place, source in enumerate(sources, start=1)
     ]
 
 

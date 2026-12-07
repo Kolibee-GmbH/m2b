@@ -21,7 +21,9 @@ stays until that window is read again or the owner dismisses it (``m2b radar che
 the same two times); a reading of another window, or the cursor moving on, leaves it.
 
 A source whose section says ``Off: yes`` is kept with its text and not read: it is ``refused``,
-with ``turned off`` as the reason, so a sweep leaves it and its tools.
+with ``turned off`` as the reason, so a sweep leaves it and its tools. The settings turn a source off
+and on by that line alone (``turned``): off writes it below the heading, on removes every such line of
+that section, and nothing else of the list changes, as the owner wrote it.
 
 Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
 captures of the inbox, from which the filing adds with `m2b radar add --capture`.
@@ -209,6 +211,46 @@ def _writes(word: str) -> bool:
     return word in _WRITING_FORMS or any(word.startswith(verb) for verb in WRITING_VERBS if len(verb) >= PREFIX_LENGTH)
 
 
+def turned(text: str, source_slug: str, on: bool) -> str | None:
+    """The list with the source ``source_slug`` turned on or off by its lines ``Off: yes`` and nothing
+    else changed; the list as it is where the source already is so, None where it names no such source.
+
+    The source is the first heading with that name, as ``parse_sources`` reads it; its section ends at
+    the next heading or a line ``# ``. Off writes the line right below the heading, with the heading's
+    own line ending. An empty name names no source: a heading that gives none is no source.
+    """
+    if not source_slug:
+        return None
+    lines = text.split("\n")
+    start = next(
+        (
+            at
+            for at, line in enumerate(lines)
+            if (heading := _HEADING.match(line.rstrip("\r"))) and slug(heading.group("name")) == source_slug
+        ),
+        None,
+    )
+    if start is None:
+        return None
+    end = next(
+        (
+            at
+            for at in range(start + 1, len(lines))
+            if _HEADING.match(lines[at].rstrip("\r")) or lines[at].startswith("# ")
+        ),
+        len(lines),
+    )
+    section = lines[start + 1 : end]
+    is_off = any(_OFF.match(line) for line in section)
+    if is_off != on:
+        return text
+    if on:
+        section = [line for line in section if not _OFF.match(line)]
+    else:
+        section = [f"Off: yes{chr(13) if lines[start].endswith(chr(13)) else ''}", *section]
+    return "\n".join([*lines[: start + 1], *section, *lines[end:]])
+
+
 _WRITING_FORMS = frozenset(form for verb in WRITING_VERBS for form in _forms(verb))
 
 
@@ -331,6 +373,26 @@ class Sources:
             )
         self._write(source_slug, after)
         return after
+
+    def turn(self, source_slug: str, on: bool) -> None:
+        """Turns the source on or off in the owner's list (``turned``); a list that names no such source
+        is a ValueError, and the list is written only where it changes."""
+        try:
+            text = self._store.read_bytes(SOURCES_FILE).decode("utf-8")
+        except FileNotFoundError:
+            text = ""
+        except (StoreError, UnicodeDecodeError) as error:
+            raise SourcesError(f"{SOURCES_FILE} could not be read: {error}") from error
+        changed = turned(text, source_slug, on)
+        if changed is None:
+            self.require_listed(source_slug)
+            raise ValueError(f"{SOURCES_FILE} names no source {source_slug!r}")
+        if changed == text:
+            return
+        try:
+            self._store.replace(SOURCES_FILE, changed.encode("utf-8"))
+        except StoreError as error:
+            raise SourcesError(f"{SOURCES_FILE} could not be written: {error}") from error
 
     def require_listed(self, source_slug: str) -> None:
         listed = self.listed() or []

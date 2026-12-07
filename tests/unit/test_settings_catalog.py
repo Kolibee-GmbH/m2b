@@ -264,13 +264,14 @@ class CatalogTest(unittest.TestCase):
                     [(group.name, place) for place in range(1, len(group.holds) + 1)],
                 )
 
-    def test_the_groups_are_the_four_things_a_person_wants_and_the_few_choices_come_first(self) -> None:
+    def test_the_groups_are_the_five_things_a_person_wants_and_the_few_choices_come_first(self) -> None:
         """Covers: B210"""
         self.assertEqual(
             [(group.name, group.title, group.folded) for group in catalog.groups()],
             [
                 ("shows", "What m2b shows", False),
                 ("reads", "What m2b reads", False),
+                ("radar-sources", "Radar sources", False),
                 ("curation", "Curation", False),
                 ("about", "About this setup", True),
             ],
@@ -285,13 +286,14 @@ class CatalogTest(unittest.TestCase):
             (
                 (catalog.MACHINE, "curation.read_sessions"),
                 (catalog.MACHINE, "sessions.propose"),
-                (catalog.MACHINE, "radar.github"),
-                (catalog.MACHINE, "radar.sessions"),
                 (catalog.MACHINE, "radar.add"),
                 (catalog.MACHINE, "radar.sweep"),
                 (catalog.MACHINE, "radar.keep_sweep_transcripts"),
                 (catalog.MACHINE, "distillate.skip_under"),
             ),
+        )
+        self.assertEqual(
+            by_name["radar-sources"], ((catalog.MACHINE, "radar.github"), (catalog.MACHINE, "radar.sessions"))
         )
         self.assertEqual(
             by_name["curation"][:2], ((catalog.MACHINE, "curation.model"), (catalog.STORE, "curating_machine"))

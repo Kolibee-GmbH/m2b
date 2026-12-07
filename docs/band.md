@@ -411,12 +411,14 @@ m2b off: the band never guesses which folder a press would turn off.
 
 The tab `Settings`, or `/m2b-settings`, turns the pane to the settings of
 m2b: every setting of this machine, of the store and of the owner, the ones `m2b settings` lists
-([Configuration](configuration.md#every-setting-in-one-list)), in four parts by what you want
-from m2b: **What m2b shows**, **What m2b reads**, **Curation** and **About this setup**.
+([Configuration](configuration.md#every-setting-in-one-list)), in five parts by what you want
+from m2b: **What m2b shows**, **What m2b reads**, **Radar sources**, **Curation** and **About this
+setup**. **Radar sources** holds the pull requests, the waiting sessions and each source your
+`radar/sources.md` names, each with on and off.
 
 ![The pane beside the chat after /m2b-settings, under the tab Settings. The part "What m2b shows" holds "Where the band stands" with the values above, below and waiting, above marked as the one in force, "Tasks in the band" with off, count and list, list marked, and "Topics in the band" with on and off, off marked. The part "What m2b reads" begins with "Curation reads your sessions", on and off with off marked, where the lower edge of the picture ends. Below each title stands what the setting does](images/settings.png)
 
-In the first three parts a setting is its title, below it what it does, and below that its values
+In the first four parts a setting is its title, below it what it does, and below that its values
 side by side. The value in force is marked with `●` and is no button; every other value is a
 button that sets it. The top of the view:
 

@@ -112,8 +112,11 @@ m2b keeps how far each source was read and never moves that back, so a sweep rea
 new. `m2b radar` names each source with that time, and below it each window a sweep could not read
 (a search that returned fewer messages than there were), with why, until a later sweep reads it or
 you dismiss it with `m2b radar checked <source> --gap-done <from> <until>`. A line `Off: yes` under a
-source turns it off: it is kept, not read, and named `turned off`; `radar.sessions` and
-`radar.github` turn the built-in waiting sessions and pull requests off. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
+source turns it off: it is kept, not read, and named `turned off`. `m2b settings set
+radar.sources.<source> false` writes that line and `true` removes it, and the pane's settings have
+each source with on and off under **Radar sources**; `radar.sessions` and `radar.github` turn the
+built-in waiting sessions and pull requests off. The tab `Radar` shows each source with its time
+and its windows not read. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
 named under the lists, with why.
 

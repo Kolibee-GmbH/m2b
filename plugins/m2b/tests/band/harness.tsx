@@ -344,7 +344,12 @@ export class FakeM2b {
   /** How `m2b radar from-session` ends. */
   radarAnswer: ProcessRunResult = ok('added promise-5bcc220552a6\n')
   /** What `m2b radar --json` answers: the topics with their three lists, and the sources not read. */
-  radarView: { topics: Record<string, unknown>[]; not_read: { source: string; reason: string }[]; pending?: Record<string, unknown>[] } = {
+  radarView: {
+    topics: Record<string, unknown>[]
+    not_read: { source: string; reason: string }[]
+    pending?: Record<string, unknown>[]
+    sources?: Record<string, unknown>[]
+  } = {
     topics: [],
     not_read: [],
   }

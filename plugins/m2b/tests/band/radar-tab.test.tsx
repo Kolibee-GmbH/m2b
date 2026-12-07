@@ -493,7 +493,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], notRead: [], isAddOn: true, hasSources: true })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], notRead: [], isAddOn: true, hasSources: true })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -596,4 +596,60 @@ test('an answer without pending reads as none waiting; a pending of another shap
   expect(none.state === 'read' ? none.pending : null).toEqual([])
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: [{ id: 'x' }] })).state).toBe('failed')
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: 'none' })).state).toBe('failed')
+})
+
+/** A radar whose list names four sources: one read with a window it could not read, one turned off, one refused for its tools, one never read. */
+function aSourcesRadar(): FakeM2b {
+  const fake = aRadar()
+  fake.radarView = {
+    ...fake.radarView,
+    not_read: [
+      { source: 'mail', reason: 'not checked since 2030-02-20' },
+      { source: 'chat', reason: 'turned off' },
+      { source: 'notes', reason: 'never checked' },
+      { source: 'github', reason: 'gh not found' },
+    ],
+    sources: [
+      {
+        slug: 'mail', name: 'Mail', read_until: '2030-03-02T14:00:00+01:00', more: 12, failed: null, off: false, refused: null,
+        gaps: [{ from: '2030-03-01T09:00:00+01:00', until: '2030-03-01T11:00:00+01:00', reason: 'the search returned 8 of 79 messages' }],
+      },
+      { slug: 'chat', name: 'Chat', read_until: '2030-03-01T08:00:00+01:00', more: 0, failed: null, off: true, refused: 'turned off', gaps: [] },
+      { slug: 'shared', name: 'Shared', read_until: null, more: 0, failed: null, off: false, refused: 'its line Tools: names send_mail, which sends', gaps: [] },
+      { slug: 'notes', name: 'Notes', read_until: null, more: 0, failed: 'the folder could not be opened', off: false, refused: null, gaps: [] },
+    ],
+  }
+  return fake
+}
+
+test('each source of the list stands with its time, what is left to read and below it each window not read; the sources not read name only the built-in ones', async ($, on) => {
+  // Covers: B374
+  const fake = aSourcesRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'part:radar:source-state')).toEqual([
+    'Sources',
+    'Mail: read until 2030-03-02 14:00, 12 more to read',
+    'not read from 2030-03-01 09:00 to 2030-03-01 11:00: the search returned 8 of 79 messages',
+    'Chat: turned off',
+    'Shared: not read: its line Tools: names send_mail, which sends',
+    'Notes: never read',
+    'last reading failed: the folder could not be opened',
+  ])
+  expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
+  const keys = (await shownParts(ui)).map(part => part.key)
+  expect(keys.indexOf('radar:source-state')).toBe(keys.indexOf('radar:not-read') - 1)
+  await ui.unmount()
+})
+
+test('an answer without sources draws no part for them; sources of another shape are could not read', () => {
+  // Covers: B374
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'mail', reason: 'never checked' }] }))
+  expect(none.state === 'read' ? [none.sources, none.notRead] : null).toEqual([[], ['mail: never checked']])
+  const github = { slug: 'github', name: 'GitHub', read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [] }
+  const named = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'github', reason: 'gh not found' }], sources: [github] }))
+  expect(named.state === 'read' ? named.notRead : null).toEqual(['github: gh not found'])
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: [{ slug: 'mail' }] })).state).toBe('failed')
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: 'none' })).state).toBe('failed')
 })

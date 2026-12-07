@@ -5,6 +5,11 @@ the key. ``settings`` lists every setting of the three files from the catalog (`
 as text under its file, for someone who edits one, and as JSON also with the group a view shows it
 in. ``settings set`` changes a switch and nothing else, so a caller that offers a few switches to
 press cannot write a path, a program or a time limit through it, whatever key it sends.
+
+A source of the radar's list is a switch as well (``radar.sources.<name>``): ``settings set`` turns it
+by its line ``Off: yes`` in ``radar/sources.md`` and changes nothing else there. A session's shell
+turns one either way, as a session writes that list with the owner; a sweep run turns none, so what
+a mail says cannot switch off the source it came from.
 """
 
 from __future__ import annotations
@@ -37,6 +42,8 @@ from m2b.config.profile import (
 from m2b.config.store_settings import STORE_SETTINGS_FILE_NAME, StoreSettings, load_store_settings
 from m2b.notes.characters import with_unseen_written_out
 from m2b.paths import expand
+from m2b.radar import sweep_run
+from m2b.radar.sources import SOURCES_FILE, Source, Sources, SourcesError
 from m2b.store.base import StoreError
 from m2b.store.factory import open_store
 
@@ -174,13 +181,15 @@ GROUP_HEADINGS = {
     catalog.OWNER: "The owner, for every machine",
 }
 NOT_READ = "not read"
+SOURCES_HEADING = "Radar sources"
 
 
 def settings_command(arguments: argparse.Namespace, context: Context) -> int:
     """Every setting of the three files; what a file holds is listed also when another cannot be read."""
     config = load_machine_config(context.machine)
     store, profile, not_read = _read_the_store(config, context)
-    entries = catalog.entries(catalog.values(config, store, profile))
+    sources = _read_the_sources(config, context, not_read)
+    entries = [*catalog.entries(catalog.values(config, store, profile)), *catalog.source_entries(sources)]
     if arguments.json:
         curates = None if store is None else store.curating_machine == config.machine_id
         answer = {"curates": curates, "not_read": not_read, "groups": catalog.group_entries(), "settings": entries}
@@ -216,6 +225,19 @@ def _read_the_store(
     return store_settings, profile, not_read
 
 
+def _read_the_sources(config: MachineConfig, context: Context, not_read: dict[str, str]) -> list[Source]:
+    """The sources the radar's list names; none where there is no list, and none with the reason
+    under the list's name where it cannot be read. A store out of reach is named for its files already."""
+    try:
+        listed = Sources(configured_store(config, context.machine)).listed()
+    except _NOT_READABLE:
+        return []
+    except SourcesError as error:
+        not_read[SOURCES_FILE] = with_unseen_written_out(str(error))
+        return []
+    return listed or []
+
+
 def _why_not_read(file_name: str, error: Exception) -> str:
     """Why a file was not read, on one line and without a word of the file.
 
@@ -242,15 +264,18 @@ def _with_the_language_as_written(raw: Mapping[str, Any], profile: Profile) -> P
 
 
 def _print_settings(entries: list[dict[str, Any]], not_read: Mapping[str, str]) -> None:
-    for position, (scope, heading) in enumerate(GROUP_HEADINGS.items()):
-        file_name = catalog.FILES[scope]
+    sections = [(heading, catalog.FILES[scope]) for scope, heading in GROUP_HEADINGS.items()]
+    # The radar's sources under their list, where it names any or could not be read.
+    if SOURCES_FILE in not_read or any(entry["file"] == SOURCES_FILE for entry in entries):
+        sections.append((SOURCES_HEADING, SOURCES_FILE))
+    for position, (heading, file_name) in enumerate(sections):
         if position:
             print()
         print(f"{heading} ({file_name})")
         if file_name in not_read:
             print(f"  {NOT_READ}: {not_read[file_name]}")
         for entry in entries:
-            if entry["scope"] == scope:
+            if entry["file"] == file_name:
                 _print_setting(entry)
 
 
@@ -276,6 +301,8 @@ def _how_it_changes(kind: str, how: str, change: str | None) -> str:
 def settings_set(arguments: argparse.Namespace, context: Context) -> int:
     """Changes a switch to one of its values; every other key and value is refused with one line."""
     key = arguments.key
+    if key.startswith(catalog.SOURCE_KEY_PREFIX):
+        return _turn_source(context, key, arguments.value)
     named = catalog.named(key)
     if not named:
         raise UsageError(f"no setting is named {_as_typed(key)}; m2b settings lists them")
@@ -286,6 +313,25 @@ def settings_set(arguments: argparse.Namespace, context: Context) -> int:
     if not any(value == choice and type(value) is type(choice) for choice in switch.choices):
         raise UsageError(_not_a_value_of(switch, _as_typed(arguments.value)))
     SWITCH_WRITERS[switch.scope](context, key, value)
+    return 0
+
+
+def _turn_source(context: Context, key: str, typed: str) -> int:
+    """Turns a source of the radar's list on or off; refused in a sweep run and for a source the list
+    does not name."""
+    if context.environ.get(sweep_run.SWEEP_RUN_VARIABLE) == "1":
+        raise UsageError("turning a radar source is refused in a sweep run")
+    value = parse_value(typed)
+    if not isinstance(value, bool):
+        raise UsageError(f"{_as_typed(key)} is true or false, not {_as_typed(typed)}")
+    source_slug = key[len(catalog.SOURCE_KEY_PREFIX) :]
+    store = configured_store(load_machine_config(context.machine), context.machine)
+    try:
+        Sources(store).turn(source_slug, on=value)
+    except ValueError as error:
+        raise UsageError(with_unseen_written_out(str(error))) from error
+    except SourcesError as error:
+        raise UsageError(with_unseen_written_out(str(error))) from error
     return 0
 
 

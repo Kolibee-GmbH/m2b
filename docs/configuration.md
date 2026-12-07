@@ -43,7 +43,7 @@ Each setting is one of three kinds:
 
 | Kind | What it is | How it changes |
 |---|---|---|
-| switch | on or off, or one of a few named values: `curation.read_sessions`, `curation.paused`, `curation.run_after_answers`, `curation.git_commit`, `band.topics`, `sessions.propose`, `radar.github`, `radar.sessions`, `radar.add`, `radar.sweep` (`off`, `daily`), `radar.keep_sweep_transcripts`, `band.place` (`above`, `below`, `waiting`), `band.due_tasks` (`off`, `count`, `list`), `curation.model` (`haiku`, `sonnet`) and the profile's `language` | `m2b settings set <key> <value>` |
+| switch | on or off, or one of a few named values: `curation.read_sessions`, `curation.paused`, `curation.run_after_answers`, `curation.git_commit`, `band.topics`, `sessions.propose`, `radar.github`, `radar.sessions`, each source of the radar as `radar.sources.<source>` (written as the line `Off: yes` in `radar/sources.md`), `radar.add`, `radar.sweep` (`off`, `daily`), `radar.keep_sweep_transcripts`, `band.place` (`above`, `below`, `waiting`), `band.due_tasks` (`off`, `count`, `list`), `curation.model` (`haiku`, `sonnet`) and the profile's `language` | `m2b settings set <key> <value>` |
 | shown | a value the list shows as it is: a path, a time limit, a name | the command or the setup skill the list names; `machine_id`, `format`, both `version`s and `journal_since` are never changed by hand, and `tasks.timeout_seconds`, which no command writes, only by hand in `store.json` |
 | named | a list, the paths of programs or an add-on: `executables`, `distillate.skip_under`, `addons.<add-on>`, `spheres`, `customers`, `worklog_leave_out` | the command or the setup skill the list names |
 
