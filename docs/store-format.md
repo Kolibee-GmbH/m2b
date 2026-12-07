@@ -288,7 +288,9 @@ How far a source was read lies in `radar/checked/<source>.json`, written by `m2b
 `read_until`, the time up to which the source was read, and `outgoing_until`, the time up to which
 your own messages in it were read: the time of the reading, not of the last message found, so a
 source with nothing new read today was read until today. Both are times with offset, and both
-only ever move forward.
+only ever move forward. `more` is how many items the reading left for the next one (0 where it read
+to its time), and `failed` why the last attempt could not read the source, or null; a later reading
+clears it. A file written before these two were kept reads as `more` 0 and `failed` null.
 
 ## Proposals from your sessions
 

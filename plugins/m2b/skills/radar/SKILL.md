@@ -186,8 +186,18 @@ Where nothing was new and no wait was due, this call comes right after your firs
 sources. Leave out `--outgoing-until` where you did not read the owner's own messages. A source with
 more than 30 new items gets a call of its own, in the same message before the one that shows: both
 its times are the time of the last item you read, never `now`, since an answer the owner sent after
-it belongs to an item the next sweep reads. A source you could
-not read keeps its cursor: say which and why.
+it belongs to an item the next sweep reads, and `--more` says how many items wait (at least 1):
+
+```bash
+m2b radar checked <slug> --until <time of the last item read> --outgoing-until <the same> --more <n>
+```
+
+A source you could not read (a connector signed out, a tool refused, an error) keeps its cursor:
+note why in one line, and say which and why in your answer.
+
+```bash
+m2b radar checked <slug> --failed "<why>"
+```
 
 ## 5. Show the radar
 

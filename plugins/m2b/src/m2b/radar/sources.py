@@ -11,7 +11,9 @@ How far a source was read lies beside the list, one file per source,
 ``radar/checked/<slug>.json``: ``read_until``, the time up to which the source was read, and
 ``outgoing_until``, the time up to which the owner's own messages in it were read. Each is the
 time of the reading, not of the last message found: a source with nothing new, read today, was
-read until today. Both only move forward.
+read until today. Both only move forward. Beside them ``more``, how many items the reading left for
+the next one, and ``failed``, why the last attempt could not read the source; the driver of a sweep
+reads both to know whether another run is needed.
 
 Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
 captures of the inbox, from which the filing adds with `m2b radar add --capture`.
@@ -86,6 +88,10 @@ class Source:
 class Cursor:
     read_until: datetime.datetime | None = None
     outgoing_until: datetime.datetime | None = None
+    # How many items the last reading left for the next (0: read to its moment), and why the last
+    # attempt could not read the source at all, which a later reading clears.
+    more: int = 0
+    failed: str | None = None
 
 
 def slug(name: str) -> str:
@@ -235,32 +241,66 @@ class Sources:
             raise SourcesError(f"{path} could not be read: {error}") from error
         if not isinstance(data, dict):
             raise SourcesError(f"{path} holds no cursor")
-        return Cursor(_time(data.get("read_until"), path), _time(data.get("outgoing_until"), path))
+        more = data.get("more")
+        failed = data.get("failed")
+        return Cursor(
+            _time(data.get("read_until"), path),
+            _time(data.get("outgoing_until"), path),
+            more if isinstance(more, int) and more > 0 else 0,
+            failed if isinstance(failed, str) and failed else None,
+        )
 
     def check(
-        self, source_slug: str, until: datetime.datetime, outgoing_until: datetime.datetime | None = None
+        self,
+        source_slug: str,
+        until: datetime.datetime,
+        outgoing_until: datetime.datetime | None = None,
+        more: int = 0,
     ) -> tuple[Cursor, list[str]]:
         """Moves the cursor of a listed source forward and answers it, with what stayed because it was later already."""
-        listed = self.listed() or []
-        if source_slug not in {source.slug for source in listed}:
-            names = ", ".join(source.slug for source in listed) or "none"
-            raise ValueError(f"{SOURCES_FILE} names no source {source_slug!r}; it names {names}")
+        self._require_listed(source_slug)
         before = self.cursor(source_slug)
         stayed: list[str] = []
         read_until = _later(before.read_until, until, "read_until", stayed)
         outgoing = before.outgoing_until
         if outgoing_until is not None:
             outgoing = _later(before.outgoing_until, outgoing_until, "outgoing_until", stayed)
-        after = Cursor(read_until, outgoing)
-        payload = {"read_until": _text(after.read_until), "outgoing_until": _text(after.outgoing_until)}
+        after = Cursor(read_until, outgoing, more)
+        self._write(source_slug, after)
+        return after, stayed
+
+    def fail(self, source_slug: str, reason: str) -> Cursor:
+        """Notes why a listed source could not be read; its times stay where they were."""
+        self._require_listed(source_slug)
+        before = self.cursor(source_slug)
+        after = Cursor(before.read_until, before.outgoing_until, before.more, " ".join(reason.split()) or "no reason")
+        self._write(source_slug, after)
+        return after
+
+    def _require_listed(self, source_slug: str) -> None:
+        listed = self.listed() or []
+        if source_slug not in {source.slug for source in listed}:
+            names = ", ".join(source.slug for source in listed) or "none"
+            raise ValueError(f"{SOURCES_FILE} names no source {source_slug!r}; it names {names}")
+
+    def _write(self, source_slug: str, cursor: Cursor) -> None:
+        payload = {
+            "read_until": _text(cursor.read_until),
+            "outgoing_until": _text(cursor.outgoing_until),
+            "more": cursor.more,
+            "failed": cursor.failed,
+        }
         try:
             self._store.replace(_cursor_path(source_slug), (json.dumps(payload, indent=2) + "\n").encode("utf-8"))
         except StoreError as error:
             raise SourcesError(f"the cursor of {source_slug} could not be written: {error}") from error
-        return after, stayed
 
     def check_all(
-        self, source_slugs: list[str], until: datetime.datetime, outgoing_until: datetime.datetime | None = None
+        self,
+        source_slugs: list[str],
+        until: datetime.datetime,
+        outgoing_until: datetime.datetime | None = None,
+        more: int = 0,
     ) -> list[tuple[str, list[str]]]:
         """Moves the cursors of several listed sources to the same times, each with what stayed. A
         source the list does not name, or a cursor that cannot be read, moves none of them."""
@@ -272,7 +312,7 @@ class Sources:
         named = list(dict.fromkeys(source_slugs))
         for name in named:
             self.cursor(name)
-        return [(name, self.check(name, until, outgoing_until)[1]) for name in named]
+        return [(name, self.check(name, until, outgoing_until, more)[1]) for name in named]
 
 
 def _cursor_path(source_slug: str) -> str:

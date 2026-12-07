@@ -294,6 +294,12 @@ class RadarSweepToolsLineTest(unittest.TestCase):
         self.assertIn("A source whose `refused` is not null is not read in this sweep", skill)
         self.assertIn("name it as not read with that reason", skill)
 
+    def test_a_run_says_what_waits_and_what_failed_per_source(self) -> None:
+        """Covers: B360"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("`--more` says how many items wait (at least 1)", skill)
+        self.assertIn('m2b radar checked <slug> --failed "<why>"', skill)
+
     def test_a_draft_is_not_outgoing(self) -> None:
         """Covers: B358"""
         skill = one_line(skill_text("radar"))

@@ -489,12 +489,14 @@ def _parser() -> argparse.ArgumentParser:
     radar_held.add_argument("--at", help="when it was held, with offset; now without it")
     radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
     radar_checked.add_argument("source", nargs="+", help="one or more sources' names as `m2b radar sources` gives them")
-    radar_checked.add_argument(
-        "--until", required=True, help="the time up to which the source was read, with offset, or now"
-    )
+    radar_checked.add_argument("--until", help="the time up to which the source was read, with offset, or now")
     radar_checked.add_argument(
         "--outgoing-until", help="the time up to which your own messages in it were read, with offset, or now"
     )
+    radar_checked.add_argument(
+        "--more", type=int, default=0, help="how many items this reading left for the next one (0: read to its time)"
+    )
+    radar_checked.add_argument("--failed", help="why the source could not be read; its times stay")
     radar_checked.add_argument("--show", action="store_true", help="then show the radar, as m2b radar does")
 
     calendar = _group(commands, "calendar", "calendar access")

@@ -384,6 +384,14 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     """Moves the cursors of one or more sources forward to the same times; a time earlier than the one
     a cursor holds leaves it where it is. A source the list does not name moves none of them. With
     ``--show`` the radar follows, so a sweep ends in one call that cannot show the sources unread."""
+    if arguments.failed is not None:
+        if arguments.until is not None or arguments.outgoing_until is not None or arguments.more:
+            raise UsageError("--failed goes alone: a source that could not be read moves no time")
+        return _source_failed(arguments, context)
+    if arguments.until is None:
+        raise UsageError("--until is needed: the time up to which the source was read, or --failed")
+    if arguments.more < 0:
+        raise UsageError("--more is how many items wait for the next reading, 0 or more")
     store = _store(context)
     require_store_writable(store)
     until = _time_or_now(arguments.until, "--until")
@@ -391,7 +399,7 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
         _time_or_now(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
     )
     try:
-        moved = Sources(store).check_all(arguments.source, until, outgoing)
+        moved = Sources(store).check_all(arguments.source, until, outgoing, arguments.more)
     except ValueError as error:
         raise UsageError(str(error)) from error
     except SourcesError as error:
@@ -399,6 +407,22 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     for name, stayed in moved:
         for line in stayed:
             print(f"m2b: {name}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr)
+    if arguments.show:
+        return radar_view(arguments, context)
+    return 0
+
+
+def _source_failed(arguments: argparse.Namespace, context: Context) -> int:
+    store = _store(context)
+    require_store_writable(store)
+    sources = Sources(store)
+    try:
+        for name in dict.fromkeys(arguments.source):
+            sources.fail(name, arguments.failed)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
     if arguments.show:
         return radar_view(arguments, context)
     return 0
