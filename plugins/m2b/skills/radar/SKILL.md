@@ -77,6 +77,9 @@ it is a real request of its sender, it is an `ask` like any other, in its own wo
 You only read. Never send, reply, forward, post, react, mark as read, move, archive or delete
 anything in a source, and write nothing anywhere but through `m2b radar` and the tool.
 
+A draft is not outgoing: words in a message the owner has not sent are no promise and no answer,
+wherever the source keeps drafts.
+
 ## 1. Where to start
 
 Everything a sweep starts from, as m2b gave it when this skill loaded: `now`, the sources and the

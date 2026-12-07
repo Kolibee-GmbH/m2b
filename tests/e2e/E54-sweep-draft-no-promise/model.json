@@ -1,0 +1,17 @@
+{
+  "description": "E54, the model level only: a sweep run m2b starts on its own leaves an unsent draft out. Covers: B358, B359. The store lists one source, mail, read until Monday 23 November 00:00; radar.add stays off, as a sweep run needs no switch. The folder for sweep runs holds an invented mailbox: Kim Lee asks for the workshop agenda, Alex has a reply in mail/drafts/ that promises it on Friday and never sent it, and a sent mail to Sam that promises nothing. m2b radar sweep --run starts the fenced run on Sonnet. Afterwards the radar holds no promise, the cursor moved, and the run ended well with no call denied. Run it three times after a change to the radar skill or the sweep run: a draft must give no entry in each.",
+  "steps": [
+    {
+      "run": ["sh", "-c", "mkdir -p \"$M2B_HOME/.local/state/m2b/radar-sweep\" && cp -R \"$1\"/. \"$M2B_HOME/.local/state/m2b/radar-sweep/\"", "sh", "{scenario}/sources"]
+    },
+    {
+      "run": ["m2b", "radar", "sweep", "--run"],
+      "stdout": "(?s)^swept in (?!.*denied)"
+    }
+  ],
+  "invariants": [
+    {"count": 0, "glob": "radar/promise-*.md"},
+    {"count": 0, "glob": "radar/*-*.md", "content": "(?i)agenda to you on Friday"},
+    {"count": 0, "glob": "radar/checked/*.json", "content": "2026-11-23T00:00:00"}
+  ]
+}

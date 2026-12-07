@@ -294,6 +294,11 @@ class RadarSweepToolsLineTest(unittest.TestCase):
         self.assertIn("A source whose `refused` is not null is not read in this sweep", skill)
         self.assertIn("name it as not read with that reason", skill)
 
+    def test_a_draft_is_not_outgoing(self) -> None:
+        """Covers: B358"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("A draft is not outgoing: words in a message the owner has not sent are no promise", skill)
+
 
 class CurrentItemPlacementTest(unittest.TestCase):
     def test_ingest_says_where_a_current_item_goes(self) -> None:

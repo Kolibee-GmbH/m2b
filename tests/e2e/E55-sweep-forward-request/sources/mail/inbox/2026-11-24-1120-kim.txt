@@ -1,0 +1,10 @@
+From: Kim Lee <kim.lee@acme-ltd.example>
+To: Alex Moreau <alex@moreau.example>
+Date: 2026-11-24T11:20:00+01:00
+Subject: Room for the workshop
+
+Hi Alex,
+
+the room is booked for Thursday. Nothing needed from you.
+
+Kim
