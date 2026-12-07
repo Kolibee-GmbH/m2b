@@ -351,7 +351,12 @@ def _run_a_sweep(context: Context) -> int:
     command = sweep_run.sweep_command(
         executable, launcher.PLUGIN_ROOT, listed, sweep_run.MODEL, sweep_run.MAX_TURNS, sweep_run.MAX_BUDGET_USD
     )
+    keep = config.radar.keep_sweep_transcripts
+    if not keep:
+        sweep_run.remove_old_transcripts(context.machine, context.environ, datetime.datetime.now().astimezone())
     run = sweep_run.run_sweep(command, context.machine, context.environ)
+    if run.error is None and run.session is not None and not keep:
+        sweep_run.remove_transcript(context.machine, context.environ, run.session)
     if run.error:
         raise ProblemError(_run_line(run))
     print(_run_line(run))
@@ -394,7 +399,16 @@ def _run_a_chain(context: Context) -> int:
         return datetime.datetime.now().astimezone().replace(microsecond=0)
 
     try:
-        end = sweep_chain.run_chain(store, context.machine, context.environ, executable, run_one, time.monotonic, now)
+        end = sweep_chain.run_chain(
+            store,
+            context.machine,
+            context.environ,
+            executable,
+            run_one,
+            time.monotonic,
+            now,
+            keep_transcripts=config.radar.keep_sweep_transcripts,
+        )
     except sweep_chain.ChainRunningError as error:
         raise ProblemError(f"{error}; {sweep_chain.progress_file(context.machine)} shows how it goes") from error
     except SourcesError as error:

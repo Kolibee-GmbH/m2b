@@ -33,23 +33,36 @@ Its fence:
   What a sweep reads it cannot send anywhere: it has no tool that writes, sends or starts another
   agent, and an entry it adds must stand on words that stand in its session.
 
-The transcript is kept, because the radar tool's quote check reads it; ``CLAUDE.md`` and Claude Code's
-memory stay out (``FENCE_ENVIRONMENT``). The run is marked with ``M2B_RADAR_SWEEP_RUN``, which gives it
-the radar tool whatever ``radar.add`` says, filling the radar being what it is for. The mark alone
-does not: the call must come through the tool, not from a session's shell (which Claude Code starts
-with ``CLAUDECODE`` set), and from a session that worked only in m2b's folder for sweeps
-(``is_sweep_session``), so a session that sets the mark in its own shell gains nothing.
+The transcript is kept while the run lives, because the radar tool's quote check reads it; ``CLAUDE.md``
+and Claude Code's memory stay out (``FENCE_ENVIRONMENT``). It lies where Claude Code keeps the
+transcripts of a folder (``transcripts_folder``), with the mails and chats the run read in it and in
+the session's folder of ``tool-results`` beside it. After a run that ended well the driver removes
+both (``remove_transcript``); a failed run's stay for ``KEEP_FAILED_DAYS``, to see what went wrong,
+and the next start removes them (``remove_old_transcripts``). ``radar.keep_sweep_transcripts`` keeps
+them all. Every reader of sessions leaves a run out: the reading of sessions and the worklog drop a
+headless transcript whole, and the radar's sessions drop one that worked in the folder for sweeps.
+
+The run is marked with ``M2B_RADAR_SWEEP_RUN``, which gives it the radar tool whatever ``radar.add``
+says, filling the radar being what it is for. The mark alone does not: the call must come through
+the tool, not from a session's shell (which Claude Code starts with ``CLAUDECODE`` set), and from a
+session that worked only in m2b's folder for sweeps (``is_sweep_session``), so a session that sets
+the mark in its own shell gains nothing.
 """
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
+import datetime
 import json
 import os
+import re
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from m2b import launcher
+from m2b import claude_code, launcher, session_places
 from m2b.curate.model import FENCE_ENVIRONMENT, run_supervised
 from m2b.paths import MachinePaths
 from m2b.radar.sources import Source
@@ -78,11 +91,57 @@ MAX_TURNS = 120
 MAX_BUDGET_USD = 3.0
 TIMEOUT_SECONDS = 15 * 60
 UNPROVEN = "the run did not say which tools it had, so its fence is unproven"
+# How long a failed run's transcript stays for a look at what went wrong.
+KEEP_FAILED_DAYS = 7
 
 
 def sweep_folder(machine: MachinePaths) -> Path:
     """The folder every sweep run works in, m2b's own, under its state."""
     return machine.state_dir / SWEEP_FOLDER
+
+
+def transcripts_folder(machine: MachinePaths, environ: Mapping[str, str]) -> Path:
+    """Where Claude Code keeps the transcripts of the runs: its folder for the folder for sweeps, named
+    after the path as it resolves (a run's working folder is that one) with every character but a
+    letter or digit made a hyphen."""
+    key = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(sweep_folder(machine)))
+    return claude_code.transcripts_folder(environ) / key
+
+
+def remove_transcript(machine: MachinePaths, environ: Mapping[str, str], session: str) -> None:
+    """Removes a run's transcript and the folder beside it that holds its long tool results."""
+    if not session_places.is_session_id(session):
+        return
+    folder = transcripts_folder(machine, environ)
+    # A file that cannot be removed now is old in seven days, and the next start removes it then.
+    with contextlib.suppress(OSError):
+        (folder / f"{session}.jsonl").unlink(missing_ok=True)
+    shutil.rmtree(folder / session, ignore_errors=True)
+
+
+def remove_old_transcripts(machine: MachinePaths, environ: Mapping[str, str], now: datetime.datetime) -> None:
+    """Removes the transcripts of runs, and their folders, last written more than ``KEEP_FAILED_DAYS``
+    before ``now``; nothing else in Claude Code's folder for the folder for sweeps."""
+    folder = transcripts_folder(machine, environ)
+    cutoff = (now - datetime.timedelta(days=KEEP_FAILED_DAYS)).timestamp()
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        session = entry.name[: -len(".jsonl")] if entry.name.endswith(".jsonl") else entry.name
+        if not session_places.is_session_id(session) or entry.is_symlink():
+            continue
+        try:
+            if entry.stat().st_mtime >= cutoff:
+                continue
+        except OSError:
+            continue
+        if entry.is_dir():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                entry.unlink(missing_ok=True)
 
 
 def sweep_command(
@@ -130,6 +189,8 @@ class SweepRun:
     turns: int | None
     cost_usd: float | None
     denials: tuple[str, ...]
+    # The run's session, from the line that starts it: its transcript has this name.
+    session: str | None = None
 
 
 class _BeyondTheFenceError(Exception):
@@ -156,11 +217,14 @@ def run_sweep(
     folder.mkdir(parents=True, exist_ok=True)
     result: dict[str, object] | None = None
     said_its_tools = False
+    session: str | None = None
 
     def read(raw: bytes) -> None:
-        nonlocal result, said_its_tools
+        nonlocal result, said_its_tools, session
         message = _message(raw)
         if message.get("type") == "system" and message.get("subtype") == "init":
+            named = message.get("session_id")
+            session = named if isinstance(named, str) and session_places.is_session_id(named) else None
             beyond = _beyond_the_fence(message)
             if beyond:
                 raise _BeyondTheFenceError(beyond)
@@ -173,11 +237,11 @@ def run_sweep(
         # until the run is gone, as a curation run does.
         end = run_supervised(command, folder, sweep_environment(environ), timeout, pass_fds=pass_fds, on_line=read)
     except _BeyondTheFenceError as error:
-        return SweepRun(str(error), 0.0, None, None, ())
+        return SweepRun(str(error), 0.0, None, None, (), session)
     if end.timed_out:
-        return SweepRun(f"the run timed out after {timeout / 60:.0f} minutes", end.seconds, None, None, ())
+        return SweepRun(f"the run timed out after {timeout / 60:.0f} minutes", end.seconds, None, None, (), session)
     if result is None:
-        return SweepRun(f"the run ended without a result: {end.failure()}", end.seconds, None, None, ())
+        return SweepRun(f"the run ended without a result: {end.failure()}", end.seconds, None, None, (), session)
     turns = result.get("num_turns")
     cost = result.get("total_cost_usd")
     finished = SweepRun(
@@ -186,6 +250,7 @@ def run_sweep(
         turns if isinstance(turns, int) else None,
         float(cost) if isinstance(cost, (int, float)) else None,
         _denials(result),
+        session,
     )
     subtype = result.get("subtype")
     if subtype == "error_max_turns":
@@ -201,7 +266,7 @@ def run_sweep(
 
 
 def _failed(run: SweepRun, error: str) -> SweepRun:
-    return SweepRun(error, run.seconds, run.turns, run.cost_usd, run.denials)
+    return dataclasses.replace(run, error=error)
 
 
 def _beyond_the_fence(start: Mapping[str, object]) -> str | None:

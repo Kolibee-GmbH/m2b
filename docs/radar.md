@@ -95,6 +95,16 @@ read to the moment, at most 6 runs or 15 minutes. A source that cannot be read s
 the others go on. How it goes stands in `radar-sweep.json` in m2b's state folder
 (`~/.local/state/m2b/`); a second start while one runs starts nothing and says so.
 
+Each run is a Claude Code session of its own, in m2b's folder for sweeps
+(`~/.local/state/m2b/radar-sweep`), and Claude Code keeps what it read, your mails and chats among
+it, in its transcript: under `~/.claude/projects/`, in the folder named after that path with every
+character but a letter or a digit made a hyphen (`-Users-alex--local-state-m2b-radar-sweep`), as
+`<session>.jsonl` with a folder `<session>/` beside it for results too long for the conversation.
+m2b removes both once a run ended well, and a failed run's at the first start seven days later or
+more, so you can look at what went wrong. `radar.keep_sweep_transcripts` keeps them all. The runs
+never show as sessions: the radar's `Waits on you`, the reading of sessions and the worklog leave
+them out.
+
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
 new. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is

@@ -7,6 +7,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -144,9 +145,11 @@ with open(os.environ["SWEEP_FAKE_SPEC"] + ".called", "w") as record:
 for line in spec["lines"]:
     print(json.dumps(line), flush=True)
 """
+SESSION = "5d1e2f3a-0000-4b6c-9d7e-8f9a0b1c2d3e"
 INIT = {
     "type": "system",
     "subtype": "init",
+    "session_id": SESSION,
     "permissionMode": "dontAsk",
     "tools": [*sweep_run.BUILT_IN_TOOLS, "mcp__acme_mail__list_messages", "mcp__acme_mail__send_mail"],
     "mcp_servers": [{"name": "acme_mail", "status": "connected"}],
@@ -237,6 +240,63 @@ class SweepRunCommandTest(RadarCommandTest):
         self.assertIn("sweep failed after 1 run", err)
         self.assertIn("moved no source", err)
         self.assertIn("chat stopped", err)
+
+    def transcript(self) -> Path:
+        folder = sweep_run.transcripts_folder(self.machine, self.environ)
+        (folder / SESSION / "tool-results").mkdir(parents=True)
+        path = folder / f"{SESSION}.jsonl"
+        path.write_text('{"type": "user"}\n', encoding="utf-8")
+        return path
+
+    def test_a_clean_run_removes_its_transcript(self) -> None:
+        """Covers: B364"""
+        path = self.transcript()
+        self.lines(INIT, DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        self.assertFalse(path.exists())
+        self.assertFalse((path.parent / SESSION).exists())
+
+    def test_with_keep_sweep_transcripts_on_a_clean_run_keeps_its_transcript(self) -> None:
+        """Covers: B364"""
+        code, _, err = self.run_command("settings", "set", "radar.keep_sweep_transcripts", "true")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        path = self.transcript()
+        self.lines(INIT, DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        self.assertTrue(path.exists())
+
+    def test_a_failed_run_keeps_its_transcript(self) -> None:
+        """Covers: B364"""
+        path = self.transcript()
+        self.lines(INIT, {**DONE, "subtype": "error_max_budget_usd", "is_error": True})
+        code, _, _ = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertTrue(path.exists())
+
+    def test_a_run_starts_by_removing_transcripts_older_than_seven_days(self) -> None:
+        """Covers: B364"""
+        folder = sweep_run.transcripts_folder(self.machine, self.environ)
+        folder.mkdir(parents=True)
+        old = folder / "6e2f3a4b-0000-4b6c-9d7e-8f9a0b1c2d3e.jsonl"
+        recent = folder / "7f3a4b5c-0000-4b6c-9d7e-8f9a0b1c2d3e.jsonl"
+        for path, days in ((old, 8), (recent, 6)):
+            path.write_text('{"type": "user"}\n', encoding="utf-8")
+            moment = time.time() - days * 24 * 3600
+            os.utime(path, (moment, moment))
+        self.lines(INIT, DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists())
+
+    def test_a_run_stopped_at_its_start_still_names_its_session(self) -> None:
+        """Covers: B364"""
+        self.lines({**INIT, "tools": [*INIT["tools"], "Write"]}, DONE)
+        run = sweep_run.run_sweep([str(self.bin / "fake-claude")], self.machine, self.environ)
+        self.assertIsNotNone(run.error)
+        self.assertEqual(SESSION, run.session)
 
     def test_one_run_or_a_chain_not_both(self) -> None:
         code, _, _ = self.run_command("radar", "sweep", "--run", "--chain")

@@ -206,6 +206,7 @@ class CatalogTest(unittest.TestCase):
                 "language",
                 "radar.add",
                 "radar.github",
+                "radar.keep_sweep_transcripts",
                 "sessions.propose",
             ],
         )
@@ -284,6 +285,7 @@ class CatalogTest(unittest.TestCase):
                 (catalog.MACHINE, "sessions.propose"),
                 (catalog.MACHINE, "radar.github"),
                 (catalog.MACHINE, "radar.add"),
+                (catalog.MACHINE, "radar.keep_sweep_transcripts"),
                 (catalog.MACHINE, "distillate.skip_under"),
             ),
         )

@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from m2b import cli
+from m2b.radar import sweep_run
 from test_radar_view import RadarViewTest
 
 WAITING = "0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c"
@@ -135,3 +136,28 @@ class WaitingSessionsTest(RadarSessionsTest):
         self.view()
 
         self.assertNotIn("calls", json.loads(self.agents.read_text(encoding="utf-8")))
+
+    def test_a_sweep_runs_session_is_never_listed(self) -> None:
+        """Covers: B363"""
+        self.session(WAITING, "waiting", 5, waitingFor="input needed")
+        self.session(ASKING, "idle", 1, answer="Shall I read the next 30 mails?")
+        record = self.machine.state_dir / "sessions" / f"{ASKING}.json"
+        moved = json.loads(record.read_text(encoding="utf-8"))
+        sweeps = sweep_run.sweep_folder(self.machine)
+        sweeps.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps({**moved, "folder": str(sweeps)}), encoding="utf-8")
+
+        self.running(WAITING, ASKING)
+        self.assertEqual([s["session"] for s in self.shown()], [WAITING])
+        self.running(fails=True)
+        self.assertEqual([s["session"] for s in self.shown()], [WAITING])
+
+    def test_the_file_of_a_sweep_run_that_ended_is_removed_as_any_other(self) -> None:
+        """Covers: B363"""
+        sweeps = sweep_run.sweep_folder(self.machine)
+        sweeps.mkdir(parents=True, exist_ok=True)
+        self.session(GONE, "busy", 1, folder=str(sweeps))
+        self.running(WAITING)
+
+        self.assertEqual(self.shown(), [])
+        self.assertFalse((self.machine.state_dir / "sessions" / f"{GONE}.json").exists())

@@ -80,7 +80,7 @@ DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST = "off", "count", "list"
 DUE_TASKS_CHOICES = (DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST)
 DEFAULT_DUE_TASKS = DUE_TASKS_COUNT
 SESSIONS_KEYS = ("propose",)
-RADAR_KEYS = ("github", "add")
+RADAR_KEYS = ("github", "add", "keep_sweep_transcripts")
 # The sections whose keys are each a setting of its own. ``executables`` is one setting, the
 # programs it names, and ``addons`` holds one per add-on.
 SECTION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -197,6 +197,8 @@ class RadarSettings:
     # Whether a session on this machine may add to the radar and close its entries through its tool.
     # Off until the owner turns it on: an entry is filed at once and comes into every session of its topic.
     add: bool = False
+    # Whether a sweep's driver leaves the runs' transcripts, which hold the mails and chats they read.
+    keep_sweep_transcripts: bool = False
 
 
 @dataclass(frozen=True)
@@ -338,7 +340,11 @@ def _sessions(fields: Fields) -> SessionsSettings:
 
 def _radar(fields: Fields) -> RadarSettings:
     fields.reject_unknown(SECTION_KEYS["radar"])
-    return RadarSettings(github=fields.boolean("github", default=True), add=fields.boolean("add", default=False))
+    return RadarSettings(
+        github=fields.boolean("github", default=True),
+        add=fields.boolean("add", default=False),
+        keep_sweep_transcripts=fields.boolean("keep_sweep_transcripts", default=False),
+    )
 
 
 def _addons(fields: Fields) -> Mapping[str, Mapping[str, Any]]:

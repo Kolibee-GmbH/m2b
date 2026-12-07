@@ -241,9 +241,9 @@ def answering_beats() -> tuple[Beat, ...]:
 # How many Tabs lead from the prompt to ``sonnet`` of the model of curation in the settings of the
 # demo store: the tabs of the pane, the one shown among them, then every value that is not in
 # force of the settings above it (two each of where the band stands and of the tasks in the band,
-# one each of the topics, of reading the sessions, of handing in, of the pull requests in the radar
-# and of sessions adding to it), then it.
-TABS_TO_THE_MODEL = PANE_TABS + 10
+# one each of the topics, of reading the sessions, of handing in, of the pull requests in the radar,
+# of sessions adding to it and of keeping the transcripts of sweeps), then it.
+TABS_TO_THE_MODEL = PANE_TABS + 11
 # How many Shift+Tabs lead back to it from the row of "About this setup", the last button of the
 # view: every value that is not in force of the settings below the model (one each of the pause,
 # of the run after the answers, of the git commit and of the language), then it.

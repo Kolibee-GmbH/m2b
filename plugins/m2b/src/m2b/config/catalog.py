@@ -330,6 +330,15 @@ def _of_this_machine() -> tuple[Setting, ...]:
             "filed at once. A session's shell does not turn this on: there the command refuses.",
             False,
         ),
+        _switch(
+            MACHINE,
+            "radar.keep_sweep_transcripts",
+            "Keep the transcripts of sweeps",
+            "A sweep's runs read your mail and chat in sessions of their own, and Claude Code keeps what they read "
+            "in their transcripts. m2b removes a run's transcript once it ended well, and a failed run's after "
+            "seven days. On: they all stay, to see what a sweep read.",
+            False,
+        ),
         *(
             Setting(
                 f"{machine.ADDONS_KEY}.{addon.name}",
@@ -461,6 +470,7 @@ def groups() -> tuple[Group, ...]:
                 (MACHINE, "sessions.propose"),
                 (MACHINE, "radar.github"),
                 (MACHINE, "radar.add"),
+                (MACHINE, "radar.keep_sweep_transcripts"),
                 (MACHINE, "distillate.skip_under"),
             ),
         ),
@@ -556,6 +566,7 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "sessions.propose": _plain(config.sessions.propose),
         "radar.github": _plain(config.radar.github),
         "radar.add": _plain(config.radar.add),
+        "radar.keep_sweep_transcripts": _plain(config.radar.keep_sweep_transcripts),
         **{
             f"{machine.ADDONS_KEY}.{name}": Shown(None, "on" if addons.is_on(config.addons, name) else "off")
             for name in addons.addon_names()

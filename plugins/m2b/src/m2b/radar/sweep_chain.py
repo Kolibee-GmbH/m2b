@@ -23,6 +23,11 @@ lock, but its own: a sweep and a curation run may run side by side). The progres
 every surface that shows how a sweep goes. Each run leaves one event file under
 ``radar-sweep-events/``: when, how long, how it ended, turns, cost, and the open entries before and
 after.
+
+A run's transcript holds the mails and chats it read. After a run that ended well the driver removes
+it with its folder of long tool results, before the next run starts; a failed run's stays for a look
+at what went wrong, and a chain starts by removing those older than seven days. With
+``radar.keep_sweep_transcripts`` on, the driver removes none (``sweep_run`` says where they lie).
 """
 
 from __future__ import annotations
@@ -138,38 +143,33 @@ def run_chain(
     run_one: RunOne,
     clock: Callable[[], float],
     now: Callable[[], datetime.datetime],
+    keep_transcripts: bool = False,
 ) -> ChainEnd:
     """Runs the chain under its lock; a ``ChainRunningError`` where another holds it."""
     lock = chain_lock(machine)
     if not lock.acquire():
         raise ChainRunningError("a sweep is already running on this machine")
     try:
-        return _chain(store, machine, environ, executable, run_one, clock, now, lock.pass_fds)
+        context = _RunContext(store, machine, environ, executable, run_one, clock, now, lock.pass_fds, keep_transcripts)
+        return _chain(context)
     finally:
         lock.release()
 
 
-def _chain(
-    store: Store,
-    machine: MachinePaths,
-    environ: Mapping[str, str],
-    executable: str,
-    run_one: RunOne,
-    clock: Callable[[], float],
-    now: Callable[[], datetime.datetime],
-    pass_fds: Sequence[int],
-) -> ChainEnd:
+def _chain(context: _RunContext) -> ChainEnd:
     """The chain; a chain stopped by anything at all leaves its progress ``failed`` with what stopped it,
     since a progress file left at ``running`` would claim a sweep long after the lock was free."""
-    sources = Sources(store)
+    machine, now = context.machine, context.now
+    sources = Sources(context.store)
     listed = sources.listed() or []
     stopped = {source.slug: f"its Tools: line was refused: {source.refused}" for source in listed if source.refused}
-    started_at, started = now(), clock()
+    started_at, started = now(), context.clock()
     end = ChainEnd(RUNNING, None, 0, stopped)
     _write_progress(machine, sources, listed, end, started_at, now())
     try:
-        run_context = _RunContext(store, machine, environ, executable, run_one, clock, now, pass_fds)
-        return _runs(run_context, sources, listed, end, started, started_at)
+        if not context.keep_transcripts:
+            sweep_run.remove_old_transcripts(machine, context.environ, started_at)
+        return _runs(context, sources, listed, end, started, started_at)
     except BaseException as error:
         with contextlib.suppress(Exception):
             reason = f"the sweep was stopped: {type(error).__name__}{f': {error}' if str(error) else ''}"
@@ -187,6 +187,7 @@ class _RunContext:
     clock: Callable[[], float]
     now: Callable[[], datetime.datetime]
     pass_fds: Sequence[int]
+    keep_transcripts: bool
 
 
 def _runs(
@@ -222,6 +223,8 @@ def _runs(
         run = context.run_one(command, environment, timeout, context.pass_fds)
         end.runs += 1
         _write_event(machine, run_at, end.runs, run, open_before, _open_entries(store))
+        if run.error is None and run.session is not None and not context.keep_transcripts:
+            sweep_run.remove_transcript(machine, context.environ, run.session)
         if run.error:
             return _finish(end, FAILED, run.error, machine, sources, listed, started_at, now())
         after = {source.slug: sources.cursor(source.slug) for source in active}
