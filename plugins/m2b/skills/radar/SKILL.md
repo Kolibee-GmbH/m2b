@@ -98,8 +98,10 @@ m2b radar sweep
   (automatic senders, notifications); `Outgoing: none` where nothing goes out. Then show the radar
   (step 5) and stop.
 - Otherwise each source has its `slug`, its `text` (how to read it, in the owner's words),
-  `outgoing`, `tools` (the connector's tools its line `Tools:` names), `refused`, and `read_until`
-  and `outgoing_until`: how far it was read, or null where it never was.
+  `outgoing`, `tools` (the connector's tools its line `Tools:` names), `refused`, `read_until`
+  and `outgoing_until`: how far it was read, or null where it never was, and `read_from` and
+  `outgoing_from`: where this sweep starts reading it, its cursor, or 30 days back where it never
+  was read.
 - A source whose `refused` is not null is not read in this sweep, whatever this session could
   call: leave it and its cursor, and name it as not read with that reason.
 - `due` lists the open waits to hold against their source: each with its `id`, `who`, `text`,
@@ -115,18 +117,24 @@ settings or with `m2b settings set radar.add true` in a terminal of their own, t
 For each source, read it the way its `text` says, with the tools this session has. Send the first
 look at every source in one message: a Glob or Read for each at once.
 
-- Read only items written after `read_until` (all of them where it is null), by the time the item
-  gives. Never quote or use an item from before it, even when you see one. Where the source's text
-  says that a listing names each item's time, such as a file name that starts with it, an item the
-  listing puts before `read_until` needs no opening.
+- Read only items written after `read_from`, by the time the item gives. Never quote or use an item
+  from before it, even when you see one. Where the source's text says that a listing names each
+  item's time, such as a file name that starts with it, an item the listing puts before `read_from`
+  needs no opening.
 - At most 30 new items per source, the oldest first. Where there are more, read the 30 oldest,
   say how many wait for the next sweep, and in step 4 move the cursor only to the time of the last
   item you read.
 - Leave noise out: what the source's `text` calls noise, and anything sent by a machine, such as a
   build or delivery notice, a calendar digest, a newsletter, an invoice or receipt notice, a
   password or security mail. Nothing from those is an entry.
-- Where the source has an outgoing side, read the owner's own messages too, after
-  `outgoing_until`: an answer they already sent ends an ask.
+- Where the source has an outgoing side, read the owner's own messages after `outgoing_from` too: an
+  answer they already sent ends an ask.
+- A long message, such as a mail with its quoted history below it: read its new part, the words
+  above the first quoted line or the line that introduces what it quotes ("On … wrote:", "From:"),
+  at most 20,000 characters of it. Where you cut a message, say in your answer which message you cut,
+  with its source and time; the quoted history is older and was read with its own message. A result
+  too long for the conversation is saved in a file the tool names: read that file in parts with Read
+  and its `offset` and `limit`, the same 20,000 characters at most.
 
 ## 3. What becomes an entry
 

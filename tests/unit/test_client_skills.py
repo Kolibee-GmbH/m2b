@@ -306,6 +306,20 @@ class RadarSweepToolsLineTest(unittest.TestCase):
         self.assertIn("A draft is not outgoing: words in a message the owner has not sent are no promise", skill)
 
 
+class RadarSweepFirstLookTest(unittest.TestCase):
+    def test_a_sweep_reads_from_where_m2b_says_it_starts(self) -> None:
+        """Covers: B378"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("Read only items written after `read_from`", skill)
+        self.assertIn("the owner's own messages after `outgoing_from`", skill)
+
+    def test_a_long_message_is_read_in_its_new_part_and_the_cut_is_named(self) -> None:
+        """Covers: B379"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("at most 20,000 characters", skill)
+        self.assertIn("say in your answer which message you cut", skill)
+
+
 class CurrentItemPlacementTest(unittest.TestCase):
     def test_ingest_says_where_a_current_item_goes(self) -> None:
         """Covers: B138"""

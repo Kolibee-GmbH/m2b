@@ -113,7 +113,10 @@ never show as sessions: the radar's `Waits on you`, the reading of sessions and 
 them out.
 
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
-new. `m2b radar` names each source with that time, and below it each window a sweep could not read
+new. A source never read is read from 30 days back; where that is more than one run reads, the
+runs that follow catch up, and the tab `Radar` shows how far each source is (`read until …, 12 more to
+read`). A long mail is read in its new part, above its quoted history, at most 20,000 characters, and
+the sweep says which message it cut. `m2b radar` names each source with that time, and below it each window a sweep could not read
 (a search that returned fewer messages than there were), with why, until a later sweep reads it or
 you dismiss it with `m2b radar checked <source> --gap-done <from> <until>`. A line `Off: yes` under a
 source turns it off: it is kept, not read, and named `turned off`. `m2b settings set

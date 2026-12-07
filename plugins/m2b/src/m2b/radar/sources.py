@@ -20,6 +20,13 @@ tool could not open) is kept beside the cursor as a gap, ``gaps``: its start, it
 stays until that window is read again or the owner dismisses it (``m2b radar checked --gap-done``,
 the same two times); a reading of another window, or the cursor moving on, leaves it.
 
+A sweep reads a source from its cursor; one never read it reads from ``FIRST_LOOK_DAYS`` back
+(``read_from``), and the owner's own messages in it from their own cursor, else from that day back
+or the source's own start, whichever is earlier (``outgoing_from``): an answer sent before the
+source's cursor still ends an ask, however long the source rested.
+Where a month holds more than a run reads, the cursor moves to the last item read and ``more`` says
+how many wait, so the runs that follow catch up.
+
 A source whose section says ``Off: yes`` is kept with its text and not read: it is ``refused``,
 with ``turned off`` as the reason, so a sweep leaves it and its tools. The settings turn a source off
 and on by that line alone (``turned``): off writes it below the heading, on removes every such line of
@@ -58,6 +65,8 @@ from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.store.base import Store, StoreError
 
 SOURCES_FILE = f"{layout.RADAR}/sources.md"
+# How far back a sweep reads a source it never read: a month of mail and chat holds what is still open.
+FIRST_LOOK_DAYS = 30
 CHECKED_FOLDER = f"{layout.RADAR}/checked"
 # `capture`: a capture of the inbox the filing read, for an entry ingest adds with `m2b radar add --capture`.
 BUILT_IN = ("session", "tasks", "github", "capture")

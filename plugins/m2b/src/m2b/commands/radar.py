@@ -30,7 +30,16 @@ from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
 from m2b.radar import entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
-from m2b.radar.sources import BUILT_IN, SOURCES_FILE, TURNED_OFF, Cursor, Source, Sources, SourcesError
+from m2b.radar.sources import (
+    BUILT_IN,
+    FIRST_LOOK_DAYS,
+    SOURCES_FILE,
+    TURNED_OFF,
+    Cursor,
+    Source,
+    Sources,
+    SourcesError,
+)
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
 from m2b.store.base import Store, StoreError
@@ -344,7 +353,7 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
     if arguments.json:
-        print_json(_sources_json(store, listed, rows))
+        print_json(_sources_json(store, listed, rows, _now()))
         return 0
     if not listed:
         print(f"no source is set up: {SOURCES_FILE} names none")
@@ -380,8 +389,10 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     radar = Radar(store)
     found = radar.due(datetime.date.today())
     _name_unreadable(radar)
-    now = datetime.datetime.now().astimezone().replace(microsecond=0)
-    print_json({"now": iso(now), **_sources_json(store, listed, rows), "due": [entry_json(entry) for entry in found]})
+    now = _now()
+    print_json(
+        {"now": iso(now), **_sources_json(store, listed, rows, now), "due": [entry_json(entry) for entry in found]}
+    )
     return 0
 
 
@@ -493,9 +504,17 @@ def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tu
     return listed, rows
 
 
-def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+def _now() -> datetime.datetime:
+    return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+
+def _sources_json(
+    store: Store, listed: list[Source] | None, rows: list[tuple[Source, Cursor]], now: datetime.datetime
+) -> dict[str, Any]:
     """The sources as JSON, with ``file``, where the owner's list is or is to be written, so a session
-    that writes it with the owner needs no other way to find the store."""
+    that writes it with the owner needs no other way to find the store. Each source says where a sweep
+    starts reading it, ``read_from`` and ``outgoing_from``: its cursors, or ``FIRST_LOOK_DAYS`` back."""
+    first_look = now - datetime.timedelta(days=FIRST_LOOK_DAYS)
     return {
         "file": str(store.path(SOURCES_FILE)),
         "sources": [
@@ -508,6 +527,10 @@ def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[So
                 "refused": source.refused,
                 "read_until": iso(cursor.read_until),
                 "outgoing_until": iso(cursor.outgoing_until),
+                "read_from": iso(cursor.read_until or first_look),
+                # Never later than the source's own start: an answer the owner sent after the oldest item
+                # read must be read, however long the source rested.
+                "outgoing_from": iso(cursor.outgoing_until or min(first_look, cursor.read_until or first_look)),
                 "gaps": [
                     {"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps
                 ],
