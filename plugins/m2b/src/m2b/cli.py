@@ -469,11 +469,14 @@ def _parser() -> argparse.ArgumentParser:
         "the sources the list names and how far each was read",
         json_flag=True,
     )
-    _command(
+    radar_sweep = _command(
         radar_group,
         "sweep",
         radar_commands.radar_sweep,
         "what a sweep starts from, as JSON: the time, the sources with how far each was read, the waits to hold",
+    )
+    radar_sweep.add_argument(
+        "--run", action="store_true", help="start one fenced sweep run in the foreground and say how it ended"
     )
     radar_from = _command(
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"

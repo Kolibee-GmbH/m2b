@@ -150,6 +150,7 @@ the same words read twice are one entry.
 | `m2b radar sources [--json]` | the sources `radar/sources.md` names, each with how far it was read, and the built-in ones (`session`, `tasks`, `github`, `capture`); `--json` names the file's path under `file` |
 | `m2b radar checked <source>... --until <time> [--outgoing-until <time>] [--show]` | moves how far each source was read forward, never back; `now` is the moment it runs; `--show` shows the radar after |
 | `m2b radar sweep` | what a sweep starts from, as JSON in one answer: the time now, the sources with how far each was read, and the waits to hold against their source |
+| `m2b radar sweep --run` | starts one sweep on its own, fenced: `claude -p /m2b:radar sweep` from m2b's folder for sweeps, with the user's settings so the account's connectors load, six built-in tools and an allow list of the sweep's own and the `Tools:` of each source ([the radar](radar.md#sources)); stops a run that starts with more, and says how it ended: time, turns, cost at the API price and the calls the fence denied |
 | `m2b radar from-session -` | one call of a session's tool, as JSON on standard input: adds an entry on words that stand in the session, typed, pasted or in a tool's result, or on your yes, and closes one with the words that show it; off until `radar.add` is on, at most 10 entries a session |
 
 `--source` of an entry is a heading of `radar/sources.md` as `m2b radar sources` writes it, or a

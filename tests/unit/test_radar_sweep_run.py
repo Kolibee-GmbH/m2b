@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import os
+import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
-from m2b.curate.model import FENCE_ENVIRONMENT
+from m2b import cli
+from m2b.curate.model import FENCE_ENVIRONMENT, MODEL_RUNNER_VARIABLE
 from m2b.paths import MachinePaths
 from m2b.radar import sweep_run
 from m2b.radar.sources import parse_sources
+from test_radar_entries import RadarCommandTest
 
 PLUGIN = Path("/plugins/m2b")
 SOURCES = """# Sources
@@ -123,6 +130,105 @@ class SweepSessionTest(unittest.TestCase):
         below = self.folder / "inner"
         below.mkdir()
         self.assertFalse(sweep_run.is_sweep_session(self.marked, (str(below),), self.machine))
+
+
+FAKE_CLAUDE = """#!{python}
+import json, os, sys
+spec = json.load(open(os.environ["SWEEP_FAKE_SPEC"]))
+with open(os.environ["SWEEP_FAKE_SPEC"] + ".called", "w") as record:
+    json.dump({{"argv": sys.argv[1:], "cwd": os.getcwd(), "mark": os.environ.get("M2B_RADAR_SWEEP_RUN")}}, record)
+for line in spec["lines"]:
+    print(json.dumps(line), flush=True)
+"""
+INIT = {
+    "type": "system",
+    "subtype": "init",
+    "permissionMode": "dontAsk",
+    "tools": [*sweep_run.BUILT_IN_TOOLS, "mcp__acme_mail__list_messages", "mcp__acme_mail__send_mail"],
+    "mcp_servers": [{"name": "acme_mail", "status": "connected"}],
+}
+DONE = {
+    "type": "result",
+    "subtype": "success",
+    "is_error": False,
+    "num_turns": 16,
+    "total_cost_usd": 0.98,
+    "permission_denials": [],
+}
+
+
+class SweepRunCommandTest(RadarCommandTest):
+    """Covers: B359"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.store_root / "radar" / "sources.md").write_text(SOURCES, encoding="utf-8")
+        self.spec = self.bin / "sweep.json"
+        fake = self.bin / "fake-claude"
+        fake.write_text(FAKE_CLAUDE.format(python=sys.executable), encoding="utf-8")
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        self.environ[MODEL_RUNNER_VARIABLE] = str(fake)
+        self.environ["SWEEP_FAKE_SPEC"] = str(self.spec)
+
+    def lines(self, *lines: dict[str, Any]) -> None:
+        self.spec.write_text(json.dumps({"lines": list(lines)}), encoding="utf-8")
+
+    def called(self) -> dict[str, Any]:
+        found: dict[str, Any] = json.loads(Path(f"{self.spec}.called").read_text(encoding="utf-8"))
+        return found
+
+    def test_a_run_starts_fenced_in_m2bs_folder_for_sweeps_and_says_how_it_ended(self) -> None:
+        self.lines(INIT, DONE)
+        code, out, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        called = self.called()
+        self.assertEqual(os.path.realpath(sweep_run.sweep_folder(self.machine)), os.path.realpath(called["cwd"]))
+        self.assertEqual("1", called["mark"])
+        self.assertEqual(["-p", "/m2b:radar sweep"], called["argv"][:2])
+        self.assertEqual(["dontAsk"], values_of("--permission-mode", ["claude", *called["argv"]]))
+        allowed = values_of("--allowedTools", ["claude", *called["argv"]])
+        self.assertIn("mcp__acme_mail__list_messages", allowed)
+        self.assertNotIn("mcp__acme_chat__get_thread", allowed)
+        self.assertIn("swept", out)
+        self.assertIn("16 turns", out)
+        self.assertIn("0.98 USD", out)
+
+    def test_a_built_in_tool_beyond_the_six_stops_the_run(self) -> None:
+        self.lines({**INIT, "tools": [*INIT["tools"], "Write"]}, DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertIn("Write", err)
+
+    def test_a_run_that_would_ask_or_skip_permissions_is_stopped(self) -> None:
+        self.lines({**INIT, "permissionMode": "default"}, DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertIn("dontAsk", err)
+
+    def test_a_run_that_never_said_its_tools_is_unproven(self) -> None:
+        self.lines(DONE)
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertIn("unproven", err)
+
+    def test_a_run_past_its_budget_fails_and_names_it(self) -> None:
+        self.lines(INIT, {**DONE, "subtype": "error_max_budget_usd", "is_error": True})
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertIn("budget", err)
+
+    def test_the_calls_the_fence_denied_are_named(self) -> None:
+        denied = {"tool_name": "mcp__acme_mail__send_mail", "tool_input": {"to": "x@example.com"}}
+        self.lines(INIT, {**DONE, "permission_denials": [denied]})
+        code, out, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_OK, code, err)
+        self.assertIn("denied: mcp__acme_mail__send_mail", out)
+
+    def test_without_claude_the_run_cannot_start(self) -> None:
+        self.environ[MODEL_RUNNER_VARIABLE] = str(self.bin / "no-such-claude")
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_UNREACHABLE, code)
+        self.assertIn("no-such-claude", err)
 
 
 if __name__ == "__main__":

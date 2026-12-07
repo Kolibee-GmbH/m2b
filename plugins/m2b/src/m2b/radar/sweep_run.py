@@ -35,11 +35,13 @@ sweeps (``is_sweep_session``), so a session that sets the mark in its own shell 
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from m2b.curate.model import FENCE_ENVIRONMENT
+from m2b.curate.model import FENCE_ENVIRONMENT, run_supervised
 from m2b.paths import MachinePaths
 from m2b.radar.sources import Source
 
@@ -49,6 +51,13 @@ SWEEP_FOLDER = "radar-sweep"
 BUILT_IN_TOOLS = ("Skill", "Bash", "Read", "Glob", "Grep", "ToolSearch")
 RADAR_TOOL = "mcp__m2b__radar"
 SWEEP_RULES = ("Skill", "Bash(m2b radar *)", RADAR_TOOL, "Read", "Glob", "Grep")
+# One run, until the driver's settings: a day of a mailbox and a chat took 65 s, 16 turns and
+# 0.98 USD at the API price with Sonnet when measured on 2026-12-07.
+MODEL = "sonnet"
+MAX_TURNS = 120
+MAX_BUDGET_USD = 3.0
+TIMEOUT_SECONDS = 15 * 60
+UNPROVEN = "the run did not say which tools it had, so its fence is unproven"
 
 
 def sweep_folder(machine: MachinePaths) -> Path:
@@ -89,3 +98,101 @@ def is_sweep_session(environ: Mapping[str, str], folders: Sequence[str], machine
         return False
     own = os.path.realpath(sweep_folder(machine))
     return all(os.path.realpath(folder) == own for folder in folders)
+
+
+@dataclass(frozen=True)
+class SweepRun:
+    """How one run ended: ``error`` is None where it finished well; the denied calls either way."""
+
+    error: str | None
+    seconds: float
+    turns: int | None
+    cost_usd: float | None
+    denials: tuple[str, ...]
+
+
+class _BeyondTheFenceError(Exception):
+    """Claude Code started the run with more than its fence lets it have."""
+
+
+def run_sweep(command: Sequence[str], machine: MachinePaths, environ: Mapping[str, str]) -> SweepRun:
+    """Runs one sweep from m2b's folder for sweeps and reads how it ended. Before the model answers,
+    Claude Code names the session's tools and permission mode; a run with a built-in tool beyond the
+    six, or in another mode than ``dontAsk``, is stopped there. A ``ModelUnreachableError`` where
+    the program cannot be started."""
+    folder = sweep_folder(machine)
+    folder.mkdir(parents=True, exist_ok=True)
+    result: dict[str, object] | None = None
+    said_its_tools = False
+
+    def read(raw: bytes) -> None:
+        nonlocal result, said_its_tools
+        message = _message(raw)
+        if message.get("type") == "system" and message.get("subtype") == "init":
+            beyond = _beyond_the_fence(message)
+            if beyond:
+                raise _BeyondTheFenceError(beyond)
+            said_its_tools = True
+        elif message.get("type") == "result":
+            result = message
+
+    try:
+        end = run_supervised(command, folder, sweep_environment(environ), TIMEOUT_SECONDS, on_line=read)
+    except _BeyondTheFenceError as error:
+        return SweepRun(str(error), 0.0, None, None, ())
+    if end.timed_out:
+        return SweepRun(f"the run timed out after {TIMEOUT_SECONDS // 60} minutes", end.seconds, None, None, ())
+    if result is None:
+        return SweepRun(f"the run ended without a result: {end.failure()}", end.seconds, None, None, ())
+    turns = result.get("num_turns")
+    cost = result.get("total_cost_usd")
+    finished = SweepRun(
+        None,
+        end.seconds,
+        turns if isinstance(turns, int) else None,
+        float(cost) if isinstance(cost, (int, float)) else None,
+        _denials(result),
+    )
+    subtype = result.get("subtype")
+    if subtype == "error_max_turns":
+        return _failed(finished, f"the run stopped at its turn limit ({MAX_TURNS})")
+    if subtype == "error_max_budget_usd":
+        return _failed(finished, f"the run stopped at its budget ({MAX_BUDGET_USD:g} USD)")
+    if result.get("is_error") or subtype != "success":
+        said = " ".join(str(result.get("result") or "").split())[:200]
+        return _failed(finished, f"the run failed ({subtype}){': ' + said if said else ''}")
+    if not said_its_tools:
+        return _failed(finished, UNPROVEN)
+    return finished
+
+
+def _failed(run: SweepRun, error: str) -> SweepRun:
+    return SweepRun(error, run.seconds, run.turns, run.cost_usd, run.denials)
+
+
+def _beyond_the_fence(start: Mapping[str, object]) -> str | None:
+    tools = start.get("tools")
+    if not isinstance(tools, list):
+        return "the run named no tools, so its fence is unproven; stopped"
+    built_in = sorted(str(tool) for tool in tools if not str(tool).startswith("mcp__"))
+    beyond = [tool for tool in built_in if tool not in BUILT_IN_TOOLS]
+    if beyond:
+        return f"the run started with {', '.join(beyond)} beyond the six tools of a sweep; stopped"
+    mode = start.get("permissionMode")
+    if mode != "dontAsk":
+        return f"the run started in permission mode {mode!r}, not dontAsk; stopped"
+    return None
+
+
+def _message(raw: bytes) -> dict[str, object]:
+    try:
+        message = json.loads(raw.decode("utf-8", errors="replace"))
+    except ValueError:
+        return {}
+    return message if isinstance(message, dict) else {}
+
+
+def _denials(result: Mapping[str, object]) -> tuple[str, ...]:
+    raw = result.get("permission_denials")
+    entries = raw if isinstance(raw, list) else []
+    return tuple(str(entry.get("tool_name") or "a tool") for entry in entries if isinstance(entry, dict))

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path, PurePath
 from typing import Any
 
-from m2b import proposals
+from m2b import launcher, proposals
 from m2b.commands import Context, ProblemError, UsageError
 from m2b.commands.backends import configured_store, configured_tasks
 from m2b.commands.output import iso, print_json
@@ -18,13 +18,14 @@ from m2b.commands.times import parse_day
 from m2b.config.errors import ConfigError
 from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
+from m2b.curate.model import MODEL_RUNNER_VARIABLE
 from m2b.glean import COMMITMENT
 from m2b.handed_in import form_problem
 from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
-from m2b.radar import entries, from_session, pulls, sessions, task_link, view
+from m2b.radar import entries, from_session, pulls, sessions, sweep_run, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
@@ -302,7 +303,9 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
 def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     """What a sweep starts from, in one answer: the time now, the sources with their cursors and the
     waits to hold against their source. The skill loads it with its text, so a sweep with nothing new
-    spends no model request on asking for it."""
+    spends no model request on asking for it. With ``--run`` it starts one fenced sweep run instead."""
+    if arguments.run:
+        return _run_a_sweep(context)
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
     _settle(store, context)
@@ -311,6 +314,27 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     _name_unreadable(radar)
     now = datetime.datetime.now().astimezone().replace(microsecond=0)
     print_json({"now": iso(now), **_sources_json(store, listed, rows), "due": [entry_json(entry) for entry in found]})
+    return 0
+
+
+def _run_a_sweep(context: Context) -> int:
+    """One fenced sweep run in the foreground, and one line on how it ended."""
+    config = load_machine_config(context.machine)
+    try:
+        listed = Sources(configured_store(config, context.machine)).listed() or []
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    executable = context.environ.get(MODEL_RUNNER_VARIABLE) or config.executables.get("claude", "claude")
+    command = sweep_run.sweep_command(
+        executable, launcher.PLUGIN_ROOT, listed, sweep_run.MODEL, sweep_run.MAX_TURNS, sweep_run.MAX_BUDGET_USD
+    )
+    run = sweep_run.run_sweep(command, context.machine, context.environ)
+    turns = f", {run.turns} turns" if run.turns is not None else ""
+    cost = f", {run.cost_usd:.2f} USD at the API price" if run.cost_usd is not None else ""
+    denied = f"; denied: {', '.join(run.denials)}" if run.denials else ""
+    if run.error:
+        raise ProblemError(f"{run.error} ({run.seconds:.0f} s{turns}{cost}){denied}")
+    print(f"swept in {run.seconds:.0f} s{turns}{cost}{denied}")
     return 0
 
 
