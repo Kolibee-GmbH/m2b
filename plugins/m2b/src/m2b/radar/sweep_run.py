@@ -142,7 +142,11 @@ def plugin_root() -> Path:
 
 
 def run_sweep(
-    command: Sequence[str], machine: MachinePaths, environ: Mapping[str, str], timeout: float = TIMEOUT_SECONDS
+    command: Sequence[str],
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    timeout: float = TIMEOUT_SECONDS,
+    pass_fds: Sequence[int] = (),
 ) -> SweepRun:
     """Runs one sweep from m2b's folder for sweeps and reads how it ended. Before the model answers,
     Claude Code names the session's tools and permission mode; a run with a built-in tool beyond the
@@ -165,7 +169,9 @@ def run_sweep(
             result = message
 
     try:
-        end = run_supervised(command, folder, sweep_environment(environ), timeout, on_line=read)
+        # ``pass_fds`` hands the chain's lock to the run, so a killed driver leaves the sweep locked
+        # until the run is gone, as a curation run does.
+        end = run_supervised(command, folder, sweep_environment(environ), timeout, pass_fds=pass_fds, on_line=read)
     except _BeyondTheFenceError as error:
         return SweepRun(str(error), 0.0, None, None, ())
     if end.timed_out:

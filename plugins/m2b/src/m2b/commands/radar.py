@@ -383,8 +383,10 @@ def _run_a_chain(context: Context) -> int:
     store = configured_store(config, context.machine)
     executable = context.environ.get(MODEL_RUNNER_VARIABLE) or config.executables.get("claude", "claude")
 
-    def run_one(command: Sequence[str], environ: Mapping[str, str], timeout: float) -> sweep_run.SweepRun:
-        run = sweep_run.run_sweep(command, context.machine, environ, timeout)
+    def run_one(
+        command: Sequence[str], environ: Mapping[str, str], timeout: float, pass_fds: Sequence[int]
+    ) -> sweep_run.SweepRun:
+        run = sweep_run.run_sweep(command, context.machine, environ, timeout, pass_fds)
         print(_run_line(run), flush=True)
         return run
 
@@ -483,8 +485,13 @@ def _source_failed(arguments: argparse.Namespace, context: Context) -> int:
     store = _store(context)
     require_store_writable(store)
     sources = Sources(store)
+    names = list(dict.fromkeys(arguments.source))
     try:
-        for name in dict.fromkeys(arguments.source):
+        # Every name first, as a reading does: a name the list lacks writes none of them.
+        for name in names:
+            sources.require_listed(name)
+            sources.cursor(name)
+        for name in names:
             sources.fail(name, arguments.failed)
     except ValueError as error:
         raise UsageError(str(error)) from error

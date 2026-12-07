@@ -27,6 +27,7 @@ after.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -58,7 +59,8 @@ DONE = "done"
 BEHIND = "behind"
 FAILED = "failed"
 
-RunOne = Callable[[Sequence[str], Mapping[str, str], float], SweepRun]
+# A run: its command, environment, time and the descriptors to hand it (the chain's lock).
+RunOne = Callable[[Sequence[str], Mapping[str, str], float, Sequence[int]], SweepRun]
 
 
 class ChainRunningError(Exception):
@@ -142,7 +144,7 @@ def run_chain(
     if not lock.acquire():
         raise ChainRunningError("a sweep is already running on this machine")
     try:
-        return _chain(store, machine, environ, executable, run_one, clock, now)
+        return _chain(store, machine, environ, executable, run_one, clock, now, lock.pass_fds)
     finally:
         lock.release()
 
@@ -155,13 +157,48 @@ def _chain(
     run_one: RunOne,
     clock: Callable[[], float],
     now: Callable[[], datetime.datetime],
+    pass_fds: Sequence[int],
 ) -> ChainEnd:
+    """The chain; a chain stopped by anything at all leaves its progress ``failed`` with what stopped it,
+    since a progress file left at ``running`` would claim a sweep long after the lock was free."""
     sources = Sources(store)
     listed = sources.listed() or []
     stopped = {source.slug: f"its Tools: line was refused: {source.refused}" for source in listed if source.refused}
     started_at, started = now(), clock()
     end = ChainEnd(RUNNING, None, 0, stopped)
     _write_progress(machine, sources, listed, end, started_at, now())
+    try:
+        run_context = _RunContext(store, machine, environ, executable, run_one, clock, now, pass_fds)
+        return _runs(run_context, sources, listed, end, started, started_at)
+    except BaseException as error:
+        with contextlib.suppress(Exception):
+            reason = f"the sweep was stopped: {type(error).__name__}{f': {error}' if str(error) else ''}"
+            _finish(end, FAILED, reason, machine, sources, listed, started_at, now())
+        raise
+
+
+@dataclass(frozen=True)
+class _RunContext:
+    store: Store
+    machine: MachinePaths
+    environ: Mapping[str, str]
+    executable: str
+    run_one: RunOne
+    clock: Callable[[], float]
+    now: Callable[[], datetime.datetime]
+    pass_fds: Sequence[int]
+
+
+def _runs(
+    context: _RunContext,
+    sources: Sources,
+    listed: Sequence[Source],
+    end: ChainEnd,
+    started: float,
+    started_at: datetime.datetime,
+) -> ChainEnd:
+    store, machine, now, clock = context.store, context.machine, context.now, context.clock
+    stopped = end.stopped
     while True:
         active = [source for source in listed if source.slug not in stopped]
         if not active:
@@ -172,7 +209,7 @@ def _chain(
         before = {source.slug: sources.cursor(source.slug) for source in active}
         open_before = _open_entries(store)
         command = sweep_run.sweep_command(
-            executable,
+            context.executable,
             sweep_run.plugin_root(),
             active,
             sweep_run.MODEL,
@@ -180,7 +217,9 @@ def _chain(
             sweep_run.MAX_BUDGET_USD,
         )
         run_at = now()
-        run = run_one(command, {**environ, STOPPED_VARIABLE: json.dumps(stopped)}, min(left, sweep_run.TIMEOUT_SECONDS))
+        timeout = min(left, sweep_run.TIMEOUT_SECONDS)
+        environment = {**context.environ, STOPPED_VARIABLE: json.dumps(stopped)}
+        run = context.run_one(command, environment, timeout, context.pass_fds)
         end.runs += 1
         _write_event(machine, run_at, end.runs, run, open_before, _open_entries(store))
         if run.error:
@@ -194,6 +233,8 @@ def _chain(
                 stopped[source.slug] = f"the fence denied {', '.join(denied)}"
         if all(after[slug] == before[slug] for slug in before):
             return _finish(end, FAILED, "a run moved no source", machine, sources, listed, started_at, now())
+        if all(source.slug in stopped for source in active):
+            return _finish(end, FAILED, "no source can be read", machine, sources, listed, started_at, now())
         if not any(after[source.slug].more for source in active if source.slug not in stopped):
             return _finish(end, DONE, None, machine, sources, listed, started_at, now())
         _write_progress(machine, sources, listed, end, started_at, now())

@@ -60,3 +60,8 @@ class CheckedMoreTest(RadarCommandTest):
     def test_a_failure_keeps_one_line(self) -> None:
         self.run_command("radar", "checked", "mail", "--failed", "first line\nsecond line")
         self.assertEqual("first line second line", self.cursor("mail")["failed"])
+
+    def test_failed_with_a_name_the_list_lacks_writes_no_source(self) -> None:
+        code, _, _ = self.run_command("radar", "checked", "mail", "typo", "--failed", "x")
+        self.assertEqual(cli.EXIT_USAGE, code)
+        self.assertFalse((self.store_root / "radar" / "checked" / "mail.json").exists())

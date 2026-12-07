@@ -258,7 +258,7 @@ class Sources:
         more: int = 0,
     ) -> tuple[Cursor, list[str]]:
         """Moves the cursor of a listed source forward and answers it, with what stayed because it was later already."""
-        self._require_listed(source_slug)
+        self.require_listed(source_slug)
         before = self.cursor(source_slug)
         stayed: list[str] = []
         read_until = _later(before.read_until, until, "read_until", stayed)
@@ -271,13 +271,13 @@ class Sources:
 
     def fail(self, source_slug: str, reason: str) -> Cursor:
         """Notes why a listed source could not be read; its times stay where they were."""
-        self._require_listed(source_slug)
+        self.require_listed(source_slug)
         before = self.cursor(source_slug)
         after = Cursor(before.read_until, before.outgoing_until, before.more, " ".join(reason.split()) or "no reason")
         self._write(source_slug, after)
         return after
 
-    def _require_listed(self, source_slug: str) -> None:
+    def require_listed(self, source_slug: str) -> None:
         listed = self.listed() or []
         if source_slug not in {source.slug for source in listed}:
             names = ", ".join(source.slug for source in listed) or "none"

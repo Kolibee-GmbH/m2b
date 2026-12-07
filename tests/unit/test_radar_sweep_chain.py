@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 from unittest import mock
 
@@ -46,15 +46,19 @@ class SweepChainTest(RadarCommandTest):
         self.commands: list[list[str]] = []
         self.environments: list[Mapping[str, str]] = []
         self.seconds = 0.0
+        self.pass_fds: list[Sequence[int]] = []
 
     def clock(self) -> float:
         return self.seconds
 
-    def runs(self, *steps: tuple[Step, SweepRun]) -> Callable[[Sequence[str], Mapping[str, str], float], SweepRun]:
+    def runs(self, *steps: tuple[Step, SweepRun]) -> sweep_chain.RunOne:
         plan = list(steps)
 
-        def run(command: Sequence[str], environ: Mapping[str, str], timeout: float) -> SweepRun:
+        def run(
+            command: Sequence[str], environ: Mapping[str, str], timeout: float, pass_fds: Sequence[int]
+        ) -> SweepRun:
             self.commands.append(list(command))
+            self.pass_fds.append(pass_fds)
             self.environments.append(environ)
             moves, outcome = plan.pop(0)
             sources = Sources(self.store)
@@ -142,6 +146,26 @@ class SweepChainTest(RadarCommandTest):
         self.assertEqual(sweep_chain.FAILED, end.state)
         self.assertIn("usage limit", end.reason or "")
         self.assertEqual(sweep_chain.FAILED, self.progress()["state"])
+
+    def test_every_source_failing_in_a_run_ends_the_chain_failed(self) -> None:
+        end = self.chain(({"mail": (0, "signed out"), "chat": (0, "signed out")}, FINE))
+        self.assertEqual(sweep_chain.FAILED, end.state)
+        self.assertIn("no source can be read", end.reason or "")
+
+    def test_a_chain_stopped_by_an_exception_leaves_its_progress_failed(self) -> None:
+        def broken(
+            command: Sequence[str], environ: Mapping[str, str], timeout: float, pass_fds: Sequence[int]
+        ) -> SweepRun:
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            sweep_chain.run_chain(self.store, self.machine, {}, "claude", broken, self.clock, lambda: START)
+        self.assertEqual(sweep_chain.FAILED, self.progress()["state"])
+        self.assertIn("KeyboardInterrupt", self.progress()["reason"])
+
+    def test_each_run_is_handed_the_chains_lock(self) -> None:
+        self.chain(({"mail": (0, None), "chat": (0, None)}, FINE))
+        self.assertEqual(1, len(self.pass_fds[0]))
 
     def test_a_run_that_moved_no_source_ends_the_chain(self) -> None:
         end = self.chain(({}, FINE))
