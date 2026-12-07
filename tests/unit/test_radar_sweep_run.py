@@ -228,6 +228,20 @@ class SweepRunCommandTest(RadarCommandTest):
         self.assertEqual(cli.EXIT_OK, code, err)
         self.assertIn("denied: mcp__acme_mail__send_mail", out)
 
+    def test_the_chain_prints_a_line_a_run_and_ends_when_a_run_moved_nothing(self) -> None:
+        """Covers: B361"""
+        self.lines(INIT, DONE)
+        code, out, err = self.run_command("radar", "sweep", "--chain")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertTrue(out.startswith("swept in"), out)
+        self.assertIn("sweep failed after 1 run", err)
+        self.assertIn("moved no source", err)
+        self.assertIn("chat stopped", err)
+
+    def test_one_run_or_a_chain_not_both(self) -> None:
+        code, _, _ = self.run_command("radar", "sweep", "--run", "--chain")
+        self.assertEqual(cli.EXIT_USAGE, code)
+
     def test_a_sweep_run_cannot_start_another(self) -> None:
         self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
         code, _, err = self.run_command("radar", "sweep", "--run")

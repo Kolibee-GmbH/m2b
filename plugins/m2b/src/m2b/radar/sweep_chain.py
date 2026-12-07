@@ -1,0 +1,290 @@
+"""The driver of a sweep: fenced runs one after another until every source is read to its moment.
+
+One run reads at most 30 items a source, so a week away needs several. The driver starts them one
+after another (``sweep_run``) and decides from the cursors, not from the model's answer, whether
+another is needed: a source whose cursor says ``more`` items wait gets another run; one whose
+cursor says ``failed``, whose ``Tools:`` line was refused, or whose tool the fence denied stops with
+that reason, and the others go on. A later run neither reads a stopped source nor has its tools:
+they leave the allow list, and ``m2b radar sweep`` marks the source ``refused`` with the reason it
+finds in ``M2B_RADAR_SWEEP_STOPPED``, so the skill names it instead of trying it.
+
+The chain ends
+
+- ``done`` when no source that is still read has items left;
+- ``behind`` after ``MAX_RUNS`` runs or ``CHAIN_SECONDS``, naming each source with items left and
+  how far it was read; a run is not started with less than ``MIN_RUN_SECONDS`` left;
+- ``failed`` when a run fails (a usage limit, no login, a fence that did not hold), when a run moved
+  no source (a run that changes nothing would be repeated to the bound), or when no source can be
+  read at all.
+
+One chain at a time on a machine, held by ``radar-sweep.lock`` (``fcntl.flock``, as the curation run's
+lock, but its own: a sweep and a curation run may run side by side). The progress file
+``radar-sweep.json`` in m2b's state folder is written atomically at the start and after each run, for
+every surface that shows how a sweep goes. Each run leaves one event file under
+``radar-sweep-events/``: when, how long, how it ended, turns, cost, and the open entries before and
+after.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from m2b import launcher
+from m2b.atomic_file import replace_atomically
+from m2b.curate.machine_state import RunLock
+from m2b.paths import MachinePaths
+from m2b.radar import sweep_run
+from m2b.radar.entries import Radar
+from m2b.radar.sources import Cursor, Source, Sources
+from m2b.radar.sweep_run import SweepRun
+from m2b.store.base import Store
+
+LOCK_FILE = "radar-sweep.lock"
+ERRORS_FILE = "radar-sweep.err"
+PROGRESS_FILE = "radar-sweep.json"
+EVENTS_FOLDER = "radar-sweep-events"
+STOPPED_VARIABLE = "M2B_RADAR_SWEEP_STOPPED"
+MAX_RUNS = 6
+CHAIN_SECONDS = 15 * 60
+MIN_RUN_SECONDS = 120
+RUNNING = "running"
+DONE = "done"
+BEHIND = "behind"
+FAILED = "failed"
+
+RunOne = Callable[[Sequence[str], Mapping[str, str], float], SweepRun]
+
+
+class ChainRunningError(Exception):
+    """A sweep is already running on this machine."""
+
+
+@dataclass
+class ChainEnd:
+    state: str
+    reason: str | None
+    runs: int
+    stopped: dict[str, str] = field(default_factory=dict)
+
+
+def lock_path(machine: MachinePaths) -> Path:
+    return machine.state_dir / LOCK_FILE
+
+
+def chain_lock(machine: MachinePaths) -> RunLock:
+    return RunLock(machine, lock_path(machine))
+
+
+def progress_file(machine: MachinePaths) -> Path:
+    return machine.state_dir / PROGRESS_FILE
+
+
+def events_folder(machine: MachinePaths) -> Path:
+    return machine.state_dir / EVENTS_FOLDER
+
+
+@dataclass(frozen=True)
+class Start:
+    started: bool
+    message: str
+
+
+def start_detached(machine: MachinePaths, environ: Mapping[str, str]) -> Start:
+    """Starts the chain in the background and returns at once; where a chain runs, it starts none
+    and says where that one's progress is. Two starts at the same moment can both pass the check;
+    the later chain then finds the lock held and ends at once, its reason in ``radar-sweep.err``."""
+    if _lock_is_held(machine):
+        return Start(False, f"a sweep is already running on this machine; {progress_file(machine)} shows how it goes")
+    machine.state_dir.mkdir(parents=True, exist_ok=True)
+    errors = os.open(machine.state_dir / ERRORS_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        process = subprocess.Popen(
+            launcher.core_command(["radar", "sweep", "--chain"]),
+            cwd=machine.state_dir,
+            env=dict(environ),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=errors,
+            start_new_session=True,
+        )
+    finally:
+        os.close(errors)
+    return Start(
+        True, f"a sweep started in the background (process {process.pid}); {progress_file(machine)} shows how it goes"
+    )
+
+
+def _lock_is_held(machine: MachinePaths) -> bool:
+    probe = chain_lock(machine)
+    if probe.acquire():
+        probe.release()
+        return False
+    return True
+
+
+def run_chain(
+    store: Store,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    executable: str,
+    run_one: RunOne,
+    clock: Callable[[], float],
+    now: Callable[[], datetime.datetime],
+) -> ChainEnd:
+    """Runs the chain under its lock; a ``ChainRunningError`` where another holds it."""
+    lock = chain_lock(machine)
+    if not lock.acquire():
+        raise ChainRunningError("a sweep is already running on this machine")
+    try:
+        return _chain(store, machine, environ, executable, run_one, clock, now)
+    finally:
+        lock.release()
+
+
+def _chain(
+    store: Store,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    executable: str,
+    run_one: RunOne,
+    clock: Callable[[], float],
+    now: Callable[[], datetime.datetime],
+) -> ChainEnd:
+    sources = Sources(store)
+    listed = sources.listed() or []
+    stopped = {source.slug: f"its Tools: line was refused: {source.refused}" for source in listed if source.refused}
+    started_at, started = now(), clock()
+    end = ChainEnd(RUNNING, None, 0, stopped)
+    _write_progress(machine, sources, listed, end, started_at, now())
+    while True:
+        active = [source for source in listed if source.slug not in stopped]
+        if not active:
+            return _finish(end, FAILED, "no source can be read", machine, sources, listed, started_at, now())
+        left = CHAIN_SECONDS - (clock() - started)
+        if end.runs >= MAX_RUNS or left < MIN_RUN_SECONDS:
+            return _finish(end, BEHIND, _behind(sources, active), machine, sources, listed, started_at, now())
+        before = {source.slug: sources.cursor(source.slug) for source in active}
+        open_before = _open_entries(store)
+        command = sweep_run.sweep_command(
+            executable,
+            sweep_run.plugin_root(),
+            active,
+            sweep_run.MODEL,
+            sweep_run.MAX_TURNS,
+            sweep_run.MAX_BUDGET_USD,
+        )
+        run_at = now()
+        run = run_one(command, {**environ, STOPPED_VARIABLE: json.dumps(stopped)}, min(left, sweep_run.TIMEOUT_SECONDS))
+        end.runs += 1
+        _write_event(machine, run_at, end.runs, run, open_before, _open_entries(store))
+        if run.error:
+            return _finish(end, FAILED, run.error, machine, sources, listed, started_at, now())
+        after = {source.slug: sources.cursor(source.slug) for source in active}
+        for source in active:
+            denied = [tool for tool in run.denials if tool in source.tools]
+            if after[source.slug].failed:
+                stopped[source.slug] = f"it could not be read: {after[source.slug].failed}"
+            elif denied:
+                stopped[source.slug] = f"the fence denied {', '.join(denied)}"
+        if all(after[slug] == before[slug] for slug in before):
+            return _finish(end, FAILED, "a run moved no source", machine, sources, listed, started_at, now())
+        if not any(after[source.slug].more for source in active if source.slug not in stopped):
+            return _finish(end, DONE, None, machine, sources, listed, started_at, now())
+        _write_progress(machine, sources, listed, end, started_at, now())
+
+
+def _finish(
+    end: ChainEnd,
+    state: str,
+    reason: str | None,
+    machine: MachinePaths,
+    sources: Sources,
+    listed: Sequence[Source],
+    started_at: datetime.datetime,
+    at: datetime.datetime,
+) -> ChainEnd:
+    end.state, end.reason = state, reason
+    _write_progress(machine, sources, listed, end, started_at, at)
+    return end
+
+
+def _behind(sources: Sources, active: Sequence[Source]) -> str:
+    left = []
+    for source in active:
+        cursor = sources.cursor(source.slug)
+        if cursor.more:
+            since = _text(cursor.read_until) or "never"
+            left.append(f"{source.slug} ({cursor.more} items left, read until {since})")
+    return f"the bound of {MAX_RUNS} runs or {CHAIN_SECONDS // 60} minutes was reached; behind: " + ", ".join(left)
+
+
+def _open_entries(store: Store) -> int | None:
+    try:
+        return len(Radar(store).entries())
+    except Exception:
+        return None
+
+
+def _write_progress(
+    machine: MachinePaths,
+    sources: Sources,
+    listed: Sequence[Source],
+    end: ChainEnd,
+    started_at: datetime.datetime,
+    at: datetime.datetime,
+) -> None:
+    rows = {}
+    for source in listed:
+        cursor = sources.cursor(source.slug)
+        rows[source.slug] = _source_row(cursor, end.stopped.get(source.slug))
+    payload = {
+        "state": end.state,
+        "reason": end.reason,
+        "started": _text(started_at),
+        "updated": _text(at),
+        "runs": end.runs,
+        "sources": rows,
+    }
+    machine.state_dir.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+    replace_atomically(progress_file(machine), data, machine.state_dir)
+
+
+def _source_row(cursor: Cursor, stopped: str | None) -> dict[str, object]:
+    return {
+        "read_until": _text(cursor.read_until),
+        "more": cursor.more,
+        "failed": cursor.failed,
+        "stopped": stopped,
+    }
+
+
+def _write_event(
+    machine: MachinePaths, at: datetime.datetime, number: int, run: SweepRun, before: int | None, after: int | None
+) -> None:
+    folder = events_folder(machine)
+    folder.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "at": _text(at),
+        "seconds": round(run.seconds, 1),
+        "outcome": "ok" if run.error is None else "failed",
+        "error": run.error,
+        "turns": run.turns,
+        "cost_usd": run.cost_usd,
+        "denials": list(run.denials),
+        "open_entries_before": before,
+        "open_entries_after": after,
+    }
+    stamp = at.astimezone(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    name = f"{stamp}-run{number}.json"
+    replace_atomically(folder / name, (json.dumps(payload, indent=2) + "\n").encode("utf-8"), machine.state_dir)
+
+
+def _text(value: datetime.datetime | None) -> str | None:
+    return value.isoformat(timespec="seconds") if value is not None else None

@@ -49,6 +49,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from m2b import launcher
 from m2b.curate.model import FENCE_ENVIRONMENT, run_supervised
 from m2b.paths import MachinePaths
 from m2b.radar.sources import Source
@@ -135,7 +136,14 @@ class _BeyondTheFenceError(Exception):
     """Claude Code started the run with more than its fence lets it have."""
 
 
-def run_sweep(command: Sequence[str], machine: MachinePaths, environ: Mapping[str, str]) -> SweepRun:
+def plugin_root() -> Path:
+    """The core plugin a run loads with ``--plugin-dir``: the one this code belongs to."""
+    return launcher.PLUGIN_ROOT
+
+
+def run_sweep(
+    command: Sequence[str], machine: MachinePaths, environ: Mapping[str, str], timeout: float = TIMEOUT_SECONDS
+) -> SweepRun:
     """Runs one sweep from m2b's folder for sweeps and reads how it ended. Before the model answers,
     Claude Code names the session's tools and permission mode; a run with a built-in tool beyond the
     six, or in another mode than ``dontAsk``, is stopped there. A ``ModelUnreachableError`` where
@@ -157,11 +165,11 @@ def run_sweep(command: Sequence[str], machine: MachinePaths, environ: Mapping[st
             result = message
 
     try:
-        end = run_supervised(command, folder, sweep_environment(environ), TIMEOUT_SECONDS, on_line=read)
+        end = run_supervised(command, folder, sweep_environment(environ), timeout, on_line=read)
     except _BeyondTheFenceError as error:
         return SweepRun(str(error), 0.0, None, None, ())
     if end.timed_out:
-        return SweepRun(f"the run timed out after {TIMEOUT_SECONDS // 60} minutes", end.seconds, None, None, ())
+        return SweepRun(f"the run timed out after {timeout / 60:.0f} minutes", end.seconds, None, None, ())
     if result is None:
         return SweepRun(f"the run ended without a result: {end.failure()}", end.seconds, None, None, ())
     turns = result.get("num_turns")

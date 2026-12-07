@@ -478,6 +478,12 @@ def _parser() -> argparse.ArgumentParser:
     radar_sweep.add_argument(
         "--run", action="store_true", help="start one fenced sweep run in the foreground and say how it ended"
     )
+    radar_sweep.add_argument(
+        "--chain", action="store_true", help="fenced runs one after another until every source is read, at most 6"
+    )
+    radar_sweep.add_argument(
+        "--detach", action="store_true", help="start the chain in the background, or name the one that runs"
+    )
     radar_from = _command(
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
     )

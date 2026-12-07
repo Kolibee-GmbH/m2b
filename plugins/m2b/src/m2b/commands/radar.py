@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import json
 import sys
+import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePath
 from typing import Any
 
@@ -25,7 +28,7 @@ from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteF
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
-from m2b.radar import entries, from_session, pulls, sessions, sweep_run, task_link, view
+from m2b.radar import entries, from_session, pulls, sessions, sweep_chain, sweep_run, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
@@ -304,10 +307,22 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     """What a sweep starts from, in one answer: the time now, the sources with their cursors and the
     waits to hold against their source. The skill loads it with its text, so a sweep with nothing new
     spends no model request on asking for it. With ``--run`` it starts one fenced sweep run instead."""
+    if sum((arguments.run, arguments.chain, arguments.detach)) > 1:
+        raise UsageError("--run, --chain and --detach each start a sweep; give one")
+    if arguments.detach:
+        _refuse_in_a_sweep_run(context, "starting a sweep")
+        start = sweep_chain.start_detached(context.machine, context.environ)
+        print(start.message)
+        return 0
     if arguments.run:
         return _run_a_sweep(context)
+    if arguments.chain:
+        return _run_a_chain(context)
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
+    listed = _stopped_in_this_chain(context, listed)
+    by_slug = {source.slug: source for source in listed or []}
+    rows = [(by_slug.get(source.slug, source), cursor) for source, cursor in rows]
     _settle(store, context)
     radar = Radar(store)
     found = radar.due(datetime.date.today())
@@ -337,13 +352,65 @@ def _run_a_sweep(context: Context) -> int:
         executable, launcher.PLUGIN_ROOT, listed, sweep_run.MODEL, sweep_run.MAX_TURNS, sweep_run.MAX_BUDGET_USD
     )
     run = sweep_run.run_sweep(command, context.machine, context.environ)
+    if run.error:
+        raise ProblemError(_run_line(run))
+    print(_run_line(run))
+    return 0
+
+
+def _stopped_in_this_chain(context: Context, listed: list[Source] | None) -> list[Source] | None:
+    """In a run of a sweep's chain, the sources the driver stopped, refused with its reason."""
+    if listed is None or context.environ.get(sweep_run.SWEEP_RUN_VARIABLE) != "1":
+        return listed
+    try:
+        stopped = json.loads(context.environ.get(sweep_chain.STOPPED_VARIABLE) or "{}")
+    except ValueError:
+        stopped = {}
+    if not isinstance(stopped, dict):
+        return listed
+    return [
+        dataclasses.replace(source, refused=f"stopped in this sweep: {stopped[source.slug]}")
+        if source.refused is None and isinstance(stopped.get(source.slug), str)
+        else source
+        for source in listed
+    ]
+
+
+def _run_a_chain(context: Context) -> int:
+    """Fenced runs one after another until every source is read to its moment, a line for how it ended."""
+    _refuse_in_a_sweep_run(context, "starting a sweep's chain")
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
+    executable = context.environ.get(MODEL_RUNNER_VARIABLE) or config.executables.get("claude", "claude")
+
+    def run_one(command: Sequence[str], environ: Mapping[str, str], timeout: float) -> sweep_run.SweepRun:
+        run = sweep_run.run_sweep(command, context.machine, environ, timeout)
+        print(_run_line(run), flush=True)
+        return run
+
+    def now() -> datetime.datetime:
+        return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+    try:
+        end = sweep_chain.run_chain(store, context.machine, context.environ, executable, run_one, time.monotonic, now)
+    except sweep_chain.ChainRunningError as error:
+        raise ProblemError(f"{error}; {sweep_chain.progress_file(context.machine)} shows how it goes") from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    stopped = "".join(f"; {slug} stopped: {why}" for slug, why in end.stopped.items())
+    line = f"sweep {end.state} after {end.runs} run{'s' if end.runs != 1 else ''}{stopped}"
+    if end.state == sweep_chain.FAILED:
+        raise ProblemError(f"{line}: {end.reason}")
+    print(line + (f": {end.reason}" if end.reason else ""))
+    return 0
+
+
+def _run_line(run: sweep_run.SweepRun) -> str:
     turns = f", {run.turns} turns" if run.turns is not None else ""
     cost = f", {run.cost_usd:.2f} USD at the API price" if run.cost_usd is not None else ""
     denied = f"; denied: {', '.join(run.denials)}" if run.denials else ""
-    if run.error:
-        raise ProblemError(f"{run.error} ({run.seconds:.0f} s{turns}{cost}){denied}")
-    print(f"swept in {run.seconds:.0f} s{turns}{cost}{denied}")
-    return 0
+    outcome = f"failed: {run.error}" if run.error else "swept"
+    return f"{outcome} in {run.seconds:.0f} s{turns}{cost}{denied}"
 
 
 def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tuple[Source, Cursor]]]:

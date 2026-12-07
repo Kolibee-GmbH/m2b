@@ -226,8 +226,9 @@ def prune_memory_copies(machine: MachinePaths, keep: set[Path]) -> None:
 class RunLock:
     """The machine's curation lock; ``acquire`` never waits."""
 
-    def __init__(self, machine: MachinePaths) -> None:
-        self._path = lock_file(machine)
+    def __init__(self, machine: MachinePaths, path: Path | None = None) -> None:
+        """``path``: another lock of the machine's, such as the sweep's; the curation lock without it."""
+        self._path = path or lock_file(machine)
         self._descriptor: int | None = None
 
     def acquire(self) -> bool:

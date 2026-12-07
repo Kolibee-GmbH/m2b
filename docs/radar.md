@@ -89,6 +89,12 @@ moves, shares and the like, also inside a word such as `sendmail`) leaves the so
 `m2b radar sources` says why. The check errs on the side of refusing: `sharepoint_search` is refused
 for its "share". A source read from files needs no line: Read, Glob and Grep come with every sweep.
 
+`m2b radar sweep --detach` sweeps on its own, without a session: m2b starts fenced runs one after
+another, each with the tools of your `Tools:` lines and nothing that writes, until every source is
+read to the moment, at most 6 runs or 15 minutes. A source that cannot be read stops with why, and
+the others go on. How it goes stands in `radar-sweep.json` in m2b's state folder
+(`~/.local/state/m2b/`); a second start while one runs starts nothing and says so.
+
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
 new. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
