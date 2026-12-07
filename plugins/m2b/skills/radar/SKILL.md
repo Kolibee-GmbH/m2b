@@ -95,8 +95,10 @@ m2b radar sweep
   (automatic senders, notifications); `Outgoing: none` where nothing goes out. Then show the radar
   (step 5) and stop.
 - Otherwise each source has its `slug`, its `text` (how to read it, in the owner's words),
-  `outgoing`, and `read_until` and `outgoing_until`: how far it was read, or null where it never
-  was.
+  `outgoing`, `tools` (the connector's tools its line `Tools:` names), `refused`, and `read_until`
+  and `outgoing_until`: how far it was read, or null where it never was.
+- A source whose `refused` is not null is not read in this sweep, whatever this session could
+  call: leave it and its cursor, and name it as not read with that reason.
 - `due` lists the open waits to hold against their source: each with its `id`, `who`, `text`,
   `source` and `quotes`.
 

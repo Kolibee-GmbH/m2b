@@ -293,7 +293,8 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
         print(f"no source is set up: {SOURCES_FILE} names none")
     for source, cursor in rows:
         outgoing = "" if source.outgoing else ", nothing goes out"
-        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}")
+        refused = f"  not read: {source.refused}" if source.refused else ""
+        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}{refused}")
     print(f"built in: {', '.join(BUILT_IN)}")
     return 0
 
@@ -335,6 +336,8 @@ def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[So
                 "name": source.name,
                 "text": source.text,
                 "outgoing": source.outgoing,
+                "tools": list(source.tools),
+                "refused": source.refused,
                 "read_until": iso(cursor.read_until),
                 "outgoing_until": iso(cursor.outgoing_until),
             }

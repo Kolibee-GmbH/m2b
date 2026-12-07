@@ -287,6 +287,14 @@ class RadarSweepAfterARefusalTest(unittest.TestCase):
                 self.assertIn(sentence, skill)
 
 
+class RadarSweepToolsLineTest(unittest.TestCase):
+    def test_a_sweep_leaves_a_source_whose_tools_line_is_refused_and_says_why(self) -> None:
+        """Covers: B357"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("A source whose `refused` is not null is not read in this sweep", skill)
+        self.assertIn("name it as not read with that reason", skill)
+
+
 class CurrentItemPlacementTest(unittest.TestCase):
     def test_ingest_says_where_a_current_item_goes(self) -> None:
         """Covers: B138"""

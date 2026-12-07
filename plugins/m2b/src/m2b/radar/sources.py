@@ -15,6 +15,17 @@ read until today. Both only move forward.
 
 Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
 captures of the inbox, from which the filing adds with `m2b radar add --capture`.
+
+A source names the tools of a connector it is read with on a line ``Tools:``; a sweep that runs
+unattended gets those and no others (Read, Glob and Grep it has anyway). Such a sweep reads mail and
+chat anyone can write, so every name is checked before it is given: a wildcard would let in a
+tool nobody looked at, a tool that is not a connector's (``Bash``, ``WebFetch``) reaches beyond
+reading a source, and a tool whose name says it sends, posts, replies, forwards, drafts, creates,
+updates, moves, deletes, archives, uploads, shares, invites or reacts writes in the owner's name.
+One such name leaves the whole source unread, with why: a source half read would look read. The
+check goes by the words of a name, so it holds for any service; a writing tool with a harmless name
+is beyond any list, which is why every tool is named and none comes by a pattern. A tool that lists
+drafts is refused too: a draft is not sent, and a sweep has no reason to read one.
 """
 
 from __future__ import annotations
@@ -36,6 +47,16 @@ BUILT_IN = ("session", "tasks", "github", "capture")
 
 _HEADING = re.compile(r"## +(?P<name>\S.*?)\s*\Z")
 _NO_OUTGOING = re.compile(r"\s*outgoing\s*:\s*none\s*\Z", re.IGNORECASE)
+_TOOLS_LINE = re.compile(r"\s*tools\s*:(?P<names>.*)\Z", re.IGNORECASE)
+_TOOL_NAME_PARTS = re.compile(r"[\s,`'\"]+")
+# A connector's tool as Claude Code names it: mcp__<server>__<tool>.
+_CONNECTOR_TOOL = re.compile(r"mcp__[A-Za-z0-9_.-]+?__(?P<tool>[A-Za-z0-9_.-]+)\Z")
+_WILDCARD = re.compile(r"[*?\[\]]")
+_WORD = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
+WRITING_VERBS = (
+    "send", "post", "reply", "forward", "draft", "create", "update",
+    "move", "delete", "archive", "upload", "share", "invite", "react",
+)  # fmt: skip
 
 
 class SourcesError(Exception):
@@ -48,6 +69,9 @@ class Source:
     name: str
     text: str
     outgoing: bool
+    # The tools its line ``Tools:`` names, and why the source is not read where one of them is refused.
+    tools: tuple[str, ...] = ()
+    refused: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,7 +102,8 @@ def parse_sources(text: str) -> tuple[list[Source], list[str]]:
             return
         body = "\n".join(lines).strip()
         outgoing = not any(_NO_OUTGOING.match(line) for line in lines)
-        sources.append(Source(key, name, body, outgoing))
+        tools = _tools_named(lines)
+        sources.append(Source(key, name, body, outgoing, tools, tools_refusal(tools)))
 
     for line in text.split("\n"):
         heading = _HEADING.match(line.rstrip("\r"))
@@ -92,6 +117,56 @@ def parse_sources(text: str) -> tuple[list[Source], list[str]]:
             current[1].append(line.rstrip("\r"))
     close()
     return sources, dropped
+
+
+def tools_refusal(tools: tuple[str, ...]) -> str | None:
+    """Why a source whose line ``Tools:`` names these cannot be read by an unattended sweep, or None."""
+    for tool in tools:
+        if _WILDCARD.search(tool):
+            return f"Tools: names {tool!r}, a wildcard; name every tool the source is read with"
+        connector_tool = _CONNECTOR_TOOL.match(tool)
+        if connector_tool is None:
+            return (
+                f"Tools: names {tool!r}, which is no tool of a connector (mcp__<server>__<tool>); "
+                "a sweep reads files with Read, Glob and Grep anyway"
+            )
+        word = _writing_word(connector_tool.group("tool"))
+        if word is not None:
+            return f"Tools: names {tool!r}, a tool that writes ({word!r}); a sweep only reads"
+    return None
+
+
+def _tools_named(lines: list[str]) -> tuple[str, ...]:
+    names: list[str] = []
+    for line in lines:
+        found = _TOOLS_LINE.match(line)
+        if found:
+            names += [name for name in _TOOL_NAME_PARTS.split(found.group("names")) if name]
+    return tuple(dict.fromkeys(names))
+
+
+def _writing_word(tool: str) -> str | None:
+    """The word of a tool's name that is a writing verb in one of its forms (``drafts``, ``reaction``)."""
+    for part in re.split(r"[_.-]+", tool):
+        for match in _WORD.finditer(part):
+            word = match.group(0).lower()
+            if word in _WRITING_FORMS:
+                return word
+    return None
+
+
+def _forms(verb: str) -> set[str]:
+    forms = {verb, f"{verb}s", f"{verb}es", f"{verb}ed", f"{verb}d", f"{verb}ing", f"{verb}ion", f"{verb}ions"}
+    if verb.endswith("e"):
+        stem = verb[:-1]
+        forms |= {f"{stem}ing", f"{stem}ion", f"{stem}ions", f"{stem}ation", f"{stem}ations"}
+    if verb.endswith("y"):
+        stem = verb[:-1]
+        forms |= {f"{stem}ies", f"{stem}ied"}
+    return forms
+
+
+_WRITING_FORMS = frozenset(form for verb in WRITING_VERBS for form in _forms(verb))
 
 
 class Sources:
