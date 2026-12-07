@@ -245,6 +245,7 @@ export const RADAR_TOOL: ToolSpec = {
       evidence: { type: 'string', description: 'For a close: the words that show it, copied as they stand.' },
       source: { type: 'string', description: 'In a sweep: the source the words were read in, as m2b radar sources names it.' },
       at: { type: 'string', description: 'With source: when the words were written there, YYYY-MM-DDTHH:MM:SS with its offset.' },
+      unsure: { type: 'boolean', description: "In a sweep only: true where you are unsure it is an entry; it waits for the owner's yes." },
     },
     required: ['action'],
     additionalProperties: false,
@@ -664,6 +665,7 @@ const RADAR_FIELDS = [
   'evidence',
   'source',
   'at',
+  'unsure',
 ] as const
 // What the command is told of where the call comes from: not a session's shell, whatever the mod
 // inherited. The yes in a call is the person's: Claude Code asked them before the call ran.

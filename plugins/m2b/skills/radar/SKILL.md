@@ -157,9 +157,12 @@ Call the tool once for each:
 - `topic` only where a topic of the distillate fits it clearly, with its heading as written.
 
 The tool refuses a quote it does not find in what you read: copy it again from the message itself.
-Where it still refuses, add nothing and name it in your answer, with who and what, as a question
-for the owner. Never call the tool with `confirmed` in a sweep unless the owner said yes to that
-entry in this conversation.
+Where it still refuses, or where you are unsure a message holds an entry at all, call it once with
+`unsure: true` and the same fields. In a sweep m2b started on its own the item then waits for the
+owner's yes and the tool answers `pending <id>`; `answered <id>` means the owner kept or dropped
+the same item before, so add nothing more. In a conversation the tool refuses `unsure`: add nothing
+and name it in your answer, with who and what, as a question for the owner. Never call the tool
+with `confirmed` in a sweep unless the owner said yes to that entry in this conversation.
 
 ## 4. Old waits and cursors
 

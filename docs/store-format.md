@@ -292,6 +292,15 @@ only ever move forward. `more` is how many items the reading left for the next o
 to its time), and `failed` why the last attempt could not read the source, or null; a later reading
 clears it. A file written before these two were kept reads as `more` 0 and `failed` null.
 
+What a sweep found but could not file waits in `radar/pending/<id>.json`, written by the radar
+tool in a sweep run: `kind`, `who`, `text`, `source`, `at` (when the message was written), `words`,
+`topic`, `due`, `follow_up`, `why` it waits and `found` (when the sweep put it there). An item kept
+for what looks like a credential near it has `source`, `at`, `why` and `found` and null for the
+rest. Its id is the first twelve hex characters of a SHA-256 of the source, the time and the words.
+`m2b radar pending keep` or `drop` removes the file and writes `<id>.answered`, one line with
+`kept` or `dropped`, the time and, for `kept`, the entry's id, so the same item found again never
+waits a second time.
+
 ## Proposals from your sessions
 
 A curation run that reads your sessions ([Curation](curation.md#reading-your-sessions)) keeps what
@@ -438,7 +447,7 @@ The session start only reads the fixes.
 | `memory/` | ingest; harvest (a lesson under `memory/lessons/`) | ingest, refresh, the sorting step, a migration after an update, harvest (only `## Current`, from "Still current?" answers, and a fact file an edit you kept replaces), lint (a broken link it repairs, a current item it moves under its topic), the reading of your sessions (`kept_at` of a lesson a source states) | harvest (a lesson a kept one replaces) and the curation run (a lesson whose "Still needed?" you dropped) |
 | `state/core/` | the curation run; any client adds an answer to a proposal under `proposal-answers/`, a proposal a session hands in under `handed-in/`, and a fix and what became of it under `fixes/` | the curating machine | harvest prunes settled candidates and removes the answers it settled; the run removes the handed-in proposals it took in; every curation run removes the proposals kept, dropped or expired 90 days ago or longer |
 | tasks (`tasks/` with the `markdown` backend, or the Reminders list) | you, integrations, capture (a follow-up), ingest, `m2b tasks add --candidate` (a memory candidate), the curation run (review, "Still current?" and "Still needed?" questions, the task for waiting proposals) | you, also through the todos skill, which ticks a task you say is done, and through the m2b pane, which ticks one of your tasks with its mark `○` and ticks or drops a curator task with keep, drop or `ok`; the curation run completes its review task when nothing needs you, and the task for waiting proposals when none waits | harvest and the refresh step, once a curator task is settled or its item is gone; lint, with the `markdown` backend, only conflict copies of task files identical to their original; you |
-| `radar/` | you: an entry with `m2b radar add`, `sources.md` by hand or with a session on your word; how far a source was read, `checked/`, with `m2b radar checked` | you, with `m2b radar close`, `reopen` and `edit`, a close and an entry on your yes only outside Claude Code; `sources.md` by hand; `checked/` only forward | nothing in m2b: a closed entry stays |
+| `radar/` | you: an entry with `m2b radar add`, `sources.md` by hand or with a session on your word; how far a source was read, `checked/`, with `m2b radar checked`; `pending/` by a sweep run's tool | you, with `m2b radar close`, `reopen` and `edit`, a close and an entry on your yes only outside Claude Code; `sources.md` by hand; `checked/` only forward | a closed entry stays; `pending/<id>.json` goes with `m2b radar pending keep` or `drop`, which leave `<id>.answered` |
 | `state/addons/<a>/`, `state/integrations/<i>/` | that add-on or integration | the same | the same |
 
 Nothing captured is ever deleted by m2b.

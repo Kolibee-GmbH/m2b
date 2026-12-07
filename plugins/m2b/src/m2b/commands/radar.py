@@ -28,8 +28,8 @@ from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteF
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
-from m2b.radar import entries, from_session, pulls, sessions, sweep_chain, sweep_run, task_link, view
-from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
+from m2b.radar import entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
+from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
@@ -111,6 +111,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         shown.not_read.append(view.NotRead("github", found.not_read))
     _name_unreadable(radar)
     _name_problems(problems + waiting.unreadable)
+    held = _pending_or_named(store)
     now = datetime.datetime.now(datetime.timezone.utc)
     if arguments.json:
         print_json(
@@ -134,6 +135,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                     for topic in shown.topics
                 ],
                 "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
+                "pending": [item.as_json() for item in held],
             }
         )
         return 0
@@ -151,7 +153,19 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                     print(f"    {line}")
     if shown.not_read:
         print(f"Sources not read: {_not_read_text(shown.not_read)}")
+    if held:
+        waits = "waits" if len(held) == 1 else "wait"
+        print(f"{len(held)} found by a sweep {waits} for your yes: m2b radar pending")
     return 0
+
+
+def _pending_or_named(store: Store) -> list[pending.Item]:
+    """The pending items; where the list cannot be read, none, and why on standard error."""
+    try:
+        return pending.Pending(store).items()
+    except pending.PendingError as error:
+        print(f"m2b: {error}", file=sys.stderr)
+        return []
 
 
 def _line(one: view.Shown) -> str:
@@ -541,6 +555,8 @@ def radar_from_session(arguments: argparse.Namespace, context: Context) -> int:
         raise ProblemError(str(error)) from error
     if action == "close":
         print(f"closed {done.entry_id}")
+    elif done.pending is not None:
+        print(f"{done.pending} {done.entry_id}")
     else:
         print(f"added {done.entry_id}" if done.is_new else f"exists as {done.entry_id}; nothing added")
     return 0
@@ -726,6 +742,55 @@ def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
         entry = radar.get(arguments.id)
         task_link.redate(store, tasks, entry, entry.due)
     return 0
+
+
+def radar_pending(arguments: argparse.Namespace, context: Context) -> int:
+    """The items a sweep could not file, or the owner's answer to one: ``keep`` files it as a confirmed
+    entry, ``drop`` removes it. An answer is the owner's own: refused in a sweep run and in a
+    session's shell."""
+    store = _store(context)
+    if arguments.answer is None:
+        if arguments.id is not None:
+            raise UsageError("m2b radar pending keep <id> or drop <id>")
+        found = _pending_items(store)
+        if arguments.json:
+            print_json([item.as_json() for item in found])
+        else:
+            for item in found:
+                print(_pending_line(item))
+        return 0
+    if arguments.id is None:
+        raise UsageError(f"m2b radar pending {arguments.answer} <id>: name the item")
+    _refuse_in_a_sweep_run(context, f"{arguments.answer} of a pending item")
+    _refuse_inside_claude_code(context, f"{arguments.answer} of a pending item")
+    require_store_writable(store)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    waiting = pending.Pending(store)
+    try:
+        if arguments.answer == "keep":
+            print(f"kept {waiting.keep(arguments.id, now)}")
+        else:
+            waiting.drop(arguments.id, now)
+            print(f"dropped {arguments.id}")
+    except pending.PendingError as error:
+        raise UsageError(str(error)) from error
+    except (ValueError, RadarError) as error:
+        raise ProblemError(f"pending item {arguments.id} could not be kept: {error}") from error
+    return 0
+
+
+def _pending_items(store: Store) -> list[pending.Item]:
+    try:
+        return pending.Pending(store).items()
+    except pending.PendingError as error:
+        raise ProblemError(str(error)) from error
+
+
+def _pending_line(item: pending.Item) -> str:
+    where = f"{item.source}, {iso(item.at)}"
+    if item.words is None:
+        return f"{item.id}  a message in {where}: {item.why}"
+    return f'{item.id}  {item.kind} {item.who}: {item.text} ({where}): "{item.words}"; {item.why}'
 
 
 def radar_held(arguments: argparse.Namespace, context: Context) -> int:

@@ -488,6 +488,15 @@ def _parser() -> argparse.ArgumentParser:
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
     )
     radar_from.add_argument("input", choices=("-",), help="- : one JSON object on standard input")
+    radar_pending = _command(
+        radar_group,
+        "pending",
+        radar_commands.radar_pending,
+        "what a sweep found and could not file, waiting for your yes; keep or drop one",
+        json_flag=True,
+    )
+    radar_pending.add_argument("answer", nargs="?", choices=("keep", "drop"), help="keep files it, drop removes it")
+    radar_pending.add_argument("id", nargs="?", help="the item's id as m2b radar pending gives it")
     radar_held = _command(
         radar_group, "held", radar_commands.radar_held, "note that an open wait was held against its source"
     )

@@ -118,6 +118,13 @@ past it; until then it says which were not, as `not checked whether you answered
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
 - The tab `Radar` in the m2b pane, with `close` on each entry and a link to each pull request
   ([the band](band.md)).
+- `m2b radar pending`: what a sweep found and could not file, waiting for your yes, with who, what,
+  the source, when and the words, and why it waits: the words stood only in Claude's answer, the
+  sweep was unsure, or it had added the 10 entries a session adds. One with what looks like a
+  credential near it keeps only its source and time, so you can look at the message there.
+  `m2b radar pending keep <id>` files it as a `confirmed` entry with its words, `drop <id>` removes
+  it; either way the same item found again does not come back. `m2b radar` counts them below the
+  lists.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It

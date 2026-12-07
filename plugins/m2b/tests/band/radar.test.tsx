@@ -98,6 +98,15 @@ test("a call hands the tool's fields and the session's id to m2b radar from-sess
   expect(fake.radarCalls[0]?.env?.['CLAUDECODE']).toBe('')
 })
 
+test("a sweep's unsure reaches m2b radar from-session, which holds the item for the owner", async ($, on) => {
+  // Covers: B365
+  const fake = radarOn()
+  await start($, on, fake)
+  const unsure = { ...SLIDES, source: 'mail', at: '2026-03-02T14:02:00+01:00', unsure: true }
+  await called($, unsure)
+  expect(fake.radarCalls.map(call => JSON.parse(call.stdin))).toEqual([{ ...unsure, session: SESSION_ID }])
+})
+
 test("a refusal of the command reaches the model as the command's line", async ($, on) => {
   // Covers: B340
   const fake = radarOn()
