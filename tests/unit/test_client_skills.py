@@ -505,3 +505,12 @@ class CaptureFileSkillTest(unittest.TestCase):
             "m2b:capture copies it into the inbox, and Claude Code asks the user first.",
             tool_description("NOTE_RULES"),
         )
+
+
+class SetupAsksForTheDailySweepTest(unittest.TestCase):
+    def test_setup_asks_whether_a_session_start_sweeps_each_day_and_sets_it_on_a_yes(self) -> None:
+        """Covers: B368"""
+        text = one_line(skill_text("setup"))
+        self.assertIn("Sweep your sources each day?", text)
+        self.assertIn("m2b settings set radar.sweep daily", text)
+        self.assertIn("The default is `off`", text)

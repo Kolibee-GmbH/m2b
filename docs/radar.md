@@ -93,7 +93,10 @@ for its "share". A source read from files needs no line: Read, Glob and Grep com
 another, each with the tools of your `Tools:` lines and nothing that writes, until every source is
 read to the moment, at most 6 runs or 15 minutes. A source that cannot be read stops with why, and
 the others go on. How it goes stands in `radar-sweep.json` in m2b's state folder
-(`~/.local/state/m2b/`); a second start while one runs starts nothing and says so.
+(`~/.local/state/m2b/`); a second start while one runs starts nothing and says so. With
+`radar.sweep` set to `daily` (`m2b settings set radar.sweep daily`, or in the pane's settings), a
+session start does the same in the background once the last sweep started more than 8 hours ago;
+the session does not wait on it.
 
 Each run is a Claude Code session of its own, in m2b's folder for sweeps
 (`~/.local/state/m2b/radar-sweep`), and Claude Code keeps what it read, your mails and chats among

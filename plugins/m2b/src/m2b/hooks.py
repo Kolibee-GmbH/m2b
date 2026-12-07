@@ -41,17 +41,19 @@ from pathlib import Path
 from m2b import action_lessons, fixes, launcher, lessons, repository_places, session_remotes, topic_state
 from m2b.atomic_file import write_text_atomically
 from m2b.config.errors import SETUP_COMMAND, StoreUnreachableError
-from m2b.config.machine import MachineConfig
+from m2b.config.machine import SWEEP_DAILY, MachineConfig
 from m2b.curate import machine_state
 from m2b.curate.detach import NOT_DOWNLOADED, start_detached
+from m2b.curate.model import CURATION_RUN_VARIABLE
 from m2b.git_program import usable_git
 from m2b.hook_input import PROJECT_DIR_VARIABLE, HookInput, project_folder
 from m2b.notes.characters import without_hidden
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import TopicBlock, item_counts, split_topics
 from m2b.paths import MachinePaths
-from m2b.radar import brief
+from m2b.radar import brief, sweep_chain, sweep_run
 from m2b.radar.entries import Entry
+from m2b.radar.sources import Sources
 from m2b.run_record import FAILED, RUN_RECORD, RunRecord, RunRecordError, is_interrupted, load_run_record
 from m2b.store.base import EvictedFileError, Store, StoreError, fetch_command
 from m2b.store.factory import open_store
@@ -301,13 +303,33 @@ def _fits(text: str, max_characters: int) -> bool:
 def nudge(
     config: MachineConfig, machine: MachinePaths, environ: Mapping[str, str], hook_input: HookInput | None = None
 ) -> None:
-    """Starts a due run in the background on the curating machine and returns at once (B11).
+    """Starts a due run in the background on the curating machine and returns at once (B11), and a
+    sweep where ``radar.sweep`` is daily and one is due (B368).
 
     Silent unless the run cannot even be asked for: ``store.json`` is not on this machine.
     """
+    # First, so a store whose settings stop the curation run still sweeps.
+    _daily_sweep(config, machine, environ)
     start = start_detached(machine, environ, force=False, now=now())
     if start.kind == NOT_DOWNLOADED:
         print(f"m2b: no curation run started: {start.message}")
+
+
+def _daily_sweep(config: MachineConfig, machine: MachinePaths, environ: Mapping[str, str]) -> None:
+    """Starts a sweep's chain in the background where ``radar.sweep`` is daily, a source is listed and
+    the last chain started more than 8 hours ago; never in a sweep run or a curation run, which a
+    session start of their own would otherwise turn into another sweep. Silent: the radar shows how it
+    went, and a session start must not fail for a sweep."""
+    if config.radar.sweep != SWEEP_DAILY:
+        return
+    if environ.get(sweep_run.SWEEP_RUN_VARIABLE) == "1" or environ.get(CURATION_RUN_VARIABLE) == "1":
+        return
+    with contextlib.suppress(Exception):
+        if not sweep_chain.is_due(machine, now()):
+            return
+        if not Sources(open_store(config.store, machine.temp_dir)).listed():
+            return
+        sweep_chain.start_detached(machine, environ)
 
 
 def launcher_check(

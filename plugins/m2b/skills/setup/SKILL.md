@@ -86,6 +86,13 @@ Ask in the owner's language, one short question at a time, with the choices:
   the worklog (`worklog_leave_out`) or that `m2b distillate off` was run in, nothing reaches the
   model. The default is no. Send the answer as `"read_sessions"`, `true` or `false`.
 
+- **Sweep your sources each day?** (only when `machine_config` has no `radar.sweep`): with `daily`,
+  a session start reads the mail, chats and other places `radar/sources.md` names in the background,
+  once the last sweep started more than 8 hours ago, with the tools each source names and nothing
+  that writes; it counts against the owner's Claude usage like a session. The default is `off`: a
+  sweep runs only when the owner starts one. Not part of the answers: on a yes, run
+  `m2b settings set radar.sweep daily` after step 3.
+
 Never ask for something the store already holds, unless the owner wants to change it.
 
 ## 3. Apply

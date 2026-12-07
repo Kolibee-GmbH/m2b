@@ -47,7 +47,7 @@ from m2b.curate.machine_state import RunLock
 from m2b.paths import MachinePaths
 from m2b.radar import sweep_run
 from m2b.radar.entries import Radar
-from m2b.radar.sources import Cursor, Source, Sources
+from m2b.radar.sources import Cursor, Source, Sources, SourcesError
 from m2b.radar.sweep_run import SweepRun
 from m2b.store.base import Store
 
@@ -59,6 +59,8 @@ STOPPED_VARIABLE = "M2B_RADAR_SWEEP_STOPPED"
 MAX_RUNS = 6
 CHAIN_SECONDS = 15 * 60
 MIN_RUN_SECONDS = 120
+# How old the last chain's start is before a session start begins the next, where radar.sweep is daily.
+DAILY_AFTER = datetime.timedelta(hours=8)
 RUNNING = "running"
 DONE = "done"
 BEHIND = "behind"
@@ -127,6 +129,23 @@ def start_detached(machine: MachinePaths, environ: Mapping[str, str]) -> Start:
     )
 
 
+def is_due(machine: MachinePaths, now: datetime.datetime) -> bool:
+    """Whether the last chain started more than ``DAILY_AFTER`` before ``now``, or none ever did. The
+    start counts, not how it ended: a chain that failed, for a usage limit or a source signed out, is
+    not tried again at every session start, and one that runs is not started twice."""
+    try:
+        started = json.loads(progress_file(machine).read_text(encoding="utf-8")).get("started")
+        last = datetime.datetime.fromisoformat(started)
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        # A progress file that cannot be read says nothing of when the last chain started.
+        return True
+    if last.utcoffset() is None:
+        return True
+    return now - last > DAILY_AFTER
+
+
 def _lock_is_held(machine: MachinePaths) -> bool:
     probe = chain_lock(machine)
     if probe.acquire():
@@ -165,8 +184,8 @@ def _chain(context: _RunContext) -> ChainEnd:
     stopped = {source.slug: f"its Tools: line was refused: {source.refused}" for source in listed if source.refused}
     started_at, started = now(), context.clock()
     end = ChainEnd(RUNNING, None, 0, stopped)
-    _write_progress(machine, sources, listed, end, started_at, now())
     try:
+        _write_progress(machine, sources, listed, end, started_at, now())
         if not context.keep_transcripts:
             sweep_run.remove_old_transcripts(machine, context.environ, started_at)
         return _runs(context, sources, listed, end, started, started_at)
@@ -283,9 +302,20 @@ def _write_progress(
     started_at: datetime.datetime,
     at: datetime.datetime,
 ) -> None:
-    rows = {}
+    rows: dict[str, dict[str, object]] = {}
     for source in listed:
-        cursor = sources.cursor(source.slug)
+        try:
+            cursor = sources.cursor(source.slug)
+        except SourcesError as error:
+            # Written all the same: a chain that cannot read a cursor still keeps when it started, so a
+            # daily sweep does not start it again at every session start, and says why.
+            rows[source.slug] = {
+                "read_until": None,
+                "more": 0,
+                "failed": str(error),
+                "stopped": end.stopped.get(source.slug),
+            }
+            continue
         rows[source.slug] = _source_row(cursor, end.stopped.get(source.slug))
     payload = {
         "state": end.state,

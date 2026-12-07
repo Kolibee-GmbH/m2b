@@ -332,6 +332,16 @@ def _of_this_machine() -> tuple[Setting, ...]:
         ),
         _switch(
             MACHINE,
+            "radar.sweep",
+            "Sweep your sources each day",
+            "daily: a session start reads the mail, chats and other places radar/sources.md names in the "
+            "background, once the last sweep started more than 8 hours ago; the session does not wait on it. "
+            "A sweep reads with the tools each source names and nothing that writes. off: only when you start one.",
+            machine.SWEEP_OFF,
+            machine.SWEEP_CHOICES,
+        ),
+        _switch(
+            MACHINE,
             "radar.keep_sweep_transcripts",
             "Keep the transcripts of sweeps",
             "A sweep's runs read your mail and chat in sessions of their own, and Claude Code keeps what they read "
@@ -470,6 +480,7 @@ def groups() -> tuple[Group, ...]:
                 (MACHINE, "sessions.propose"),
                 (MACHINE, "radar.github"),
                 (MACHINE, "radar.add"),
+                (MACHINE, "radar.sweep"),
                 (MACHINE, "radar.keep_sweep_transcripts"),
                 (MACHINE, "distillate.skip_under"),
             ),
@@ -567,6 +578,7 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "radar.github": _plain(config.radar.github),
         "radar.add": _plain(config.radar.add),
         "radar.keep_sweep_transcripts": _plain(config.radar.keep_sweep_transcripts),
+        "radar.sweep": _plain(config.radar.sweep),
         **{
             f"{machine.ADDONS_KEY}.{name}": Shown(None, "on" if addons.is_on(config.addons, name) else "off")
             for name in addons.addon_names()

@@ -11,7 +11,7 @@ from typing import Any
 from unittest import mock
 
 from m2b.radar import sweep_chain, sweep_run
-from m2b.radar.sources import Sources
+from m2b.radar.sources import Sources, SourcesError
 from m2b.radar.sweep_run import SweepRun
 from test_radar_entries import RadarCommandTest
 
@@ -187,6 +187,20 @@ class SweepChainTest(ChainCase):
             )
         self.assertEqual(sweep_chain.FAILED, self.progress()["state"])
         self.assertIn("KeyboardInterrupt", self.progress()["reason"])
+
+    def test_a_cursor_that_cannot_be_read_ends_the_chain_failed_with_its_start_written(self) -> None:
+        """Covers: B368"""
+        cursor = self.store_root / "radar" / "checked" / "mail.json"
+        cursor.parent.mkdir(parents=True, exist_ok=True)
+        cursor.write_text("{not json", encoding="utf-8")
+
+        with self.assertRaises(SourcesError):
+            self.chain(({"mail": (0, None), "chat": (0, None)}, FINE))
+
+        self.assertEqual([], self.commands)
+        progress = self.progress()
+        self.assertEqual((progress["state"], progress["started"]), (sweep_chain.FAILED, START.isoformat()))
+        self.assertIsNotNone(progress["sources"]["mail"]["failed"])
 
     def test_each_run_is_handed_the_chains_lock(self) -> None:
         self.chain(({"mail": (0, None), "chat": (0, None)}, FINE))

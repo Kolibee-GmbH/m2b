@@ -80,7 +80,10 @@ DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST = "off", "count", "list"
 DUE_TASKS_CHOICES = (DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST)
 DEFAULT_DUE_TASKS = DUE_TASKS_COUNT
 SESSIONS_KEYS = ("propose",)
-RADAR_KEYS = ("github", "add", "keep_sweep_transcripts")
+RADAR_KEYS = ("github", "add", "keep_sweep_transcripts", "sweep")
+# When a sweep of the owner's sources starts on its own: never, or at a session start once a day.
+SWEEP_OFF, SWEEP_DAILY = "off", "daily"
+SWEEP_CHOICES = (SWEEP_OFF, SWEEP_DAILY)
 # The sections whose keys are each a setting of its own. ``executables`` is one setting, the
 # programs it names, and ``addons`` holds one per add-on.
 SECTION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -199,6 +202,8 @@ class RadarSettings:
     add: bool = False
     # Whether a sweep's driver leaves the runs' transcripts, which hold the mails and chats they read.
     keep_sweep_transcripts: bool = False
+    # Whether a session start sweeps the sources in the background once the last sweep is old.
+    sweep: str = SWEEP_OFF
 
 
 @dataclass(frozen=True)
@@ -344,6 +349,7 @@ def _radar(fields: Fields) -> RadarSettings:
         github=fields.boolean("github", default=True),
         add=fields.boolean("add", default=False),
         keep_sweep_transcripts=fields.boolean("keep_sweep_transcripts", default=False),
+        sweep=fields.choice("sweep", SWEEP_CHOICES, default=SWEEP_OFF),
     )
 
 

@@ -27,6 +27,8 @@ from m2b.hooks import (
     TOPIC_LINE,
     WORK_PEOPLE_RULE,
 )
+from m2b.prompt_hook import CURATION_RUN_VARIABLE
+from m2b.radar import sweep_chain, sweep_run
 from m2b.run_record import RUN_RECORD, RunRecordError, load_run_record
 from m2b.store.base import fetch_command
 from m2b.store.folder import FolderStore
@@ -1029,6 +1031,90 @@ class NudgeHookTest(HookFixture):
         self.assertEqual(code, 0)
         self.assertIn("m2b store fetch store.json", out)
         start.assert_not_called()
+
+
+class DailySweepHookTest(HookFixture):
+    """A session start starts a sweep's chain in the background where radar.sweep is daily and the
+    last chain started more than 8 hours ago."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_up()
+        # Another machine curates: the nudge starts no curation run here, only the sweep.
+        self.write(
+            "store.json",
+            json.dumps(
+                {
+                    "format": 1,
+                    "tasks": {"backend": "markdown"},
+                    "curating_machine": "sb-test-m2",
+                    "journal_since": "2026-11-01",
+                }
+            ),
+        )
+        self.write("radar/sources.md", "## Mail\n\nRead mail/ with Read.\n")
+
+    def daily(self) -> None:
+        machine.set_machine_config_value(self.machine, "radar.sweep", "daily")
+
+    def last_chain(self, hours_ago: float, state: str = "done") -> None:
+        started = (NOW - datetime.timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        progress = sweep_chain.progress_file(self.machine)
+        progress.parent.mkdir(parents=True, exist_ok=True)
+        progress.write_text(json.dumps({"state": state, "started": started, "updated": started}), encoding="utf-8")
+
+    def nudge(self, **environ: str) -> tuple[tuple[int, str, str], list[list[str]]]:
+        with mock.patch("m2b.radar.sweep_chain.subprocess.Popen") as start:
+            start.return_value.pid = 4242
+            result = self.hook("nudge", **environ)
+        return result, [list(call.args[0]) for call in start.call_args_list]
+
+    def test_daily_and_the_last_chain_older_than_8_hours_starts_one_in_the_background(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        self.last_chain(hours_ago=9, state="failed")
+
+        result, started = self.nudge()
+
+        self.assertEqual(result, (0, "", ""))
+        (command,) = started
+        self.assertEqual(command[-3:], ["radar", "sweep", "--chain"])
+
+    def test_never_swept_counts_as_due(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        _, started = self.nudge()
+        self.assertEqual(len(started), 1)
+
+    def test_a_chain_started_within_8_hours_starts_none_even_a_failed_one(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        for state in ("done", "failed", "running"):
+            with self.subTest(state):
+                self.last_chain(hours_ago=7, state=state)
+                _, started = self.nudge()
+                self.assertEqual(started, [])
+
+    def test_off_the_default_never_sweeps(self) -> None:
+        """Covers: B368"""
+        self.last_chain(hours_ago=30)
+        _, started = self.nudge()
+        self.assertEqual(started, [])
+
+    def test_no_source_listed_starts_none(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        (self.store_root / "radar" / "sources.md").unlink()
+        _, started = self.nudge()
+        self.assertEqual(started, [])
+
+    def test_a_sweep_run_or_a_curation_run_starts_none(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        for marked in ({sweep_run.SWEEP_RUN_VARIABLE: "1"}, {CURATION_RUN_VARIABLE: "1"}):
+            with self.subTest(marked):
+                _, started = self.nudge(**marked)
+                self.assertEqual(started, [])
 
 
 class LauncherHookTest(HookFixture):
