@@ -22,10 +22,14 @@ chat anyone can write, so every name is checked before it is given: a wildcard w
 tool nobody looked at, a tool that is not a connector's (``Bash``, ``WebFetch``) reaches beyond
 reading a source, and a tool whose name says it sends, posts, replies, forwards, drafts, creates,
 updates, moves, deletes, archives, uploads, shares, invites or reacts writes in the owner's name.
-One such name leaves the whole source unread, with why: a source half read would look read. The
-check goes by the words of a name, so it holds for any service; a writing tool with a harmless name
-is beyond any list, which is why every tool is named and none comes by a pattern. A tool that lists
-drafts is refused too: a draft is not sent, and a sweep has no reason to read one.
+Trashing, marking, labelling, renaming, answering an invitation and setting an auto-reply are
+writing too, and a word that begins with a verb of four letters or more counts (``sendmail``). One
+such name leaves the whole source unread, with why: a source half read would look read. The check
+goes by the words of a name, so it holds for any service, and it errs on the side of refusing: it
+refuses ``sharepoint_search`` for its "share", and ``list_drafts``, since a sweep has no reason to read
+a draft that was never sent. A refusal only leaves a source unread and names the word; a writing tool
+let through would act in the owner's name. A writing tool with a harmless name is beyond any list,
+which is why every tool is named and none comes by a pattern.
 """
 
 from __future__ import annotations
@@ -54,9 +58,13 @@ _CONNECTOR_TOOL = re.compile(r"mcp__[A-Za-z0-9_.-]+?__(?P<tool>[A-Za-z0-9_.-]+)\
 _WILDCARD = re.compile(r"[*?\[\]]")
 _WORD = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
 WRITING_VERBS = (
-    "send", "post", "reply", "forward", "draft", "create", "update",
-    "move", "delete", "archive", "upload", "share", "invite", "react",
+    "send", "post", "reply", "forward", "draft", "create", "update", "move", "delete", "archive",
+    "upload", "share", "invite", "react", "trash", "mark", "label", "modify", "remove", "rename",
+    "respond", "copy", "set", "add", "edit", "write", "accept", "decline", "apply",
 )  # fmt: skip
+# A verb this long is also refused at the start of a longer word (``sendmail``, ``replyall``); a shorter
+# one would refuse ``address`` or ``settings``.
+PREFIX_LENGTH = 4
 
 
 class SourcesError(Exception):
@@ -150,7 +158,7 @@ def _writing_word(tool: str) -> str | None:
     for part in re.split(r"[_.-]+", tool):
         for match in _WORD.finditer(part):
             word = match.group(0).lower()
-            if word in _WRITING_FORMS:
+            if _writes(word) or (word.startswith("un") and _writes(word[2:])):
                 return word
     return None
 
@@ -164,6 +172,10 @@ def _forms(verb: str) -> set[str]:
         stem = verb[:-1]
         forms |= {f"{stem}ies", f"{stem}ied"}
     return forms
+
+
+def _writes(word: str) -> bool:
+    return word in _WRITING_FORMS or any(word.startswith(verb) for verb in WRITING_VERBS if len(verb) >= PREFIX_LENGTH)
 
 
 _WRITING_FORMS = frozenset(form for verb in WRITING_VERBS for form in _forms(verb))

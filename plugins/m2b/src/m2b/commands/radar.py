@@ -317,8 +317,16 @@ def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     return 0
 
 
+def _refuse_in_a_sweep_run(context: Context, what: str) -> None:
+    """A sweep run's skill may run every ``m2b radar`` command; one that writes is refused there, so
+    the run adds only through its tool, with the check of the words and the limit per session."""
+    if context.environ.get(sweep_run.SWEEP_RUN_VARIABLE) == "1":
+        raise ProblemError(f"{what} is refused in a sweep run; a sweep adds and closes through the radar tool")
+
+
 def _run_a_sweep(context: Context) -> int:
     """One fenced sweep run in the foreground, and one line on how it ended."""
+    _refuse_in_a_sweep_run(context, "starting a sweep run")
     config = load_machine_config(context.machine)
     try:
         listed = Sources(configured_store(config, context.machine)).listed() or []
@@ -442,6 +450,7 @@ def radar_list(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_add(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "adding an entry with a command")
     if arguments.confirmed:
         _refuse_inside_claude_code(context, "an entry with your yes (--confirmed)")
     if arguments.quote is None and not arguments.confirmed:
@@ -549,6 +558,7 @@ def _is_a_kept_commitment(store: Store, proposal: str | None) -> bool:
 
 
 def radar_close(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "closing an entry with a command")
     _refuse_inside_claude_code(context, "closing an entry")
     if (arguments.evidence is None) != (arguments.evidence_at is None):
         raise UsageError("--evidence and --evidence-at come together")
@@ -567,6 +577,7 @@ def radar_close(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "reopening an entry")
     store = _store(context)
     require_store_writable(store)
     radar = Radar(store)
@@ -578,6 +589,7 @@ def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "editing an entry")
     store = _store(context)
     require_store_writable(store)
     changes: dict[str, object] = {}

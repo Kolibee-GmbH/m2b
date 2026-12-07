@@ -127,7 +127,9 @@ def take(
 
 
 def _from_a_sweep_run(environ: Mapping[str, str], machine: MachinePaths, raw: object) -> bool:
-    if environ.get(sweep_run.SWEEP_RUN_VARIABLE) != "1" or not isinstance(raw, dict):
+    if environ.get(CLAUDE_CODE_VARIABLE) or environ.get(sweep_run.SWEEP_RUN_VARIABLE) != "1":
+        return False
+    if not isinstance(raw, dict):
         return False
     session = raw.get("session")
     if not isinstance(session, str) or not session_places.is_session_id(session):

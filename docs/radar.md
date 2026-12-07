@@ -84,9 +84,10 @@ Noise: build notices, newsletters.
 A source read with a connector names its tools on a line `Tools:`, every tool by its full name,
 such as `Tools: mcp__acme_mail__list_messages, mcp__acme_mail__get_message`. A sweep that runs on its
 own gets these tools and no others, so m2b checks the line first: a wildcard, a tool that is not a
-connector's, or a tool whose name sends, posts, replies, forwards, drafts, creates, updates, moves,
-deletes, archives, uploads, shares, invites or reacts leaves the source unread, and `m2b radar
-sources` says why. A source read from files needs no line: Read, Glob and Grep come with every sweep.
+connector's, or a tool whose name writes (sends, replies, drafts, deletes, trashes, labels, marks,
+moves, shares and the like, also inside a word such as `sendmail`) leaves the source unread, and
+`m2b radar sources` says why. The check errs on the side of refusing: `sharepoint_search` is refused
+for its "share". A source read from files needs no line: Read, Glob and Grep come with every sweep.
 
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
 new. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with

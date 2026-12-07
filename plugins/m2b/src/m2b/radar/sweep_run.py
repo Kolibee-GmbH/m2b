@@ -5,18 +5,25 @@ where mails are drafted: in a fresh transcript a mail the owner sent is his word
 it, while a session that drafted it holds the words first in Claude's own answer, and the quote
 check refuses them there.
 
-Its fence is not the curation run's, which loads no user settings and no MCP server: a sweep reads
-mail and chat through the connectors of the person's account, and those come only with the user's
-settings. What holds it instead:
+Its fence:
 
+- ``--setting-sources project`` loads no settings of the user's own: their allow rules, which Claude
+  Code would add to the run's allow list (a rule for ``curl`` would let a planted mail send what the
+  run read), their plugins with their skills and their MCP servers stay out. The connectors of the
+  person's claude.ai account come all the same (measured with Claude Code 2.1.337 on 2026-12-07);
+  unlike the curation run, the sweep passes no ``--strict-mcp-config``, which would keep them out.
+  m2b's folder for sweeps holds no settings of its own.
 - ``--tools`` leaves six built-in tools: Skill, Bash, Read, Glob, Grep and ToolSearch, which loads
   a connector's tools when Claude Code defers them. Measured with Claude Code 2.1.337 on 2026-12-07:
   the connectors' tools stay, and the session has no subagent, no message to another session, no
   Write, no Edit and no WebFetch, the curation run having measured on 2026-11-12 that a subagent and
   a message to another session ran without asking.
-- ``--permission-mode dontAsk --permission-prompts none`` and an allow list of the sweep's own
-  (``Skill``, ``Bash(m2b radar *)``, the radar tool, Read, Glob, Grep) and the tools each source names
-  on its line ``Tools:`` where that line was not refused. Every other tool asks, and what asks is
+- ``--permission-mode dontAsk --permission-prompts none`` and an allow list of the sweep's own (its
+  skill, the ``m2b radar`` commands it runs, the radar tool, Read, Glob, Grep) and the tools each source
+  names on its line ``Tools:`` where that line was not refused. The skill's own ``allowed-tools`` lets
+  it run every ``m2b radar`` command, so the commands that write (``add``, ``edit``, ``reopen``,
+  ``close``, ``sweep --run``) refuse themselves where the run's mark is set: the sweep adds only
+  through the tool, with its quote check and its limit per session. Every other tool asks, and what asks is
   denied: the connectors' sending tools are in the session and cannot run (measured on the same day
   with a draft).
 - Read, Glob and Grep take no path, as a source may lie in files anywhere. That includes the folder
@@ -29,8 +36,9 @@ settings. What holds it instead:
 The transcript is kept, because the radar tool's quote check reads it; ``CLAUDE.md`` and Claude Code's
 memory stay out (``FENCE_ENVIRONMENT``). The run is marked with ``M2B_RADAR_SWEEP_RUN``, which gives it
 the radar tool whatever ``radar.add`` says, filling the radar being what it is for. The mark alone
-does not: the call is also checked to come from a session that worked only in m2b's folder for
-sweeps (``is_sweep_session``), so a session that sets the mark in its own shell gains nothing.
+does not: the call must come through the tool, not from a session's shell (which Claude Code starts
+with ``CLAUDECODE`` set), and from a session that worked only in m2b's folder for sweeps
+(``is_sweep_session``), so a session that sets the mark in its own shell gains nothing.
 """
 
 from __future__ import annotations
@@ -50,7 +58,18 @@ SWEEP_PROMPT = "/m2b:radar sweep"
 SWEEP_FOLDER = "radar-sweep"
 BUILT_IN_TOOLS = ("Skill", "Bash", "Read", "Glob", "Grep", "ToolSearch")
 RADAR_TOOL = "mcp__m2b__radar"
-SWEEP_RULES = ("Skill", "Bash(m2b radar *)", RADAR_TOOL, "Read", "Glob", "Grep")
+# The skill and the commands the sweep runs, nothing more: the sweep adds through the tool alone.
+SWEEP_RULES = (
+    "Skill(m2b:radar)",
+    "Bash(m2b radar sweep)",
+    "Bash(m2b radar checked *)",
+    "Bash(m2b radar held *)",
+    "Bash(m2b radar)",
+    RADAR_TOOL,
+    "Read",
+    "Glob",
+    "Grep",
+)
 # One run, until the driver's settings: a day of a mailbox and a chat took 65 s, 16 turns and
 # 0.98 USD at the API price with Sonnet when measured on 2026-12-07.
 MODEL = "sonnet"
@@ -73,7 +92,8 @@ def sweep_command(
     max_turns: int,
     max_budget_usd: float | None,
 ) -> list[str]:
-    command = [executable, "-p", SWEEP_PROMPT, "--model", model, "--max-turns", str(max_turns)]
+    command = [executable, "-p", SWEEP_PROMPT, "--setting-sources", "project", "--model", model]
+    command += ["--max-turns", str(max_turns)]
     if max_budget_usd is not None:
         command += ["--max-budget-usd", f"{max_budget_usd:g}"]
     command += ["--plugin-dir", str(plugin_dir), "--tools", ",".join(BUILT_IN_TOOLS)]

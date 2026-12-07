@@ -303,9 +303,37 @@ class SweepRunTest(FromSessionTest):
         self.assertIn("radar.add", err)
         self.assertEqual(self.entries(), [])
 
+    def test_the_mark_set_in_a_sessions_shell_adds_nothing(self) -> None:
+        """Covers: B358"""
+        self.worked_in(str(self.folder))
+        self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
+        self.environ["CLAUDECODE"] = "1"
+        code, _, err = self.call(quote=SAID)
+        self.assertEqual(code, cli.EXIT_PROBLEM)
+        self.assertIn("radar.add", err)
+        self.assertEqual(self.entries(), [])
+
     def test_m2bs_folder_for_sweeps_without_the_mark_adds_nothing(self) -> None:
         """Covers: B358"""
         self.worked_in(str(self.folder))
         code, _, err = self.call(quote=SAID)
         self.assertEqual(code, cli.EXIT_PROBLEM)
         self.assertIn("radar.add", err)
+
+
+class NoWritingCommandsInASweepRunTest(FromSessionTest):
+    """Covers: B358"""
+
+    def test_a_sweep_run_adds_edits_reopens_and_closes_only_through_the_tool(self) -> None:
+        self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
+        for words in (
+            ("radar", "add", "--kind", "ask", "--who", "Kim Lee", "--text", "x", "--quote", SAID),
+            ("radar", "edit", "ask-000000000000", "--text", "y"),
+            ("radar", "reopen", "ask-000000000000"),
+            ("radar", "close", "ask-000000000000", "--outcome", "done"),
+        ):
+            with self.subTest(command=words[1]):
+                code, _, err = self.run_command(*words)
+                self.assertEqual(code, cli.EXIT_PROBLEM, err)
+                self.assertIn("sweep run", err)
+        self.assertEqual(self.entries(), [])

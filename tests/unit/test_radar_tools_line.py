@@ -48,7 +48,10 @@ class ToolsLineTest(unittest.TestCase):
     def test_a_tool_whose_name_writes_leaves_the_source_unread_naming_the_word(self) -> None:
         writing = {
             "mcp__acme_chat__post_message": "post",
-            "mcp__acme_chat__add_reaction": "reaction",
+            "mcp__acme_chat__add_reaction": "add",
+            "mcp__acme_mail__sendmail": "sendmail",
+            "mcp__acme_mail__replyall": "replyall",
+            "mcp__acme_files__sharepoint_search": "sharepoint",
             "mcp__acme_mail__create_draft": "create",
             "mcp__acme_mail__send_mail": "send",
             "mcp__acme_mail__sendMail": "send",
@@ -63,6 +66,16 @@ class ToolsLineTest(unittest.TestCase):
             "mcp__acme_files__sharing_link": "sharing",
             "mcp__acme_chat__invitation": "invitation",
             "mcp__acme_chat__replies_create": "replies",
+            "mcp__acme_mail__trash_thread": "trash",
+            "mcp__acme_mail__mark_message_spam": "mark",
+            "mcp__acme_mail__label_message": "label",
+            "mcp__acme_mail__unlabel_thread": "unlabel",
+            "mcp__acme_mail__modify_labels": "modify",
+            "mcp__acme_mail__remove_member": "remove",
+            "mcp__acme_files__rename_item": "rename",
+            "mcp__acme_mail__respond_to_event": "respond",
+            "mcp__acme_files__copy_file": "copy",
+            "mcp__acme_mail__set_vacation": "set",
         }
         for name, word in writing.items():
             with self.subTest(name=name):
@@ -78,7 +91,6 @@ class ToolsLineTest(unittest.TestCase):
             CHAT_THREAD,
             "mcp__acme_mail__search_messages",
             "mcp__acme_chat__list_channel_messages",
-            "mcp__acme_files__sharepoint_search",
             "mcp__acme_code__get_pull_request",
             "mcp__acme_mail__read_resource",
         )

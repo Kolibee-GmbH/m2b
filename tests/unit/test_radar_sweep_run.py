@@ -72,8 +72,11 @@ class SweepCommandTest(unittest.TestCase):
         allowed = values_of("--allowedTools", command())
         self.assertEqual(
             [
-                "Skill",
-                "Bash(m2b radar *)",
+                "Skill(m2b:radar)",
+                "Bash(m2b radar sweep)",
+                "Bash(m2b radar checked *)",
+                "Bash(m2b radar held *)",
+                "Bash(m2b radar)",
                 "mcp__m2b__radar",
                 "Read",
                 "Glob",
@@ -85,10 +88,11 @@ class SweepCommandTest(unittest.TestCase):
         )
         self.assertNotIn("mcp__acme_chat__get_thread", allowed)
 
-    def test_the_users_settings_load_and_the_transcript_is_kept(self) -> None:
+    def test_only_the_folders_own_settings_load_and_the_transcript_is_kept(self) -> None:
         words = command()
-        # The account's connectors come with the user's settings; the quote check reads the transcript.
-        self.assertNotIn("--setting-sources", words)
+        # The user's allow rules, plugins and MCP servers stay out; the account's connectors come
+        # without them. The quote check reads the transcript.
+        self.assertEqual(["project"], values_of("--setting-sources", words))
         self.assertNotIn("--no-session-persistence", words)
         self.assertNotIn("--strict-mcp-config", words)
         self.assertEqual(["stream-json"], values_of("--output-format", words))
@@ -223,6 +227,13 @@ class SweepRunCommandTest(RadarCommandTest):
         code, out, err = self.run_command("radar", "sweep", "--run")
         self.assertEqual(cli.EXIT_OK, code, err)
         self.assertIn("denied: mcp__acme_mail__send_mail", out)
+
+    def test_a_sweep_run_cannot_start_another(self) -> None:
+        self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
+        code, _, err = self.run_command("radar", "sweep", "--run")
+        self.assertEqual(cli.EXIT_PROBLEM, code)
+        self.assertIn("sweep run", err)
+        self.assertFalse(Path(f"{self.spec}.called").exists())
 
     def test_without_claude_the_run_cannot_start(self) -> None:
         self.environ[MODEL_RUNNER_VARIABLE] = str(self.bin / "no-such-claude")
