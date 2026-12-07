@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
-import { FakeM2b, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import { FakeM2b, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -215,13 +215,13 @@ test('undo turns nothing on; a refusal stays below the line; on a surface the sw
 })
 
 test('while radar/sources.md names no source the tab offers to set it up: the press puts a request in the prompt box, never sent, and the line under Not read goes', async ($, on) => {
-  // Covers: B353
+  // Covers: B353, B376
   const fake = aRadar()
   fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }, { source: 'github', reason: 'gh not found' }]
   const world = await start($, on, fake)
   const ui = await radarView($)
 
-  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', SOURCES_LINE, '[set up sources]'])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', '✓ Sessions add to the radar.', SOURCES_LINE, '[set up sources]'])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
   await ui.press({ key: SET_UP_SOURCES })
 
@@ -493,7 +493,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], notRead: [], isAddOn: true, hasSources: true })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -652,4 +652,119 @@ test('an answer without sources draws no part for them; sources of another shape
   expect(named.state === 'read' ? named.notRead : null).toEqual(['github: gh not found'])
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: [{ slug: 'mail' }] })).state).toBe('failed')
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: 'none' })).state).toBe('failed')
+})
+
+const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a session start reads them once a day, in the background.'
+const DAILY = 'radar:sweep-daily'
+
+/** A source of `m2b radar --json` that was never read, with whatever `fields` say otherwise. */
+function aSource(slug: string, name: string, fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return { slug, name, read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [], ...fields }
+}
+
+/** A radar with two sources set up, on a machine where sessions add to it and no sweep runs by itself. */
+function aSetUpRadar(): FakeM2b {
+  const fake = aRadar()
+  fake.radarView = { ...fake.radarView, not_read: [], sources: [aSource('mail', 'Mail'), aSource('chat', 'Chat')] }
+  return fake
+}
+
+test('with the sources set and no daily sweep the part says what is set and offers daily; the press sets radar.sweep after the undo window as a session\'s call, and the part goes', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  fake.onSettings = (args, env) => {
+    sets.push({ args, env })
+    fake.machineConfigText = JSON.stringify({ version: 1, radar: { add: true, sweep: 'daily' } })
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toEqual([
+    'How the radar fills',
+    '✓ Sessions add to the radar.',
+    '✓ A sweep reads the 2 sources radar/sources.md names.',
+    SWEEP_LINE,
+    '[daily]',
+  ])
+  await ui.press({ key: DAILY })
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([SWEEP_LINE, '[undo] setting daily'])
+  await ui.press({ key: `undo:${DAILY}` })
+  await clock.advance(UNDO_MS + 1)
+  expect(sets).toEqual([])
+
+  await ui.press({ key: DAILY })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(sets).toEqual([{ args: ['set', '--', 'radar.sweep', 'daily'], env: { CLAUDECODE: '1' } }])
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('a daily sweep that is set stands as set while another step is missing', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { sweep: 'daily' } })
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual(['✓ A sweep reads the 2 sources radar/sources.md names.', '✓ A sweep reads them once a day, at a session start.'])
+  await ui.unmount()
+})
+
+test('a daily sweep the core refuses says why below its line, and the line stays', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.onSettings = () => ({ ...fail('the machine config is not writable'), exitCode: 2 })
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: DAILY })
+  await clock.advance(UNDO_MS + 1)
+
+  expect((await linesAt(ui, FILLS))?.slice(-3)).toEqual([SWEEP_LINE, '[daily]', 'not set: the machine config is not writable'])
+  await ui.unmount()
+})
+
+test('a source turned off or refused is named, not counted as read, and with none a sweep reads the part offers no daily', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.radarView.sources = [aSource('mail', 'Mail', { off: true, refused: 'turned off' }), aSource('chat', 'Chat')]
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { sweep: 'daily' } })
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual(['✓ A sweep reads 1 of the 2 sources radar/sources.md names.', '✓ A sweep reads them once a day, at a session start.'])
+  await ui.unmount()
+})
+
+test('with every source turned off or refused the part offers no daily: a sweep would read nothing', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.radarView.sources = [
+    aSource('mail', 'Mail', { off: true, refused: 'turned off' }),
+    aSource('chat', 'Chat', { refused: 'its line Tools: names send_mail, which sends' }),
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  expect(await viewButtons(ui)).not.toContain(DAILY)
+  await ui.unmount()
+})
+
+test('the request set up sources asks the session to name its connectors, say where they are added where it has none, write only on a yes, name what m2b refused and offer a first and a daily sweep', async ($, on) => {
+  // Covers: B377
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }]
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: SET_UP_SOURCES })
+
+  const [request] = world.fills
+  for (const named of ['Tools:', 'm2b radar sources --json', '/mcp', 'm2b radar sweep --detach', 'm2b settings set radar.sweep daily', 'Outgoing: none']) {
+    expect(request).toContain(named)
+  }
+  await ui.unmount()
 })

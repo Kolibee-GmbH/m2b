@@ -7,7 +7,7 @@ import { runM2b } from './m2b'
 import { plainLine } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
-import { isRadarAddOn } from './tools'
+import { isRadarAddOn, isRadarSweepDaily } from './tools'
 
 /*
  * The tab "Radar": what the owner promised, what waits on him and what he waits on, as `m2b radar
@@ -54,9 +54,16 @@ export type PendingRow = { id: string; who: string | null; text: string | null; 
 /**
  * A source of the owner's list as its row says it: its name and how far it stands, what the last
  * reading failed on, and each window not read, each a line. `tone` is the color of the first line:
- * quiet for a source turned off, trouble for one refused.
+ * quiet for a source turned off, trouble for one refused. `isSwept`: a sweep reads it, neither off nor refused.
  */
-export type SourceRow = { slug: string; line: string; tone: 'plain' | 'quiet' | 'trouble'; failed: string | null; gaps: string[] }
+export type SourceRow = {
+  slug: string
+  line: string
+  tone: 'plain' | 'quiet' | 'trouble'
+  isSwept: boolean
+  failed: string | null
+  gaps: string[]
+}
 
 export type RadarLook =
   | { state: 'reading' }
@@ -68,6 +75,7 @@ export type RadarLook =
       notRead: string[]
       isAddOn: boolean
       hasSources: boolean
+      isSweepDaily: boolean
     }
   | { state: 'failed'; error: string }
 
@@ -96,8 +104,9 @@ export function noteRadarTool(offered: boolean): void {
   toolOffered = offered
 }
 
-// What the last press on `on` or `set up sources` came to, said below its line until the next press there.
+// What the last press on `on`, `daily` or `set up sources` came to, said below its line until the next press there.
 let turnOnRefusal: string | null = null
+let sweepRefusal: string | null = null
 let lastSourcesAsk: SourcesAsked | null = null
 
 export function beginRadar(press: string): void {
@@ -106,6 +115,7 @@ export function beginRadar(press: string): void {
   closing = null
   doing.clear()
   turnOnRefusal = null
+  sweepRefusal = null
   lastSourcesAsk = null
 }
 
@@ -124,7 +134,15 @@ export function heldRadar(press: string): RadarLook {
 
 /** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
 export function holdsRadar(): boolean {
-  return held !== null || refusals.size > 0 || closing !== null || doing.size > 0 || turnOnRefusal !== null || lastSourcesAsk !== null
+  return (
+    held !== null ||
+    refusals.size > 0 ||
+    closing !== null ||
+    doing.size > 0 ||
+    turnOnRefusal !== null ||
+    sweepRefusal !== null ||
+    lastSourcesAsk !== null
+  )
 }
 
 export function forgetRadarUnless(view: PaneView | null): void {
@@ -134,6 +152,7 @@ export function forgetRadarUnless(view: PaneView | null): void {
     closing = null
     doing.clear()
     turnOnRefusal = null
+    sweepRefusal = null
     lastSourcesAsk = null
   }
 }
@@ -142,6 +161,13 @@ export function forgetRadarUnless(view: PaneView | null): void {
 export function noteTurnOnRefusal(opening: string, reason: string | null): void {
   if (held !== null && held.press === opening) {
     turnOnRefusal = reason
+  }
+}
+
+/** Notes what `m2b settings set radar.sweep daily` refused on a press on `daily`, or clears it, for the opening `opening` names alone. */
+export function noteSweepRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    sweepRefusal = reason
   }
 }
 
@@ -236,11 +262,15 @@ const SOURCES_TITLE = 'Sources'
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
-  const [outcome, isAddOn] = await Promise.all([runM2b($, ['radar', '--json'], READ_TIMEOUT_MS), isRadarAddOn($)])
+  const [outcome, isAddOn, isSweepDaily] = await Promise.all([
+    runM2b($, ['radar', '--json'], READ_TIMEOUT_MS),
+    isRadarAddOn($),
+    isRadarSweepDaily($),
+  ])
   if (!outcome.ok) {
     return { state: 'failed', error: outcome.error }
   }
-  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn)
+  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn, isSweepDaily)
 }
 
 // How the core names, among the sources not read, a list of sources that names none.
@@ -367,7 +397,7 @@ function sourceOf(value: unknown): SourceRow | null {
     : refused !== null
       ? [`not read: ${refused}`, 'trouble']
       : [readUntil === null ? 'never read' : `read until ${minute(readUntil)}${more}`, 'plain']
-  return { slug, line: `${name}: ${stands}`, tone, failed, gaps: gaps as string[] }
+  return { slug, line: `${name}: ${stands}`, tone, isSwept: !value['off'] && refused === null, failed, gaps: gaps as string[] }
 }
 
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
@@ -385,7 +415,7 @@ function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarR
  * sessions and the pull requests that wait on a review, under "You wait on" the owner's own pull
  * requests. One of any other shape is could not read, never nothing open.
  */
-export function parseRadar(answer: string, isAddOn = true): RadarLook {
+export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false): RadarLook {
   let parsed: unknown
   try {
     parsed = JSON.parse(answer)
@@ -446,6 +476,7 @@ export function parseRadar(answer: string, isAddOn = true): RadarLook {
     notRead,
     isAddOn,
     hasSources,
+    isSweepDaily,
   }
 }
 
@@ -471,14 +502,30 @@ export type RadarActions = {
   undoTurnOn: () => Promise<void>
   /** `set up sources`: puts a request to set up `radar/sources.md` with the owner in the prompt box. */
   setUpSources: () => Promise<void>
+  /** `daily`: sets `radar.sweep` to `daily` after the undo window. */
+  sweepDaily: () => Promise<void>
+  undoSweepDaily: () => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
 export const TURN_ON_KEY = 'radar:add-on'
 const SET_UP_SOURCES_KEY = 'radar:sources'
+/** The key of `daily` in the tab, and of the press it makes. */
+export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
+/** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
+export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
 const FILLS_TITLE = 'How the radar fills'
 const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
 const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
+const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a session start reads them once a day, in the background.'
+// What is set already, said in the part while another step is missing, so it shows the whole way.
+const ADD_SET = '✓ Sessions add to the radar.'
+const SWEEP_SET = '✓ A sweep reads them once a day, at a session start.'
+/** How many sources a sweep reads, of those the list names: a source turned off or refused is named, not read. */
+function sourcesSet(swept: number, named: number): string {
+  const sources = `${named} ${named === 1 ? 'source' : 'sources'}`
+  return swept === named ? `✓ A sweep reads the ${sources} radar/sources.md names.` : `✓ A sweep reads ${swept} of the ${sources} radar/sources.md names.`
+}
 const NOT_HERE =
   'Sessions that start from now on add to the radar; this one does not. In a new session, say what you promised whom, or type /m2b:radar to sweep your sources.'
 // Below `Nothing open on the radar.` where sessions add to it: how an entry comes, with an invented person.
@@ -487,11 +534,21 @@ const EXAMPLE = 'Say in a session: "I\'ll send Dana the offer by Friday." The pr
 export const RADAR_ADD = { scope: 'machine', key: 'radar.add' } as const
 
 /**
- * What `set up sources` puts in the prompt box, for the owner to send or change: the session asks
- * them, writes the list in the form `m2b radar` reads, and shows it before it writes.
+ * What `set up sources` puts in the prompt box, for the owner to send or change: the session names
+ * the connectors it has for mail, chat and code hosts, or that it has none and where they are added;
+ * proposes a source for each with the tools that only read; asks what only the owner knows; shows the
+ * list and writes it on the owner's yes alone, where `m2b radar sources --json` names the file; then
+ * names each line `Tools:` m2b refused, and offers a first sweep and a daily one.
  */
-export const SOURCES_REQUEST =
-  "Set up the sources of my m2b radar with me: ask me which mail, chats and other places a sweep should read. For each, write a `## ` heading in radar/sources.md and below it how you read it with your tools, where my own sent messages are and what is noise, with `Outgoing: none` where nothing goes out. `m2b radar sources --json` names the file under `file`. Show me the list before you write it."
+export const SOURCES_REQUEST = [
+  'Set up the sources of my m2b radar with me.',
+  'First name the connectors this session has for mail, chat and code hosts (/mcp lists them). Where it has none, say so, and that Claude Code adds one with claude mcp add or from the connectors of my claude.ai account; my radar still holds tasks, waiting sessions and pull requests.',
+  'For each connector, propose a source for radar/sources.md: a `## ` heading, below it how a sweep reads it, a line `Tools:` naming only the tools that read (none that sends, drafts, moves or changes anything), where my own sent messages are, or `Outgoing: none` where nothing goes out, and what is noise.',
+  'Ask me what only I know: which threads are mine, and where else I answer.',
+  'Show me the whole list and write it only on my yes, to the file `m2b radar sources --json` names under `file`.',
+  'Then run `m2b radar sources --json` and tell me each source whose `refused` says why it is not read.',
+  'Last, offer me a first sweep with `m2b radar sweep --detach`, and a sweep once a day with `m2b settings set radar.sweep daily`.',
+].join(' ')
 
 /** What became of a press on `set up sources`: the line said below it, and whether the request is in the prompt box. */
 export type SourcesAsked = { line: string; isFilled: boolean }
@@ -514,29 +571,36 @@ export function sourcesAsked(isFilled: boolean, refusal: string | undefined): So
 }
 
 /**
- * Above the lists, while a step is missing: that sessions add to the radar, with `on` where this
- * surface turns it on and the command where it does not, and once it is on while this session
- * started without the tool, from when it holds; and that no source is set up, with `set up
- * sources`. Each goes once its step is done, the part with both.
+ * Above the lists, while a step is missing: each step in its order, as set or with its press. That
+ * sessions add to the radar, with `on` where this surface turns it on and the command where it does
+ * not, and once it is on while this session started without the tool, from when it holds; that no
+ * source is set up, with `set up sources`; and once sources are set, that a sweep reads them only when
+ * started, with `daily`. The part goes once every step is set.
  */
 function fillsPart(
   $: EngineInterface,
   e: ResolveInput,
   look: Extract<RadarLook, { state: 'read' }>,
-  pressed: BandPress | undefined,
+  presses: Record<string, BandPress>,
   actions: RadarActions,
   columns: number,
 ) {
   const ui = $.ui.resolve(e)
   const isOnForLaterSessions = look.isAddOn && toolOffered === false
-  if (look.isAddOn && look.hasSources && !isOnForLaterSessions) {
+  // Only a source a sweep reads makes a daily sweep worth setting: an older core's answer names none,
+  // and a sweep reads none turned off or refused.
+  const swept = look.sources.filter(source => source.isSwept).length
+  const hasSweepStep = look.hasSources && swept > 0
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep)) {
     return null
   }
   const body = []
   if (isOnForLaterSessions) {
     body.push(said(ui, NOT_HERE))
-  }
-  if (!look.isAddOn) {
+  } else if (look.isAddOn) {
+    body.push(said(ui, ADD_SET, 'quiet'))
+  } else {
+    const pressed = presses[TURN_ON_KEY]
     body.push(said(ui, ADD_LINE))
     if (pressed?.phase === 'writing') {
       body.push(said(ui, 'turning on…', 'quiet'))
@@ -556,6 +620,24 @@ function fillsPart(
     body.push(pressLine(ui, [{ key: SET_UP_SOURCES_KEY, label: 'set up sources', kind: 'default', onPress: () => void actions.setUpSources() }]))
     if (lastSourcesAsk !== null) {
       body.push(said(ui, plainLine(lastSourcesAsk.line), lastSourcesAsk.isFilled ? 'quiet' : 'trouble'))
+    }
+  } else if (look.sources.length > 0) {
+    body.push(said(ui, sourcesSet(swept, look.sources.length), 'quiet'))
+  }
+  if (hasSweepStep && look.isSweepDaily) {
+    body.push(said(ui, SWEEP_SET, 'quiet'))
+  } else if (hasSweepStep) {
+    const pressed = presses[SWEEP_DAILY_KEY]
+    body.push(said(ui, SWEEP_LINE))
+    if (pressed?.phase === 'writing') {
+      body.push(said(ui, 'setting daily…', 'quiet'))
+    } else if (pressed?.phase === 'waiting') {
+      body.push(pressLine(ui, [{ key: undoKey(SWEEP_DAILY_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoSweepDaily() }], 'setting daily'))
+    } else {
+      body.push(pressLine(ui, [{ key: SWEEP_DAILY_KEY, label: 'daily', kind: 'accent', onPress: () => void actions.sweepDaily() }]))
+    }
+    if (sweepRefusal !== null) {
+      body.push(said(ui, `not set: ${plainLine(sweepRefusal)}`, 'trouble'))
     }
   }
   return part(ui, { key: 'radar:fills', title: FILLS_TITLE, waits: false, columns }, body)
@@ -762,7 +844,7 @@ export function radarPane(
       look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
     return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
   }
-  const fills = fillsPart($, e, look, presses[TURN_ON_KEY], actions, columns)
+  const fills = fillsPart($, e, look, presses, actions, columns)
   const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
   const parts =
     shown.length === 0

@@ -70,7 +70,11 @@ comes into the sessions of that topic. The file format is in
 `radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
 how a session reads it with its own tools, where your sent messages are, and what is noise. A
 session writes it with you: `set up sources` in the tab `Radar` puts the request in your prompt, and
-`m2b radar sources --json` names the file under `file`.
+`m2b radar sources --json` names the file under `file`. The session names the connectors it has for
+mail, chat and code hosts, proposes a source for each, shows you the list and writes it on your yes,
+then offers a first sweep (`m2b radar sweep --detach`) and a daily one (`radar.sweep` `daily`, also
+`daily` in the tab). Without a connector it says so and where Claude Code adds one; the radar then
+still holds your tasks, the waiting sessions and your pull requests.
 
 ```markdown
 # Sources

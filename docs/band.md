@@ -652,13 +652,17 @@ it, each after five seconds of `[ undo ] keeping` or `dropping`, as your own pre
 stays and says why. One kept for what looks like a credential near it reads `A message, not kept`,
 with where and when and only `drop`: look at the message in its source.
 
-While sessions do not add to the radar (`radar.add` is off) or `radar/sources.md` names no source,
-a part `How the radar fills` stands above the lists. `on` turns `radar.add` on, as the same press in
+While sessions do not add to the radar (`radar.add` is off), `radar/sources.md` names no source, or
+the sources are set and no sweep runs by itself (`radar.sweep` is not `daily`), a part `How the radar
+fills` stands above the lists, with each step in its order: as set, with a `✓`, or with its press. `on` turns `radar.add` on, as the same press in
 the settings does: after five seconds of `[ undo ] turning on`, and only in the terminal, VS Code and
 the desktop app; elsewhere the line names the command for a terminal of your own. `set up sources`
-puts a request in your prompt box, after what you had typed, and sends nothing: sent, the session asks you which mail, chats
-and other places to read and shows you the list before it writes it. Each line goes once its step
-is done. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+puts a request in your prompt box, after what you had typed, and sends nothing: sent, the session names
+the mail, chat and code host connectors it has (or that it has none, and where Claude Code adds one),
+proposes a source for each with the tools that only read, asks you what only you know, and writes the
+list only on your yes; then it names each line `Tools:` m2b refused and offers a first sweep and a
+daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. The
+part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
 the part says so until you start a new one. A radar with nothing open then shows an example of how
 a promise gets on it.
 

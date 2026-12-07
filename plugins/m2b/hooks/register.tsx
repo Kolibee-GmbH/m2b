@@ -217,6 +217,9 @@ import {
   sourcesAsked,
   takeOutcome,
   TURN_ON_KEY,
+  MACHINE_PRESS_KEYS,
+  SWEEP_DAILY_KEY,
+  noteSweepRefusal,
 } from './radar-tab'
 import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
@@ -835,7 +838,9 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTasksUnless(view)
   if (view?.kind !== 'radar') {
     // As the settings take back a press on a value: away from the tab, nobody could take it back.
-    await takeBack($, TURN_ON_KEY)
+    for (const key of MACHINE_PRESS_KEYS) {
+      await takeBack($, key)
+    }
   }
   forgetRadarUnless(view)
   forgetFactsUnless(view)
@@ -1043,7 +1048,8 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       // Asked again of the press itself: the view can be drawn on several surfaces at once.
       // One change of the machine config at a time from this pane: a press on a value in the
       // settings that waits or is being written holds this one off, as it holds off another there.
-      if (!pressTurnsSessionSwitchOn(RADAR_ADD, true, surface) || holdsChange()) {
+      const pressed = await read($, pressesAtom)
+      if (!pressTurnsSessionSwitchOn(RADAR_ADD, true, surface) || holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
         return
       }
       noteTurnOnRefusal(opening, null)
@@ -1051,6 +1057,19 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
     },
     undoTurnOn: async () => {
       await undo($, TURN_ON_KEY)
+      await drawRadar($, opening)
+    },
+    sweepDaily: async () => {
+      // One change of the machine config at a time from this pane, as for `on`.
+      const pressed = await read($, pressesAtom)
+      if (holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      noteSweepRefusal(opening, null)
+      await press($, SWEEP_DAILY_KEY, 'set daily', radarSweepDailyOf($, opening), undoKey(SWEEP_DAILY_KEY))
+    },
+    undoSweepDaily: async () => {
+      await undo($, SWEEP_DAILY_KEY)
       await drawRadar($, opening)
     },
     setUpSources: async () => {
@@ -1083,6 +1102,30 @@ function radarTurnOnOf($: EngineInterface, opening: string): PressWrite {
     }
     if (refused !== null) {
       noteTurnOnRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    await readRadarFor($, opening)
+    return true
+  }
+}
+
+/**
+ * The write of a press on `daily` in the tab: `radar.sweep` set to `daily` as a session's call, as a
+ * press in the settings writes any switch that lets no session write by itself; written, the tab
+ * reads the radar again and the line goes, refused, it says why.
+ */
+function radarSweepDailyOf($: EngineInterface, opening: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['settings', 'set', '--', 'radar.sweep', 'daily'], WRITE_TIMEOUT_MS, undefined, FROM_A_SESSION)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteSweepRefusal(opening, refused)
       await drawRadar($, opening)
       return false
     }
@@ -1478,8 +1521,9 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
       await focusInPane($, backTabKey('settings'))
     },
     choose: async (at, place, surface) => {
-      // A press on `on` in the tab `Radar` writes the same file: one change at a time.
-      if ((await read($, pressesAtom))[TURN_ON_KEY] !== undefined) {
+      // A press on `on` or `daily` in the tab `Radar` writes the same file: one change at a time.
+      const pressed = await read($, pressesAtom)
+      if (MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
         return
       }
       const token = await newPressToken($)
@@ -2826,7 +2870,9 @@ export const register: Register = on => {
     forgetTopicUnless(null)
     forgetSettingsUnless(null)
     forgetTasksUnless(null)
-    await takeBack($, TURN_ON_KEY)
+    for (const key of MACHINE_PRESS_KEYS) {
+      await takeBack($, key)
+    }
     forgetRadarUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)

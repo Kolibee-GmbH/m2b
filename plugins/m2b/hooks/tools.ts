@@ -556,21 +556,31 @@ export async function isHandingInOn($: EngineInterface): Promise<boolean> {
   return isMachineSwitchOn($, 'sessions', 'propose')
 }
 
+/** Whether `radar.sweep` in the machine config is `daily`, a sweep at a session start once a day; anything else is off. */
+export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
+  return (await machineValue($, 'radar', 'sweep')) === 'daily'
+}
+
 /**
  * Whether a switch of the machine config is `true` and nothing else. A config that is missing,
  * cannot be read or is no JSON object counts as off, as the core reads it.
  */
 async function isMachineSwitchOn($: EngineInterface, section: string, key: string): Promise<boolean> {
+  return (await machineValue($, section, key)) === true
+}
+
+/** A value of the machine config; undefined where the config is missing, cannot be read or holds none there. */
+async function machineValue($: EngineInterface, section: string, key: string): Promise<unknown> {
   try {
     const path = await machineConfigPath($)
     if (path === undefined) {
-      return false
+      return undefined
     }
     const config: unknown = JSON.parse(await $.fs.read(path))
     const settings = isObject(config) ? config[section] : undefined
-    return isObject(settings) && settings[key] === true
+    return isObject(settings) ? settings[key] : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
