@@ -6,7 +6,9 @@ The session's tool hands ``m2b radar from-session -`` one JSON object on standar
 "confirmed": true, "source", "at", "session"}``.
 
 - Off until ``radar.add`` is true in the machine config, as handing in is: an entry is filed at
-  once and comes into every session of its topic. A curation run adds nothing.
+  once and comes into every session of its topic. A curation run adds nothing. A sweep run m2b
+  started adds whatever the switch says: it is marked, and its session worked only in m2b's folder
+  for sweeps (``sweep_run.is_sweep_session``).
 - The session has its transcript on this machine and worked nowhere m2b does not read, with or
   without the person's yes: what such work holds stays out of the store (``handed_in``).
 - Text, quote and evidence have the form a handed-in proposal has: one line, a quote of at least
@@ -42,7 +44,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from m2b import session_places
+from m2b import handed_in, session_places
 from m2b.config.errors import ConfigError
 from m2b.config.machine import MachineConfig
 from m2b.config.store_settings import load_store_settings
@@ -52,7 +54,7 @@ from m2b.notes.characters import without_hidden
 from m2b.notes.frontmatter import NoteFormatError, parse_time
 from m2b.paths import MachinePaths
 from m2b.prompt_hook import CURATION_RUN_VARIABLE
-from m2b.radar import task_link
+from m2b.radar import sweep_run, task_link
 from m2b.radar.entries import KINDS, SESSION, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import BUILT_IN, Sources, SourcesError
 from m2b.store.base import Store, StoreError
@@ -102,7 +104,7 @@ def take(
     ``topics`` are the distillate's topic names, one of which an entry may name."""
     action = raw.get("action") if isinstance(raw, dict) else None
     refused = REFUSED.get(action, REFUSED[ADD]) if isinstance(action, str) else REFUSED[ADD]
-    if not config.radar.add:
+    if not config.radar.add and not _from_a_sweep_run(environ, machine, raw):
         raise FromSessionError(f"{refused}: sessions add nothing to the radar on this machine ({SWITCH})")
     if environ.get(CURATION_RUN_VARIABLE) == "1":
         raise FromSessionError(f"{refused}: a curation run adds nothing")
@@ -122,6 +124,19 @@ def take(
     if action == ADD:
         return action, _add(call, raw, topics)
     return action, _close(call, raw)
+
+
+def _from_a_sweep_run(environ: Mapping[str, str], machine: MachinePaths, raw: object) -> bool:
+    if environ.get(sweep_run.SWEEP_RUN_VARIABLE) != "1" or not isinstance(raw, dict):
+        return False
+    session = raw.get("session")
+    if not isinstance(session, str) or not session_places.is_session_id(session):
+        return False
+    try:
+        folders = handed_in.folders_of(environ, session)
+    except RefusedError:
+        return False
+    return sweep_run.is_sweep_session(environ, folders, machine)
 
 
 @dataclass(frozen=True)

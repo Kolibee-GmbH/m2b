@@ -578,6 +578,20 @@ export async function isRadarAddOn($: EngineInterface): Promise<boolean> {
   return isMachineSwitchOn($, 'radar', 'add')
 }
 
+/**
+ * Whether this session is a sweep run m2b started, which is given the radar tool whatever `radar.add`
+ * says: filling the radar is what it is for. Claude Code's environment is set when it starts, so no
+ * session can give itself this; `m2b radar from-session` checks besides that the session worked only
+ * in m2b's own folder for sweeps.
+ */
+export async function isRadarSweepRun($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.env.get('M2B_RADAR_SWEEP_RUN')) === '1'
+  } catch {
+    return false
+  }
+}
+
 export const NOT_HANDED_IN = 'nothing handed in'
 
 /**

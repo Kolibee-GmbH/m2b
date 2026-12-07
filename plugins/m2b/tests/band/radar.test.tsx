@@ -46,6 +46,12 @@ test('the radar tool is offered only where radar.add is on, in the prompt from t
   expect(off.tools.map(tool => tool.name)).toEqual(['note', 'search'])
 })
 
+test('a sweep run m2b started is offered the radar tool whatever radar.add says', async ($, on) => {
+  // Covers: B358
+  const run = await start($, on, new FakeM2b(), { M2B_RADAR_SWEEP_RUN: '1' })
+  expect(run.tools.map(tool => tool.name)).toEqual(['note', 'search', 'radar'])
+})
+
 test('with radar.add on the mod offers the radar tool with its actions and kinds', async ($, on) => {
   // Covers: B340
   const { tools } = await start($, on, radarOn())

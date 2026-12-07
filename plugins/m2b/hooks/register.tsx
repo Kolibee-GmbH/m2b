@@ -234,6 +234,7 @@ import {
   ONLY_THE_MAIN_CONVERSATION_ADDS,
   NOT_DONE_ON_THE_RADAR,
   isRadarAddOn,
+  isRadarSweepRun,
   radarTool,
   radarVerdictFor,
   SEARCH_TOOL,
@@ -2511,7 +2512,7 @@ export const register: Register = on => {
         // Without the command the band still runs; the skills note and search the same way.
       }
     }
-    const radarOn = await isRadarAddOn($)
+    const radarOn = (await isRadarAddOn($)) || (await isRadarSweepRun($))
     const propose = radarOn ? PROPOSE_TOOL_BESIDE_THE_RADAR : PROPOSE_TOOL
     const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [propose] : []), ...(radarOn ? [RADAR_TOOL] : [])]
     let isRadarOffered = false

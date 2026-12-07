@@ -8,7 +8,7 @@ from typing import Any
 from unittest import mock
 
 from m2b import cli
-from m2b.radar import from_session
+from m2b.radar import from_session, sweep_run
 from test_handed_in import HandedInFixture
 from test_radar_entries import ACME
 from test_session_places import SESSION, answer
@@ -271,3 +271,41 @@ class CloseTest(FromSessionTest):
 
         self.assertEqual(code, cli.EXIT_PROBLEM)
         self.assertTrue(err.startswith("m2b: entry not closed:") or "entry not closed:" in err, err)
+
+
+class SweepRunTest(FromSessionTest):
+    """A sweep run m2b started adds whatever radar.add says, and only it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_up(calendar="none", radar={"add": False})
+        self.folder = sweep_run.sweep_folder(self.machine)
+        self.folder.mkdir(parents=True)
+
+    def worked_in(self, folder: str) -> None:
+        records = self.read_notes(f"Alex wrote: {SAID}.")
+        self.session(*[{**record, "cwd": folder} for record in records])
+
+    def test_a_marked_run_in_m2bs_folder_for_sweeps_adds_with_radar_add_off(self) -> None:
+        """Covers: B358"""
+        self.worked_in(str(self.folder))
+        self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
+        code, _, err = self.call(quote=SAID)
+        self.assertEqual(code, cli.EXIT_OK, err)
+        self.assertEqual(len(self.entries()), 1)
+
+    def test_the_mark_in_a_session_that_worked_elsewhere_adds_nothing(self) -> None:
+        """Covers: B358"""
+        self.worked_in(str(self.shed))
+        self.environ[sweep_run.SWEEP_RUN_VARIABLE] = "1"
+        code, _, err = self.call(quote=SAID)
+        self.assertEqual(code, cli.EXIT_PROBLEM)
+        self.assertIn("radar.add", err)
+        self.assertEqual(self.entries(), [])
+
+    def test_m2bs_folder_for_sweeps_without_the_mark_adds_nothing(self) -> None:
+        """Covers: B358"""
+        self.worked_in(str(self.folder))
+        code, _, err = self.call(quote=SAID)
+        self.assertEqual(code, cli.EXIT_PROBLEM)
+        self.assertIn("radar.add", err)
