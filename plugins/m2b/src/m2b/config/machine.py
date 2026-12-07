@@ -80,7 +80,7 @@ DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST = "off", "count", "list"
 DUE_TASKS_CHOICES = (DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST)
 DEFAULT_DUE_TASKS = DUE_TASKS_COUNT
 SESSIONS_KEYS = ("propose",)
-RADAR_KEYS = ("github", "add", "keep_sweep_transcripts", "sweep")
+RADAR_KEYS = ("github", "add", "keep_sweep_transcripts", "sweep", "sessions")
 # When a sweep of the owner's sources starts on its own: never, or at a session start once a day.
 SWEEP_OFF, SWEEP_DAILY = "off", "daily"
 SWEEP_CHOICES = (SWEEP_OFF, SWEEP_DAILY)
@@ -204,6 +204,8 @@ class RadarSettings:
     keep_sweep_transcripts: bool = False
     # Whether a session start sweeps the sources in the background once the last sweep is old.
     sweep: str = SWEEP_OFF
+    # Whether m2b radar lists the sessions that wait on the owner, from the band's files.
+    sessions: bool = True
 
 
 @dataclass(frozen=True)
@@ -350,6 +352,7 @@ def _radar(fields: Fields) -> RadarSettings:
         add=fields.boolean("add", default=False),
         keep_sweep_transcripts=fields.boolean("keep_sweep_transcripts", default=False),
         sweep=fields.choice("sweep", SWEEP_CHOICES, default=SWEEP_OFF),
+        sessions=fields.boolean("sessions", default=True),
     )
 
 

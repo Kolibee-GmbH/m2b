@@ -291,6 +291,9 @@ source with nothing new read today was read until today. Both are times with off
 only ever move forward. `more` is how many items the reading left for the next one (0 where it read
 to its time), and `failed` why the last attempt could not read the source, or null; a later reading
 clears it. A file written before these two were kept reads as `more` 0 and `failed` null.
+`gaps` lists the windows a reading could not read, each with `from`, `until` and `reason`; a window
+stays until `m2b radar checked <source> --gap-done` names its two times. A source whose section has
+a line `Off: yes` is kept and not read.
 
 What a sweep found but could not file waits in `radar/pending/<id>.json`, written by the radar
 tool in a sweep run: `kind`, `who`, `text`, `source`, `at` (when the message was written), `words`,

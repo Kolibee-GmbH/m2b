@@ -1108,6 +1108,13 @@ class DailySweepHookTest(HookFixture):
         _, started = self.nudge()
         self.assertEqual(started, [])
 
+    def test_every_source_turned_off_starts_none(self) -> None:
+        """Covers: B368"""
+        self.daily()
+        self.write("radar/sources.md", "## Mail\n\nRead mail/ with Read.\nOff: yes\n")
+        _, started = self.nudge()
+        self.assertEqual(started, [])
+
     def test_a_sweep_run_or_a_curation_run_starts_none(self) -> None:
         """Covers: B368"""
         self.daily()

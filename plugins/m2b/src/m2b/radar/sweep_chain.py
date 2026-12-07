@@ -181,7 +181,11 @@ def _chain(context: _RunContext) -> ChainEnd:
     machine, now = context.machine, context.now
     sources = Sources(context.store)
     listed = sources.listed() or []
-    stopped = {source.slug: f"its Tools: line was refused: {source.refused}" for source in listed if source.refused}
+    stopped = {
+        source.slug: "it is turned off" if source.off else f"its Tools: line was refused: {source.refused}"
+        for source in listed
+        if source.refused
+    }
     started_at, started = now(), context.clock()
     end = ChainEnd(RUNNING, None, 0, stopped)
     try:

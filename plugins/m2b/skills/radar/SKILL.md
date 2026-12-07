@@ -195,6 +195,22 @@ it belongs to an item the next sweep reads, and `--more` says how many items wai
 m2b radar checked <slug> --until <time of the last item read> --outgoing-until <the same> --more <n>
 ```
 
+Where you read a source but a window of it stayed out of reach (a search that returned fewer
+messages than it said there were, a thread or a day a tool could not open), note that window with
+its two times and why, in its own call, and say so in your answer:
+
+```bash
+m2b radar checked <slug> --gap <from> <until> --reason "<why>"
+```
+
+`m2b radar sweep` gives each source its open windows as `gaps`, each with `from`, `until` and
+`reason`. Read each such window as well where the source's tools can reach it; read whole, remove it
+with the same two times as `gaps` gives them:
+
+```bash
+m2b radar checked <slug> --gap-done <from> <until>
+```
+
 A source you could not read (a connector signed out, a tool refused, an error) keeps its cursor:
 note why in one line, and say which and why in your answer.
 

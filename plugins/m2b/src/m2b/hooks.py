@@ -327,7 +327,9 @@ def _daily_sweep(config: MachineConfig, machine: MachinePaths, environ: Mapping[
     with contextlib.suppress(Exception):
         if not sweep_chain.is_due(machine, now()):
             return
-        if not Sources(open_store(config.store, machine.temp_dir)).listed():
+        listed = Sources(open_store(config.store, machine.temp_dir)).listed() or []
+        # A list whose every source is turned off or refused has nothing a sweep could read.
+        if not any(source.refused is None for source in listed):
             return
         sweep_chain.start_detached(machine, environ)
 

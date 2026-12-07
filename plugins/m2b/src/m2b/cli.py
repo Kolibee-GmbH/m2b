@@ -512,6 +512,13 @@ def _parser() -> argparse.ArgumentParser:
         "--more", type=int, default=0, help="how many items this reading left for the next one (0: read to its time)"
     )
     radar_checked.add_argument("--failed", help="why the source could not be read; its times stay")
+    radar_checked.add_argument(
+        "--gap", nargs=2, metavar=("FROM", "UNTIL"), help="a window the reading could not read, with offsets"
+    )
+    radar_checked.add_argument("--reason", help="with --gap: why the window could not be read")
+    radar_checked.add_argument(
+        "--gap-done", nargs=2, metavar=("FROM", "UNTIL"), help="that window was read again, or you dismiss it"
+    )
     radar_checked.add_argument("--show", action="store_true", help="then show the radar, as m2b radar does")
 
     calendar = _group(commands, "calendar", "calendar access")

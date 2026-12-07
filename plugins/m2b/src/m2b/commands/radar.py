@@ -30,7 +30,7 @@ from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
 from m2b.radar import entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
-from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
+from m2b.radar.sources import BUILT_IN, SOURCES_FILE, TURNED_OFF, Cursor, Source, Sources, SourcesError
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
 from m2b.store.base import Store, StoreError
@@ -84,7 +84,11 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     _settle(store, context)
     radar = Radar(store)
     today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
-    waiting = sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
+    waiting = (
+        sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
+        if config.radar.sessions
+        else sessions.WaitingSessions([], True, [])
+    )
     try:
         sources = Sources(store)
         listed = sources.listed()
@@ -105,7 +109,9 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     shown = view.build(
         radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed, pulls=placed_pulls
     )
-    if not waiting.checked:
+    if not config.radar.sessions:
+        shown.not_read.append(view.NotRead("sessions", TURNED_OFF))
+    elif not waiting.checked:
         shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
     if found.not_read is not None:
         shown.not_read.append(view.NotRead("github", found.not_read))
@@ -136,6 +142,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                 ],
                 "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
                 "pending": [item.as_json() for item in held],
+                "sources": [_source_state_json(source, cursors.get(source.slug)) for source in listed or []],
             }
         )
         return 0
@@ -153,10 +160,42 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                     print(f"    {line}")
     if shown.not_read:
         print(f"Sources not read: {_not_read_text(shown.not_read)}")
+    for source in listed or []:
+        for line in _source_state_lines(source, cursors.get(source.slug)):
+            print(line)
     if held:
         waits = "waits" if len(held) == 1 else "wait"
         print(f"{len(held)} found by a sweep {waits} for your yes: m2b radar pending")
     return 0
+
+
+def _source_state_json(source: Source, cursor: Cursor | None) -> dict[str, Any]:
+    cursor = cursor or Cursor()
+    return {
+        "slug": source.slug,
+        "name": source.name,
+        "read_until": iso(cursor.read_until),
+        "more": cursor.more,
+        "failed": cursor.failed,
+        "off": source.off,
+        "refused": source.refused,
+        "gaps": [{"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps],
+    }
+
+
+def _source_state_lines(source: Source, cursor: Cursor | None) -> list[str]:
+    """A source with how far it was read, then each window it could not read; nothing more for one read whole."""
+    cursor = cursor or Cursor()
+    if source.off:
+        return [f"{source.slug}: {TURNED_OFF}"]
+    when = _minute(cursor.read_until) if cursor.read_until else "never read"
+    lines = [f"{source.slug}: read until {when}" if cursor.read_until else f"{source.slug}: {when}"]
+    lines += [f"  not read from {_minute(gap.start)} to {_minute(gap.until)}: {gap.reason}" for gap in cursor.gaps]
+    return lines
+
+
+def _minute(value: datetime.datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M")
 
 
 def _pending_or_named(store: Store) -> list[pending.Item]:
@@ -469,6 +508,9 @@ def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[So
                 "refused": source.refused,
                 "read_until": iso(cursor.read_until),
                 "outgoing_until": iso(cursor.outgoing_until),
+                "gaps": [
+                    {"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps
+                ],
             }
             for source, cursor in rows
         ],
@@ -481,6 +523,10 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     """Moves the cursors of one or more sources forward to the same times; a time earlier than the one
     a cursor holds leaves it where it is. A source the list does not name moves none of them. With
     ``--show`` the radar follows, so a sweep ends in one call that cannot show the sources unread."""
+    if arguments.gap is not None or arguments.gap_done is not None:
+        return _source_gap(arguments, context)
+    if arguments.reason is not None:
+        raise UsageError("--reason goes with --gap")
     if arguments.failed is not None:
         if arguments.until is not None or arguments.outgoing_until is not None or arguments.more:
             raise UsageError("--failed goes alone: a source that could not be read moves no time")
@@ -504,6 +550,33 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     for name, stayed in moved:
         for line in stayed:
             print(f"m2b: {name}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr)
+    if arguments.show:
+        return radar_view(arguments, context)
+    return 0
+
+
+def _source_gap(arguments: argparse.Namespace, context: Context) -> int:
+    """Keeps a window a reading could not read beside a source's cursor, or removes the one read again."""
+    others = (arguments.until, arguments.outgoing_until, arguments.failed)
+    if any(value is not None for value in others) or arguments.more or (arguments.gap and arguments.gap_done):
+        raise UsageError("--gap and --gap-done each go alone, for one source: a window moves no time")
+    if len(arguments.source) != 1:
+        raise UsageError("--gap and --gap-done name one source")
+    window = arguments.gap or arguments.gap_done
+    option = "--gap" if arguments.gap is not None else "--gap-done"
+    start, until = (_time(value, option) for value in window)
+    store = _store(context)
+    require_store_writable(store)
+    sources = Sources(store)
+    try:
+        if arguments.gap is not None:
+            sources.gap(arguments.source[0], start, until, arguments.reason or "")
+        else:
+            sources.gap_done(arguments.source[0], start, until)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
     if arguments.show:
         return radar_view(arguments, context)
     return 0

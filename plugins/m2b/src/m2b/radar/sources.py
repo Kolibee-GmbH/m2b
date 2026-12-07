@@ -15,6 +15,14 @@ read until today. Both only move forward. Beside them ``more``, how many items t
 the next one, and ``failed``, why the last attempt could not read the source; the driver of a sweep
 reads both to know whether another run is needed.
 
+A window a reading could not read (a search that returned fewer messages than there were, a part a
+tool could not open) is kept beside the cursor as a gap, ``gaps``: its start, its end and why. It
+stays until that window is read again or the owner dismisses it (``m2b radar checked --gap-done``,
+the same two times); a reading of another window, or the cursor moving on, leaves it.
+
+A source whose section says ``Off: yes`` is kept with its text and not read: it is ``refused``,
+with ``turned off`` as the reason, so a sweep leaves it and its tools.
+
 Four sources need no list: the sessions, the tasks and the pull requests, which code reads, and the
 captures of the inbox, from which the filing adds with `m2b radar add --capture`.
 
@@ -36,6 +44,7 @@ which is why every tool is named and none comes by a pattern.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import json
 import re
@@ -53,6 +62,8 @@ BUILT_IN = ("session", "tasks", "github", "capture")
 
 _HEADING = re.compile(r"## +(?P<name>\S.*?)\s*\Z")
 _NO_OUTGOING = re.compile(r"\s*outgoing\s*:\s*none\s*\Z", re.IGNORECASE)
+_OFF = re.compile(r"\s*off\s*:\s*yes\s*\Z", re.IGNORECASE)
+TURNED_OFF = "turned off"
 _TOOLS_LINE = re.compile(r"\s*tools\s*:(?P<names>.*)\Z", re.IGNORECASE)
 _TOOL_NAME_PARTS = re.compile(r"[\s,`'\"]+")
 # A connector's tool as Claude Code names it: mcp__<server>__<tool>.
@@ -82,6 +93,17 @@ class Source:
     # The tools its line ``Tools:`` names, and why the source is not read where one of them is refused.
     tools: tuple[str, ...] = ()
     refused: str | None = None
+    # ``Off: yes``: kept and not read; ``refused`` then says ``turned off``.
+    off: bool = False
+
+
+@dataclass(frozen=True)
+class Gap:
+    """A window of a source a reading could not read, and why."""
+
+    start: datetime.datetime
+    until: datetime.datetime
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -92,6 +114,7 @@ class Cursor:
     # attempt could not read the source at all, which a later reading clears.
     more: int = 0
     failed: str | None = None
+    gaps: tuple[Gap, ...] = ()
 
 
 def slug(name: str) -> str:
@@ -117,7 +140,9 @@ def parse_sources(text: str) -> tuple[list[Source], list[str]]:
         body = "\n".join(lines).strip()
         outgoing = not any(_NO_OUTGOING.match(line) for line in lines)
         tools = _tools_named(lines)
-        sources.append(Source(key, name, body, outgoing, tools, tools_refusal(tools)))
+        off = any(_OFF.match(line) for line in lines)
+        refused = TURNED_OFF if off else tools_refusal(tools)
+        sources.append(Source(key, name, body, outgoing, tools, refused, off))
 
     for line in text.split("\n"):
         heading = _HEADING.match(line.rstrip("\r"))
@@ -248,6 +273,7 @@ class Sources:
             _time(data.get("outgoing_until"), path),
             more if isinstance(more, int) and more > 0 else 0,
             failed if isinstance(failed, str) and failed else None,
+            _gaps(data.get("gaps"), path),
         )
 
     def check(
@@ -265,7 +291,7 @@ class Sources:
         outgoing = before.outgoing_until
         if outgoing_until is not None:
             outgoing = _later(before.outgoing_until, outgoing_until, "outgoing_until", stayed)
-        after = Cursor(read_until, outgoing, more)
+        after = Cursor(read_until, outgoing, more, None, before.gaps)
         self._write(source_slug, after)
         return after, stayed
 
@@ -273,7 +299,36 @@ class Sources:
         """Notes why a listed source could not be read; its times stay where they were."""
         self.require_listed(source_slug)
         before = self.cursor(source_slug)
-        after = Cursor(before.read_until, before.outgoing_until, before.more, " ".join(reason.split()) or "no reason")
+        reason = " ".join(reason.split()) or "no reason"
+        after = Cursor(before.read_until, before.outgoing_until, before.more, reason, before.gaps)
+        self._write(source_slug, after)
+        return after
+
+    def gap(self, source_slug: str, start: datetime.datetime, until: datetime.datetime, reason: str) -> Cursor:
+        """Keeps a window a reading could not read beside the cursor, once; the times stay."""
+        self.require_listed(source_slug)
+        if until <= start:
+            raise ValueError("a gap's start is before its end")
+        reason = " ".join(reason.split())
+        if not reason:
+            raise ValueError("a gap says why with --reason")
+        before = self.cursor(source_slug)
+        kept = [gap for gap in before.gaps if (gap.start, gap.until) != (start, until)]
+        after = dataclasses.replace(before, gaps=(*kept, Gap(start, until, reason)))
+        self._write(source_slug, after)
+        return after
+
+    def gap_done(self, source_slug: str, start: datetime.datetime, until: datetime.datetime) -> Cursor:
+        """Removes the gap of exactly this window: it was read again, or the owner dismisses it."""
+        self.require_listed(source_slug)
+        before = self.cursor(source_slug)
+        after = dataclasses.replace(
+            before, gaps=tuple(gap for gap in before.gaps if (gap.start, gap.until) != (start, until))
+        )
+        if after.gaps == before.gaps:
+            raise ValueError(
+                f"{source_slug} has no gap from {_text(start)} to {_text(until)}; m2b radar names its gaps"
+            )
         self._write(source_slug, after)
         return after
 
@@ -289,6 +344,9 @@ class Sources:
             "outgoing_until": _text(cursor.outgoing_until),
             "more": cursor.more,
             "failed": cursor.failed,
+            "gaps": [
+                {"from": _text(gap.start), "until": _text(gap.until), "reason": gap.reason} for gap in cursor.gaps
+            ],
         }
         try:
             self._store.replace(_cursor_path(source_slug), (json.dumps(payload, indent=2) + "\n").encode("utf-8"))
@@ -339,6 +397,22 @@ def _time(value: object, path: str) -> datetime.datetime | None:
     if parsed is None or parsed.utcoffset() is None:
         raise SourcesError(f"{path} holds {value!r}, not a time with its offset like 2026-11-29T18:00:00+01:00")
     return parsed
+
+
+def _gaps(value: object, path: str) -> tuple[Gap, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise SourcesError(f"{path} holds gaps that are no list")
+    found = []
+    for item in value:
+        if not isinstance(item, dict) or not isinstance(item.get("reason"), str):
+            raise SourcesError(f"{path} holds a gap without its window and reason")
+        start, until = _time(item.get("from"), path), _time(item.get("until"), path)
+        if start is None or until is None:
+            raise SourcesError(f"{path} holds a gap without its window and reason")
+        found.append(Gap(start, until, item["reason"]))
+    return tuple(found)
 
 
 def _text(value: datetime.datetime | None) -> str | None:

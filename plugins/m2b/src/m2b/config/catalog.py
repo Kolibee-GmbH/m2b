@@ -323,6 +323,14 @@ def _of_this_machine() -> tuple[Setting, ...]:
         ),
         _switch(
             MACHINE,
+            "radar.sessions",
+            "Sessions in the radar",
+            "m2b radar lists the Claude Code sessions on this machine that wait on you, a permission prompt or "
+            "a question they ended with, from what the band notes of each. Off: none are listed.",
+            True,
+        ),
+        _switch(
+            MACHINE,
             "radar.add",
             "Sessions add to the radar",
             "A session may add what you promised, what waits on you and what you wait on to the radar by itself, "
@@ -479,6 +487,7 @@ def groups() -> tuple[Group, ...]:
                 (MACHINE, "curation.read_sessions"),
                 (MACHINE, "sessions.propose"),
                 (MACHINE, "radar.github"),
+                (MACHINE, "radar.sessions"),
                 (MACHINE, "radar.add"),
                 (MACHINE, "radar.sweep"),
                 (MACHINE, "radar.keep_sweep_transcripts"),
@@ -577,6 +586,7 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "sessions.propose": _plain(config.sessions.propose),
         "radar.github": _plain(config.radar.github),
         "radar.add": _plain(config.radar.add),
+        "radar.sessions": _plain(config.radar.sessions),
         "radar.keep_sweep_transcripts": _plain(config.radar.keep_sweep_transcripts),
         "radar.sweep": _plain(config.radar.sweep),
         **{

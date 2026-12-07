@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, WAIT, Entry
 from m2b.radar.pulls import PullRequest
 from m2b.radar.sessions import SessionRecord
-from m2b.radar.sources import Cursor, Source
+from m2b.radar.sources import TURNED_OFF, Cursor, Source
 
 # A listed source whose cursor is older than this many days is named as not read.
 STALE_DAYS = 3
@@ -93,7 +93,8 @@ def _not_checked(entry: Entry, sources: list[Source], cursors: dict[str, Cursor]
     unread: list[str] = []
     for source in sources:
         outgoing_until = cursors.get(source.slug, Cursor()).outgoing_until
-        if source.outgoing and (outgoing_until is None or outgoing_until <= entry.at):
+        # A source turned off is not read, so it cannot hold an answer that would be looked for.
+        if source.outgoing and not source.off and (outgoing_until is None or outgoing_until <= entry.at):
             unread.append(source.slug)
     return tuple(unread)
 
@@ -105,7 +106,9 @@ def _not_read(sources: list[Source] | None, cursors: dict[str, Cursor], today: d
     found: list[NotRead] = []
     for source in sources:
         read_until = cursors.get(source.slug, Cursor()).read_until
-        if read_until is None:
+        if source.off:
+            found.append(NotRead(source.slug, TURNED_OFF))
+        elif read_until is None:
             found.append(NotRead(source.slug, NEVER_CHECKED))
         elif read_until.date() <= stale:
             found.append(NotRead(source.slug, f"not checked since {read_until.date().isoformat()}"))
