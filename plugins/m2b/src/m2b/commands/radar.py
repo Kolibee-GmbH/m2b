@@ -9,6 +9,7 @@ import sys
 from pathlib import Path, PurePath
 from typing import Any
 
+from m2b import proposals
 from m2b.commands import Context, ProblemError, UsageError
 from m2b.commands.backends import configured_store, configured_tasks
 from m2b.commands.output import iso, print_json
@@ -17,10 +18,12 @@ from m2b.commands.times import parse_day
 from m2b.config.errors import ConfigError
 from m2b.config.machine import load_machine_config
 from m2b.config.store_settings import require_store_writable
+from m2b.glean import COMMITMENT
 from m2b.handed_in import form_problem
-from m2b.notes.frontmatter import KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
+from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
+from m2b.proposals import ProposalsError
 from m2b.radar import entries, from_session, pulls, sessions, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
 from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
@@ -491,12 +494,31 @@ def _from_capture(store: Store, name: str, arguments: argparse.Namespace) -> tup
         raise UsageError(f"{relative} has no frontmatter; it is no capture")
     if fields.get(KIND) == KIND_WORKLOG:
         raise UsageError("a worklog note gives no entry: a program wrote it, the owner said none of it")
+    if _is_a_kept_commitment(store, fields.get(FROM_PROPOSAL)):
+        raise UsageError(
+            "a capture of a kept commitment gives no entry: harvest put on the radar the commitments that"
+            " name another side, and this one names nobody; file it as without the radar"
+        )
     if entries.normalized(arguments.quote) not in entries.normalized(note.body):
         raise UsageError(f"the quote does not stand in {name}; copy the words as the capture holds them")
     created = read_created(fields)
     if created is None or not created.has_offset:
         raise UsageError(f"{relative} has no created time with its offset; run m2b ingest normalize first")
     return CAPTURE_SOURCE, created.value
+
+
+def _is_a_kept_commitment(store: Store, proposal: str | None) -> bool:
+    """Whether a capture's ``from_proposal`` names a kept commitment. Harvest files a kept commitment
+    that names another side on the radar itself and writes one that names nobody as a capture, the
+    owner's own plan as often as a promise: filed again it would be a promise to "someone" after all.
+    A kept agreement or fact is no such capture, and its who-owes-whom the filing may put on the radar."""
+    if not proposal:
+        return False
+    try:
+        kept = proposals.load(store).entries.get(proposal)
+    except (StoreError, ConfigError, ProposalsError) as error:
+        raise ProblemError(f"{proposals.PROPOSALS_FILE} cannot be read: {error}") from error
+    return kept is not None and kept.kind == COMMITMENT
 
 
 def radar_close(arguments: argparse.Namespace, context: Context) -> int:

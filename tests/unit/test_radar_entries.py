@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import Any
 
-from m2b import cli
+from m2b import cli, proposals
 from test_commands import CommandTest
 
 ACME = "### Acme Ltd (Acme, Kim Lee)\n- Kim Lee leads Acme's IT (kim-lee.md)\n"
@@ -220,16 +221,19 @@ class AddTest(RadarCommandTest):
 
 
 CAPTURE_NAME = "20261128T081500Z-cli-a1b2.md"
+KEPT_AT = datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc)
 CAPTURE_WORDS = "Kim Lee still owes us the signed test plan; she said it comes by Wednesday."
 
 
 class FromACaptureTest(RadarCommandTest):
     """``--capture``: the filing of the inbox adds an entry from what a capture says, in code checked."""
 
-    def capture(self, body: str = CAPTURE_WORDS, kind: str | None = None, name: str = CAPTURE_NAME) -> None:
+    def capture(
+        self, body: str = CAPTURE_WORDS, kind: str | None = None, name: str = CAPTURE_NAME, fields: str = ""
+    ) -> None:
         folder = self.store_root / "inbox"
         folder.mkdir(exist_ok=True)
-        extra = f"kind: {kind}\n" if kind else ""
+        extra = (f"kind: {kind}\n" if kind else "") + fields
         (folder / name).write_text(
             f"---\ncreated: 2026-11-28T09:15:00+01:00\nsource: cli\n{extra}---\n{body}\n", encoding="utf-8"
         )
@@ -308,6 +312,33 @@ class FromACaptureTest(RadarCommandTest):
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn("worklog", err)
         self.assertEqual(self.files(), [])
+
+    def kept(self, kind: str) -> None:
+        """A capture harvest wrote from a kept proposal of ``kind``, and that proposal in the store."""
+        key = "0123456789ab"
+        day = datetime.date(2026, 11, 28)
+        entry = proposals.Entry(kind, "Kim Lee's signed test plan", "comes by Wednesday", day, "kept", KEPT_AT)
+        proposals.save(self.store, proposals.Proposals({key: entry}))
+        self.capture(fields=f"source: proposal\nfrom_proposal: {key}\n")
+
+    def test_a_capture_harvest_wrote_from_a_kept_commitment_gives_no_entry(self) -> None:
+        """Covers: B356"""
+        self.kept("commitment")
+
+        code, _, err = self.from_capture()
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("as without the radar", err)
+        self.assertEqual(self.files(), [])
+
+    def test_a_capture_of_a_kept_agreement_still_gives_its_entry(self) -> None:
+        """Covers: B356"""
+        self.kept("agreement")
+
+        code, _, err = self.from_capture()
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(self.files()), 1)
 
     def test_a_capture_that_is_not_in_the_inbox_gives_no_entry(self) -> None:
         """Covers: B346"""
