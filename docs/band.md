@@ -643,6 +643,13 @@ title is a link to the pull request on GitHub: a click opens it, in a terminal t
 (in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
 address after the title.
 
+What a sweep found and could not file stands after the lists under `Waits for your yes`: the person
+and what it is about, with `keep` and `drop`, and below it the source and when the message was
+written, its words in quotes and why it waits. `keep` files it as a confirmed entry, `drop` removes
+it, each after five seconds of `[ undo ] keeping` or `dropping`, as your own press; refused, the row
+stays and says why. One kept for what looks like a credential near it reads `A message, not kept`,
+with where and when and only `drop`: look at the message in its source.
+
 While sessions do not add to the radar (`radar.add` is off) or `radar/sources.md` names no source,
 a part `How the radar fills` stands above the lists. `on` turns `radar.add` on, as the same press in
 the settings does: after five seconds of `[ undo ] turning on`, and only in the terminal, VS Code and

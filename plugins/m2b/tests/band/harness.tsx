@@ -344,7 +344,10 @@ export class FakeM2b {
   /** How `m2b radar from-session` ends. */
   radarAnswer: ProcessRunResult = ok('added promise-5bcc220552a6\n')
   /** What `m2b radar --json` answers: the topics with their three lists, and the sources not read. */
-  radarView: { topics: Record<string, unknown>[]; not_read: { source: string; reason: string }[] } = { topics: [], not_read: [] }
+  radarView: { topics: Record<string, unknown>[]; not_read: { source: string; reason: string }[]; pending?: Record<string, unknown>[] } = {
+    topics: [],
+    not_read: [],
+  }
   /** When set, `m2b radar --json` prints this in place of its answer, whatever its shape. */
   radarViewPrints: string | null = null
   /** When set, `m2b radar --json` fails with this as its message. */
@@ -353,6 +356,10 @@ export class FakeM2b {
   radarCloseFails: string | null = null
   /** What `m2b radar close` was handed: its arguments and the variables, one entry per call. */
   readonly radarCloses: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** What `m2b radar pending keep` and `drop` were handed: their arguments and the variables, one entry per call. */
+  readonly radarPendings: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b radar pending keep` and `drop` fail with this as their message, and nothing changes. */
+  radarPendingFails: string | null = null
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -510,6 +517,14 @@ export class FakeM2b {
     if (args[0] === 'radar' && args[1] === 'close') {
       this.radarCloses.push({ args: [...args], env })
       return this.radarCloseFails === null ? this.closeOnRadar(args[2] ?? '') : fail(this.radarCloseFails)
+    }
+    if (args[0] === 'radar' && args[1] === 'pending' && (args[2] === 'keep' || args[2] === 'drop')) {
+      this.radarPendings.push({ args: [...args], env })
+      if (this.radarPendingFails !== null) {
+        return fail(this.radarPendingFails)
+      }
+      this.radarView.pending = (this.radarView.pending ?? []).filter(item => item['id'] !== args[3])
+      return ok(args[2] === 'keep' ? 'kept promise-9a8b7c6d5e4f\n' : `dropped ${args[3]}\n`)
     }
     if (args[0] === 'radar' && args[1] === 'from-session') {
       this.radarCalls.push({ stdin: stdin ?? '', env })

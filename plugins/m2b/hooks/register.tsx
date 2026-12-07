@@ -19,6 +19,7 @@ import type {
   EditCopy,
   FolderSwitch,
   PaneView,
+  RadarPending,
 } from '../types'
 import { bandLine, bandRow, belowPrompt, hintRow, standsBelow, topicsGiven } from './band'
 import type { BandModel } from './band'
@@ -199,8 +200,11 @@ import {
   heldRadar,
   isOpenOn,
   noteDoing as noteRadarDoing,
+  notePendingRefusal,
   noteRadarTool,
   noteRefusal as noteRadarRefusal,
+  pendingKey,
+  pendingLine,
   noteSourcesAsked,
   noteTurnOnRefusal,
   openClosing,
@@ -214,7 +218,7 @@ import {
   takeOutcome,
   TURN_ON_KEY,
 } from './radar-tab'
-import type { RadarActions, RadarRow, SourcesAsked } from './radar-tab'
+import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -1033,6 +1037,8 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       noteRadarDoing(id, null)
       await drawRadar($, opening)
     },
+    keep: async row => answerPending($, opening, row, 'keep'),
+    drop: async row => answerPending($, opening, row, 'drop'),
     turnOn: async surface => {
       // Asked again of the press itself: the view can be drawn on several surfaces at once.
       // One change of the machine config at a time from this pane: a press on a value in the
@@ -1083,6 +1089,35 @@ function radarTurnOnOf($: EngineInterface, opening: string): PressWrite {
     await readRadarFor($, opening)
     return true
   }
+}
+
+/**
+ * A press on `keep` or `drop` of an item a sweep could not file: five seconds of undo, then
+ * `m2b radar pending keep|drop <id>` as the owner's own press. Written, the tab reads the radar
+ * again; refused, the row stays and says why.
+ */
+async function answerPending($: EngineInterface, opening: string, row: PendingRow, verb: RadarPending): Promise<void> {
+  const key = pendingKey(row.id)
+  notePendingRefusal(opening, row.id, verb, null)
+  noteRadarDoing(key, { words: verb === 'keep' ? 'keeping' : 'dropping', line: pendingLine(row) })
+  const write: PressWrite = async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['radar', 'pending', verb, row.id], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    noteRadarDoing(key, null)
+    if (refused !== null) {
+      notePendingRefusal(opening, row.id, verb, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    await readRadarFor($, opening)
+    return true
+  }
+  await press($, radarPressKey(key), verb, write, undoKey(key))
 }
 
 /** The write of a close: the entry is looked up again first, since another session may have closed it meanwhile. */

@@ -1,6 +1,6 @@
 import type { ElementTable, EngineInterface, ResolveInput } from 'claude-code'
 
-import type { BandPress, PaneView } from '../types'
+import type { BandPress, PaneView, RadarPending } from '../types'
 import { button, part, pressLine, said, styleOf, under } from './look'
 import type { ButtonSpec } from './look'
 import { runM2b } from './m2b'
@@ -15,7 +15,9 @@ import { isRadarAddOn } from './tools'
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
  * are listed where they belong and have no button: they are no entries, and what ends them is the
- * session or GitHub.
+ * session or GitHub. What a sweep found and could not file waits in a part of its own, with `keep`,
+ * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
+ * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
  *
  * Who and what are this module's alone, for the opening that read them, and dropped the moment the
  * pane turns away, as the titles of the tab `Tasks` are: the session's state is one every plugin can
@@ -41,9 +43,22 @@ const GROUPS: readonly { group: SaidGroup; title: string }[] = [
 
 export type RadarList = 'promise' | 'ask' | 'wait'
 
+/**
+ * An item a sweep could not file: who and what, where and when it was written, its words and why it
+ * waits. Who, what and the words are null for one kept for a credential near it.
+ */
+export type PendingRow = { id: string; who: string | null; text: string | null; where: string; words: string | null; why: string }
+
 export type RadarLook =
   | { state: 'reading' }
-  | { state: 'read'; lists: Record<RadarList, RadarRow[]>; notRead: string[]; isAddOn: boolean; hasSources: boolean }
+  | {
+      state: 'read'
+      lists: Record<RadarList, RadarRow[]>
+      pending: PendingRow[]
+      notRead: string[]
+      isAddOn: boolean
+      hasSources: boolean
+    }
   | { state: 'failed'; error: string }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
@@ -182,6 +197,16 @@ export function noteRefusal(opening: string, id: string, reason: string | null):
   }
 }
 
+/** Notes what `m2b radar pending keep` or `drop` refused on the item `id`, for the opening `opening` names alone. */
+export function notePendingRefusal(opening: string, id: string, verb: RadarPending, reason: string | null): void {
+  noteRefusal(opening, pendingKey(id), reason === null ? null : `${verb} it: ${reason}`)
+}
+
+/** What the presses, the line a press writes and a refusal of the item `id` are held under. */
+export function pendingKey(id: string): string {
+  return `pending:${id}`
+}
+
 /** The key under which the presses hold a press on the entry `id`: its id names no person. */
 export function radarPressKey(id: string): string {
   return `radar:${id}`
@@ -196,6 +221,7 @@ const NOTHING_OPEN = 'Nothing open on the radar.'
 // The one part where no list can be named; a part never bears the name of its tab.
 const OPEN = 'Open'
 const NOT_READ = 'Not read'
+const PENDING_TITLE = 'Waits for your yes'
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
@@ -280,6 +306,23 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
   return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic, href: linkOf(text(value['url'])) }
 }
 
+/** An item of `pending`, or null where it lacks what every item has. */
+function pendingOf(value: unknown): PendingRow | null {
+  if (!isFields(value)) {
+    return null
+  }
+  const id = text(value['id'])
+  const source = text(value['source'])
+  const at = text(value['at'])
+  const why = text(value['why'])
+  if (id === null || source === null || at === null || why === null) {
+    return null
+  }
+  // The time as the message gave it, to the minute: the offset is the sender's, not news to the owner.
+  const where = `${source} · ${at.slice(0, 16).replace('T', ' ')}`
+  return { id, who: text(value['who']), text: text(value['text']), where, words: text(value['words']), why }
+}
+
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
 function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarRow[] | null {
   if (!Array.isArray(value)) {
@@ -330,6 +373,10 @@ export function parseRadar(answer: string, isAddOn = true): RadarLook {
     more.ask.push(...(found.sessions ?? []), ...(found.review ?? []))
     more.wait.push(...(found.authored ?? []))
   }
+  const pendingItems = parsed['pending'] === undefined ? [] : Array.isArray(parsed['pending']) ? parsed['pending'].map(pendingOf) : [null]
+  if (pendingItems.some(item => item === null)) {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
   const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
   const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
   // A list that names no source is said where the tab offers to set it up, not again among the sources not read.
@@ -341,6 +388,7 @@ export function parseRadar(answer: string, isAddOn = true): RadarLook {
   return {
     state: 'read',
     lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
+    pending: pendingItems as PendingRow[],
     notRead,
     isAddOn,
     hasSources,
@@ -361,6 +409,9 @@ export type RadarActions = {
   cancel: (id: string) => Promise<void>
   close: (row: Extract<RadarRow, { kind: 'entry' }>, value: string) => Promise<void>
   undo: (id: string) => Promise<void>
+  /** `keep` and `drop` on an item a sweep could not file, after the undo window; `undo` takes `pendingKey(id)`. */
+  keep: (row: PendingRow) => Promise<void>
+  drop: (row: PendingRow) => Promise<void>
   /** `on`: turns `radar.add` on after the undo window, where `surface` is one it is turned on from. */
   turnOn: (surface: string) => Promise<void>
   undoTurnOn: () => Promise<void>
@@ -559,6 +610,58 @@ function entryRow(
   )
 }
 
+/** The title of an item a sweep could not file: who and what, or that the message was not kept. */
+export function pendingLine(row: PendingRow): string {
+  return row.who === null || row.text === null ? 'A message, not kept' : `${plainLine(row.who)}: ${plainLine(row.text)}`
+}
+
+/**
+ * One item a sweep could not file: who and what with `keep` and `drop`, where and when, the words and
+ * why below in the quiet color; one without words has `drop` alone. A press waits and writes as `close`
+ * does, and what the core refused stands below the row until the next press there.
+ */
+function pendingRow($: EngineInterface, e: ResolveInput, row: PendingRow, pressed: BandPress | undefined, actions: RadarActions) {
+  const ui = $.ui.resolve(e)
+  const { Box, Text } = ui
+  const key = pendingKey(row.id)
+  // The press outlives this module's note of it when the pane turns away and back: its action names the verb.
+  const what = doing.get(key) ?? { words: pressed?.action === 'keep' ? 'keeping' : 'dropping', line: pendingLine(row) }
+  if (pressed?.phase === 'writing') {
+    return <Box key={`radar:${key}`}>{said(ui, `${what.words}: ${plainLine(what.line)}`, 'quiet')}</Box>
+  }
+  if (pressed?.phase === 'waiting') {
+    return (
+      <Box key={`radar:${key}`} flexDirection="column">
+        {pressLine(ui, [{ key: undoKey(key), label: 'undo', kind: 'default', onPress: () => actions.undo(key) }], what.words)}
+        <Text wrap="wrap">{plainLine(what.line)}</Text>
+      </Box>
+    )
+  }
+  const buttons: ButtonSpec[] = [
+    ...(row.words === null ? [] : [{ key: `keep:${row.id}`, label: 'keep', kind: 'accent' as const, onPress: () => void actions.keep(row) }]),
+    { key: `drop:${row.id}`, label: 'drop', kind: 'quiet', onPress: () => void actions.drop(row) },
+  ]
+  const refusal = refusals.get(key)
+  return (
+    <Box key={`radar:${key}`} flexDirection="column">
+      <Box flexDirection="row" columnGap={1}>
+        <Text {...styleOf('strong')} wrap="wrap">
+          {pendingLine(row)}
+        </Text>
+        {buttons.map(spec => (
+          <Box key={spec.key} flexShrink={0}>
+            {button(ui, spec)}
+          </Box>
+        ))}
+      </Box>
+      {under(ui, plainLine(row.where), 'quiet', `where:${key}`)}
+      {row.words !== null && under(ui, `"${plainLine(row.words)}"`, 'quiet', `words:${key}`)}
+      {under(ui, plainLine(row.why), 'quiet', `why:${key}`)}
+      {refusal !== undefined && under(ui, `m2b could not ${plainLine(refusal)}`, 'trouble')}
+    </Box>
+  )
+}
+
 /** A list's rows: its entries first, then each group of rows that only say under a line naming the group. */
 function listBody(
   $: EngineInterface,
@@ -605,7 +708,17 @@ export function radarPane(
             listBody($, e, look.lists[list], presses, actions, columns),
           ),
         )
-  const above = fills === null ? parts : [fills, ...parts]
+  const pendingPart =
+    look.pending.length === 0
+      ? []
+      : [
+          part(
+            ui,
+            { key: 'radar:pending', title: PENDING_TITLE, waits: false, columns },
+            look.pending.map(row => pendingRow($, e, row, presses[radarPressKey(pendingKey(row.id))], actions)),
+          ),
+        ]
+  const above = [...(fills === null ? [] : [fills]), ...parts, ...pendingPart]
   if (look.notRead.length === 0) {
     return above
   }

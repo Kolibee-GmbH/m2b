@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
 import { FakeM2b, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 
 const PANE = 'm2b'
@@ -493,7 +493,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [], isAddOn: true, hasSources: true })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], notRead: [], isAddOn: true, hasSources: true })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -501,4 +501,99 @@ test('who and what are dropped the moment the pane turns away, to any other view
     expect(holdsRadar()).toBe(false)
     expect(heldRadar('p1')).toEqual({ state: 'reading' })
   }
+})
+
+const SLIDES_ITEM = '0a1b2c3d4e5f'
+const LOCKED_ITEM = '6a7b8c9d0e1f'
+
+/** A radar with nothing open and two items a sweep could not file: one with its words, one with a credential near it. */
+function aPendingRadar(): FakeM2b {
+  const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
+  fake.radarView = {
+    topics: [],
+    not_read: [],
+    pending: [
+      {
+        id: SLIDES_ITEM, kind: 'promise', who: 'Kim Lee', text: 'The slides', source: 'mail', at: '2030-03-02T14:02:00+01:00',
+        words: "I'll have the slides to you by Monday", topic: null, due: null, follow_up: null,
+        why: "the words stand only in Claude's answer in the sweep", found: '2030-03-02T15:00:00+01:00',
+      },
+      {
+        id: LOCKED_ITEM, kind: null, who: null, text: null, source: 'chat', at: '2030-03-02T16:00:00+01:00',
+        words: null, topic: null, due: null, follow_up: null,
+        why: 'the message held what looks like a credential; only where and when it was written is kept', found: '2030-03-02T17:00:00+01:00',
+      },
+    ],
+  }
+  return fake
+}
+
+test('what a sweep could not file waits under its own part: who and what, where and when, the words and why, with keep and drop; one with a credential near it with drop alone', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, `radar:pending:${SLIDES_ITEM}`)).toEqual([
+    'Kim Lee: The slides [keep] [drop]',
+    'mail · 2030-03-02 14:02',
+    '"I\'ll have the slides to you by Monday"',
+    "the words stand only in Claude's answer in the sweep",
+  ])
+  expect(await linesAt(ui, `radar:pending:${LOCKED_ITEM}`)).toEqual([
+    'A message, not kept [drop]',
+    'chat · 2030-03-02 16:00',
+    'the message held what looks like a credential; only where and when it was written is kept',
+  ])
+  expect(await viewButtons(ui)).toEqual([`keep:${SLIDES_ITEM}`, `drop:${SLIDES_ITEM}`, `drop:${LOCKED_ITEM}`])
+  await ui.unmount()
+})
+
+test('keep and drop write after five seconds of undo, as the owner, and the tab reads the radar again', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: `keep:${SLIDES_ITEM}` })
+  expect(await linesAt(ui, `radar:pending:${SLIDES_ITEM}`)).toEqual(['[undo] keeping', 'Kim Lee: The slides'])
+  await clock.advance(UNDO_MS + 1)
+  await ui.press({ key: `drop:${LOCKED_ITEM}` })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.radarPendings).toEqual([
+    { args: ['radar', 'pending', 'keep', SLIDES_ITEM], env: { CLAUDECODE: '' } },
+    { args: ['radar', 'pending', 'drop', LOCKED_ITEM], env: { CLAUDECODE: '' } },
+  ])
+  expect(await linesAt(ui, 'part:radar:pending')).toBeNull()
+  await ui.unmount()
+})
+
+test('undo writes nothing; an answer the core refuses leaves the row and says why below it', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: `drop:${SLIDES_ITEM}` })
+  await ui.press({ key: `undo:pending:${SLIDES_ITEM}` })
+  await clock.advance(10_000)
+  expect(fake.radarPendings).toEqual([])
+
+  fake.radarPendingFails = 'the store is not writable on this machine'
+  await ui.press({ key: `keep:${SLIDES_ITEM}` })
+  await clock.advance(UNDO_MS + 1)
+
+  expect((await linesAt(ui, `radar:pending:${SLIDES_ITEM}`))?.at(-1)).toBe(
+    'm2b could not keep it: the store is not writable on this machine',
+  )
+  await ui.unmount()
+})
+
+test('an answer without pending reads as none waiting; a pending of another shape is could not read', () => {
+  // Covers: B367
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [] }))
+  expect(none.state === 'read' ? none.pending : null).toEqual([])
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: [{ id: 'x' }] })).state).toBe('failed')
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: 'none' })).state).toBe('failed')
 })

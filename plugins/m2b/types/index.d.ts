@@ -109,6 +109,9 @@ export type RadarClose = 'close'
 /** A press in the tab `Radar` that turns `radar.add` on for this machine, as a press on its value in the settings does. */
 export type RadarTurnOn = 'turn on'
 
+/** A press in the tab `Radar` that keeps or drops an item a sweep could not file. Who, what and its words are never in a press. */
+export type RadarPending = 'keep' | 'drop'
+
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
 export type NoteDay = 'none' | 'today' | 'tomorrow' | 'week'
 
@@ -126,7 +129,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarPending
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number

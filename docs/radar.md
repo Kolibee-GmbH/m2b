@@ -124,7 +124,7 @@ past it; until then it says which were not, as `not checked whether you answered
   credential near it keeps only its source and time, so you can look at the message there.
   `m2b radar pending keep <id>` files it as a `confirmed` entry with its words, `drop <id>` removes
   it; either way the same item found again does not come back. `m2b radar` counts them below the
-  lists.
+  lists, and the tab `Radar` shows them under `Waits for your yes` with `keep` and `drop`.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It
