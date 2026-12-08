@@ -5,7 +5,7 @@ import { button, part, pressLine, said, styleOf, under } from './look'
 import type { ButtonSpec, PartSpec, Tone } from './look'
 import { m2bHome, runM2b } from './m2b'
 import { dayInWords, ownersOffsetAt } from './moment'
-import { plainLine } from './plain-text'
+import { plainLine, withoutHidden } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
 import { isRadarAddOn, isRadarSweepDaily } from './tools'
@@ -162,7 +162,7 @@ export function noteRadarTool(offered: boolean): void {
 // What the last press on `on`, `daily` or `set up sources` came to, said below its line until the next press there.
 let turnOnRefusal: string | null = null
 let sweepRefusal: string | null = null
-let lastSourcesAsk: SourcesAsked | null = null
+let lastSourcesAsk: PromptFillOutcome | null = null
 // What the core refused on the last press on `sweep`; and, where a sweep was started from this
 // opening, the number of the last read begun before it, until a read begun after it says how it stands.
 let sweepStartRefusal: string | null = null
@@ -181,6 +181,8 @@ let ownSession: string | null = null
 // last jump to a session, said below that session's row.
 let goingToSession: string | null = null
 let lastGoneToSession: { session: string; gone: Gone } | null = null
+// What became of the last press on `ask`, said below that entry until the next press on one.
+let lastAsk: { id: string; asked: PromptFillOutcome } | null = null
 
 /** The number of a read of the radar about to begin, for `fillRadar` to tell reads begun before a start from those after it. */
 export function beginRead(): number {
@@ -204,6 +206,7 @@ export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT, sess
   lastGone = null
   goingToSession = null
   lastGoneToSession = null
+  lastAsk = null
 }
 
 /**
@@ -249,7 +252,8 @@ export function holdsRadar(): boolean {
     cockpit.folder !== null ||
     ownSession !== null ||
     goingToSession !== null ||
-    lastGoneToSession !== null
+    lastGoneToSession !== null ||
+    lastAsk !== null
   )
 }
 
@@ -270,6 +274,7 @@ export function forgetRadarUnless(view: PaneView | null): void {
     ownSession = null
     goingToSession = null
     lastGoneToSession = null
+    lastAsk = null
   }
 }
 
@@ -352,8 +357,15 @@ export function isSweeping(look: Extract<RadarLook, { state: 'read' }>): boolean
   return (look.asOf === null && look.sweep?.isRunning === true) || sweepStartedAfterRead !== null
 }
 
+/** Notes what became of a press on `ask` on the entry `id`, said below it, for the opening `opening` names alone. */
+export function noteEntryAsked(opening: string, id: string, asked: PromptFillOutcome): void {
+  if (held !== null && held.press === opening) {
+    lastAsk = { id, asked }
+  }
+}
+
 /** Notes what became of a press on `set up sources`, said below its line, for the opening `opening` names alone. */
-export function noteSourcesAsked(opening: string, asked: SourcesAsked): void {
+export function noteSourcesAsked(opening: string, asked: PromptFillOutcome): void {
   if (held !== null && held.press === opening) {
     lastSourcesAsk = asked
   }
@@ -856,6 +868,8 @@ export type RadarActions = {
   go: () => Promise<void>
   /** `go` on a waiting session's row: focuses the herdr pane it runs in at once, writing nothing. */
   goToSession: (session: string) => Promise<void>
+  /** `ask` on an entry: puts it in the prompt box, after what the owner typed, for a question about it. */
+  ask: (row: Extract<RadarRow, { kind: 'entry' }>, list: RadarList) => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
@@ -916,7 +930,8 @@ export const SOURCES_REQUEST = [
 ].join(' ')
 
 /** What became of a press on `set up sources`: the line said below it, and whether the request is in the prompt box. */
-export type SourcesAsked = { line: string; isFilled: boolean }
+/** What became of a press that puts text in the prompt box: the line said below it, and whether the box took it. */
+export type PromptFillOutcome = { line: string; isFilled: boolean }
 
 const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
 
@@ -924,15 +939,65 @@ const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
  * What the line below `set up sources` says once the request is in the prompt box, or why it is
  * not. Where no app answered, the text may have landed all the same, so the line says that.
  */
-export function sourcesAsked(isFilled: boolean, refusal: string | undefined): SourcesAsked {
+export function sourcesAsked(isFilled: boolean, refusal: string | undefined): PromptFillOutcome {
   if (isFilled) {
     return { line: 'In your prompt, after what you had typed: send it, and the session writes the list with you.', isFilled }
   }
   if (refusal === 'unanswered') {
     return { line: `No app answered: the request may be in your prompt. If it is not, ${ASK_A_SESSION.toLowerCase()}`, isFilled }
   }
-  const why = refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
-  return { line: `m2b could not put it in your prompt: ${why}. ${ASK_A_SESSION}`, isFilled }
+  return { line: `m2b could not put it in your prompt: ${notFilled(refusal)}. ${ASK_A_SESSION}`, isFilled }
+}
+
+/** Why the prompt box took nothing, in words, from the cause Claude Code gives. */
+function notFilled(refusal: string | undefined): string {
+  return refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
+}
+
+/**
+ * What the line below an entry says once `ask` put it in the prompt box, or why it did not. Claude
+ * Code gives a plugin no call that hands the keys to the prompt box: they are the person's to move,
+ * so the line names the key that does (Escape, which also closes the pane where it opened over the chat).
+ */
+export function entryAsked(isFilled: boolean, refusal: string | undefined): PromptFillOutcome {
+  if (isFilled) {
+    return { line: 'In your prompt, after what you had typed: Escape takes you there to write your question.', isFilled }
+  }
+  if (refusal === 'unanswered') {
+    return { line: 'No app answered: the entry may be in your prompt.', isFilled }
+  }
+  return { line: `m2b could not put it in your prompt: ${notFilled(refusal)}.`, isFilled }
+}
+
+// As much of a part of an entry as `ask` puts in the prompt: a runaway text would fill the box.
+const ASK_PART_MAX = 300
+
+/**
+ * A part of an entry as `ask` puts it in the owner's own prompt: one plain line without the
+ * characters that draw nothing, which a mail can carry and a model reads all the same, cut at
+ * `ASK_PART_MAX`. Who, what, topic and source come from sweeps that read other people's mail.
+ */
+function promptPart(text: string): string {
+  const line = withoutHidden(plainLine(text)).trim()
+  return line.length > ASK_PART_MAX ? `${line.slice(0, ASK_PART_MAX - 1)}…` : line
+}
+
+/** How the prompt names an entry of each list: from the owner's side, as he would say it. */
+const ASKED_AS: Record<RadarList, (who: string) => string> = {
+  promise: who => `I promised ${who}`,
+  ask: who => `${who} waits on me`,
+  wait: who => `I wait on ${who}`,
+}
+
+/**
+ * What `ask` puts in the prompt box: the entry's id, who and what, its day, topic and source, each
+ * as one plain line, and that `m2b radar --json` holds the rest, the command the radar skill answers from. Never the words it was found
+ * in: they can be someone else's, and come to the session only as data it reads itself.
+ */
+export function askText(row: Extract<RadarRow, { kind: 'entry' }>, list: RadarList): string {
+  const origin = promptPart(originOf(row))
+  const entry = `${ASKED_AS[list](promptPart(row.who))}: ${promptPart(row.text)}${origin === '' ? '' : ` (${origin})`}`
+  return `About the entry ${promptPart(row.id)} of my m2b radar, ${entry}. \`m2b radar --json\` holds it with the words it was found in. My question: `
 }
 
 /**
@@ -1099,6 +1164,7 @@ function entryRow(
   $: EngineInterface,
   e: ResolveInput,
   row: Extract<RadarRow, { kind: 'entry' }>,
+  list: RadarList,
   pressed: BandPress | undefined,
   actions: RadarActions,
   columns: number,
@@ -1121,14 +1187,19 @@ function entryRow(
   const toggle: ButtonSpec = isClosing
     ? { key: `cancel:${row.id}`, label: 'cancel', kind: 'quiet', onPress: () => void actions.cancel(row.id) }
     : { key: `close:${row.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.open(row.id) }
+  const ask: ButtonSpec = { key: askKey(row.id), label: 'ask', kind: 'quiet', onPress: () => void actions.ask(row, list) }
   const refusal = refusals.get(row.id)
+  const asked = lastAsk?.id === row.id ? lastAsk.asked : null
   return (
     <Box key={`radar:${row.id}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1}>
         <Text {...styleOf('strong')} wrap="wrap">
           {entryLine(row)}
         </Text>
-        <Box flexShrink={0}>{button(ui, toggle)}</Box>
+        <Box flexShrink={0} flexDirection="row" columnGap={1}>
+          {button(ui, ask)}
+          {button(ui, toggle)}
+        </Box>
       </Box>
       {originLine(ui, row.id, row)}
       {isClosing && closing !== null && (
@@ -1142,9 +1213,15 @@ function entryRow(
           onSubmit={value => void actions.close(row, value)}
         />
       )}
+      {asked !== null && under(ui, asked.line, asked.isFilled ? 'quiet' : 'trouble', `asked:${row.id}`)}
       {refusal !== undefined && under(ui, `m2b could not close it: ${plainLine(refusal)}`, 'trouble')}
     </Box>
   )
+}
+
+/** The key of `ask` on the entry `id`. */
+export function askKey(id: string): string {
+  return `ask:${id}`
 }
 
 /** The title of an item a sweep could not file: who and what, or that the message was not kept. */
@@ -1222,6 +1299,7 @@ function dayLine(ui: Pick<ElementTable, 'Box' | 'Text'>, line: DayLine) {
 function listBody(
   $: EngineInterface,
   e: ResolveInput,
+  list: RadarList,
   rows: readonly RadarRow[],
   presses: Record<string, BandPress>,
   actions: RadarActions,
@@ -1229,7 +1307,7 @@ function listBody(
 ) {
   const ui = $.ui.resolve(e)
   const { Box } = ui
-  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns)] : []))
+  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, list, presses[radarPressKey(row.id)], actions, columns)] : []))
   const groups = GROUPS.flatMap(({ group, title }) => {
     const ofGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [row] : []))
     const older = ofGroup.filter(row => row.isOlder).length
@@ -1393,7 +1471,7 @@ export function radarPane(
   const parts =
     shown.length === 0
       ? [framed({ key: 'radar', title: OPEN, waits: false }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
-      : shown.map(({ list, title }) => framed({ key: `radar:${list}`, title, waits: false }, listBody($, e, look.lists[list], presses, actions, columns)))
+      : shown.map(({ list, title }) => framed({ key: `radar:${list}`, title, waits: false }, listBody($, e, list, look.lists[list], presses, actions, columns)))
   const notRead =
     look.notRead.length === 0
       ? []

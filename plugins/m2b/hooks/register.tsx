@@ -208,6 +208,9 @@ import {
   pendingKey,
   pendingLine,
   noteSourcesAsked,
+  noteEntryAsked,
+  askText,
+  entryAsked,
   noteTurnOnRefusal,
   openClosing,
   OUTCOME_FIELD,
@@ -236,7 +239,7 @@ import {
   noteGone,
   noteGoneToSession,
 } from './radar-tab'
-import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
+import type { PendingRow, RadarActions, RadarRow, PromptFillOutcome } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -1215,18 +1218,35 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       noteGoneToSession(opening, session, await goToSession($, session))
       await drawRadar($, opening)
     },
-    setUpSources: async () => {
-      let asked: SourcesAsked
-      try {
-        // After what the owner may have typed in the box, which `replace` would throw away unseen.
-        const filled = await $.prompt.fill({ text: SOURCES_REQUEST, mode: 'append' })
-        asked = sourcesAsked(filled.isFilled, filled.refusal)
-      } catch {
-        asked = sourcesAsked(false, undefined)
-      }
-      noteSourcesAsked(opening, asked)
+    ask: async (row, list) => {
+      noteEntryAsked(opening, row.id, await fillAfterTyped($, askText(row, list), entryAsked))
       await drawRadar($, opening)
     },
+    setUpSources: async () => {
+      noteSourcesAsked(opening, await fillAfterTyped($, SOURCES_REQUEST, sourcesAsked))
+      await drawRadar($, opening)
+    },
+  }
+}
+
+/**
+ * Puts `text` in the prompt box after what the owner typed, which `replace` would throw away unseen,
+ * on a line of its own where the box holds text that does not end in a blank, so the two do not run
+ * together; `outcome` says what became of it.
+ */
+async function fillAfterTyped(
+  $: EngineInterface,
+  text: string,
+  outcome: (isFilled: boolean, refusal: string | undefined) => PromptFillOutcome,
+): Promise<PromptFillOutcome> {
+  try {
+    const typed = (await $.prompt.read()).text
+    const gap = typed === '' || /\s$/.test(typed) ? '' : '\n'
+    const filled = await $.prompt.fill({ text: `${gap}${text}`, mode: 'append' })
+    return outcome(filled.isFilled, filled.refusal)
+  } catch {
+    // A refused call says nothing of the box: the text may have landed all the same.
+    return outcome(false, 'unanswered')
   }
 }
 

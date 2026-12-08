@@ -659,7 +659,7 @@ and `You wait on`. A part with nothing in it is left out, and under `Not read` c
 sources that were not read and why. A pull request nobody touched for 30 days is no row of its
 own: one line below the others says how many there are. Each row is its title
 in bold and below it, indented and in the quiet color, where it comes from. An entry is the person
-and what it is about, with `close`, and below it its day (`due 2030-03-08`, `follow up
+and what it is about, with `ask` and `close`, and below it its day (`due 2030-03-08`, `follow up
 2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull
 request that waits on your review stand under `Waits on you`, your own pull requests under `You
 wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:

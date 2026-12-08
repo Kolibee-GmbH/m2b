@@ -321,6 +321,8 @@ export class FakeM2b {
   toastFails = false
   /** Whether the prompt box takes no text `prompt.fill` hands it. A hook cannot name the cause: Claude Code strips it. */
   fillTakesNothing = false
+  // What the owner typed in the prompt box before a press fills it; `$.prompt.read` answers it.
+  promptTyped = ''
   /** What a reading of the sessions proposed; null as a core that does not know proposals answers. */
   proposals: FakeProposal[] | null = []
   /** How many proposals sessions handed in wait for a run; null as a core from before the count, which leaves it out. */
@@ -1260,6 +1262,7 @@ export async function start(
   const toasts: string[] = []
   const fills: string[] = []
   const fillModes: (string | undefined)[] = []
+  on('prompt.read', () => ({ value: { text: fake.promptTyped, cursor: fake.promptTyped.length } }))
   on('prompt.fill', (_, e) => {
     if (fake.fillTakesNothing) {
       return { isFilled: false }
