@@ -208,7 +208,7 @@ pane's input sees it ([SECURITY.md](../SECURITY.md#what-you-type-into-the-pane))
 ([Noting without the model](#noting-without-the-model)) and four parts below that. (`/m2b` alone is not this command: Claude Code runs the skill
 `/m2b:m2b` for it, which asks the model what m2b is.)
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Radar, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
 
 As text, another session:
 
@@ -584,10 +584,10 @@ click may not reach it: `open` in the band shows the pane with its buttons.
 ### The tabs
 
 One row of tabs stands above every view of the pane, always in this order: `Overview`, the view
-the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Radar`; `Facts`; `Settings`. The tab of the
+the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Cockpit`; `Facts`; `Settings`. The tab of the
 view you look at is drawn in the accent, and a press on it reads that view again, the open tasks
 or the facts as they are now; every other turns the pane to its view. While the pane holds the
-keyboard, each of the seven has a letter as its key, its first but for `Radar`: `o`, `p`, `r`, `t`, `a`, `f`, `s`. A letter
+keyboard, each of the seven has its first letter as its key: `o`, `p`, `r`, `t`, `c`, `f`, `s`. A letter
 typed into a field of the pane is typed there and turns nothing; no other tab and no other
 button has a letter. A topic's
 lines, a fact's file, a note a current item rests on, the hits of a search and the settings of
@@ -630,7 +630,7 @@ as long as the tab is shown, and never in the session's state, which other plugi
 
 ### What you promised, what waits on you
 
-The tab `Radar` shows the radar, read with `m2b radar --json --day` the moment you turn the
+The tab `Cockpit` shows the radar, read with `m2b radar --json --day` the moment you turn the
 pane to it. Until that read comes, which waits on `gh`, the task list and the calendar, it shows
 the answer m2b kept from the last one, led by `as of 09:12 · reading the radar…`; where the read
 fails, those lines stay and say why. First comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due

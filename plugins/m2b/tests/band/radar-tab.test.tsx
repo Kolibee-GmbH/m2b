@@ -71,7 +71,7 @@ async function radarView($: Engine, columns = 80) {
     presentation: { isFullscreen: false, columns: 100 },
   })
   const ui = await $.ui.mount({ ...pane(PANE, columns), surface: 'terminal' })
-  await pressTab(ui, 'radar')
+  await pressTab(ui, 'cockpit')
   return ui
 }
 
@@ -492,7 +492,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'review' },
     { kind: 'tasks', press: 'p1', drawn: 0 },
     { kind: 'facts', press: 'p1', drawn: 0 },
-    { kind: 'radar', press: 'p2', drawn: 0 },
+    { kind: 'cockpit', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
     fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, sweep: null, asOf: null, readFailed: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
@@ -888,7 +888,7 @@ async function radarViewWhileReading($: Engine) {
     presentation: { isFullscreen: false, columns: 100 },
   })
   const ui = await $.ui.mount({ ...pane(PANE, 80), surface: 'terminal' })
-  const opened = pressTab(ui, 'radar')
+  const opened = pressTab(ui, 'cockpit')
   return { ui, opened }
 }
 
@@ -980,7 +980,7 @@ test('undo starts no sweep, and a press that waits is taken back when the pane t
   await clock.advance(UNDO_MS + 1)
   expect(fake.radarSweeps).toEqual([])
 
-  await pressTab(ui, 'radar')
+  await pressTab(ui, 'cockpit')
   fake.radarSweepFails = 'radar/sources.md names no source a sweep can read'
   await ui.press({ key: SWEEP })
   await clock.advance(UNDO_MS + 1)
@@ -1063,5 +1063,17 @@ test("a kept answer that saw a sweep running says no sweeping on its own: it may
   const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
   await clock.advance(SWEEP_LOOK_MS * 2)
   expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
+  await ui.unmount()
+})
+
+test('the tab is Cockpit, with c as its key, between Tasks and Facts', async ($, on) => {
+  // Covers: B388
+  const fake = aRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  const tabs = (await ui.findAll({ type: 'Button' })).filter(button => typeof button.props['hotkey'] === 'string')
+  expect(tabs.map(button => button.props['hotkey'])).toEqual(['o', 'p', 'r', 't', 'c', 'f', 's'])
+  expect(await linesAt(ui, 'part:radar:promise')).not.toBeNull()
   await ui.unmount()
 })

@@ -674,7 +674,7 @@ class SetupSkillTest(unittest.TestCase):
         text = self.skill.read_text(encoding="utf-8")
         by_hand = text.split("## 5. ", 1)[1].split("\n## ", 1)[0]
 
-        self.assertIn("`Radar`", by_hand)
+        self.assertIn("`Cockpit`", by_hand)
         for button in ("`on`", "`set up sources`", "`radar.add`"):
             self.assertIn(button, by_hand)
         for line in text.splitlines():

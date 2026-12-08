@@ -43,7 +43,7 @@ m2b radar edit <id> --due YYYY-MM-DD
 says is done, call the tool `mcp__m2b__radar` with `action: close`, its `id`, `outcome` in one line
 and `evidence`: the user's words in this conversation that say it is done, copied as they stand.
 `m2b radar close` is refused inside Claude Code. Where this session has no tool `mcp__m2b__radar`
-(`radar.add` is off), close nothing yourself: say that they close it in the m2b pane's tab `Radar`,
+(`radar.add` is off), close nothing yourself: say that they close it in the m2b pane's tab `Cockpit`,
 or with `m2b radar close <id> --outcome "..."` in a terminal of their own. Then say what changed, and
 nothing else.
 

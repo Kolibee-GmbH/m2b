@@ -189,7 +189,7 @@ const TITLE = { color: 'remember', weight: 'bold' }
 const BOLD = { weight: 'bold' }
 
 /** The six tabs that stay, as drawn above a view beside them: each a button. */
-const SIX_ASIDE: readonly ShownTab[] = (['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings'] as const).map(id => ({
+const SIX_ASIDE: readonly ShownTab[] = (['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings'] as const).map(id => ({
   label: id.charAt(0).toUpperCase() + id.slice(1),
   key: `tab:${id}:in:aside`,
 }))
@@ -765,7 +765,7 @@ test('the tab Facts above a source reads the facts anew and leaves nothing of th
   await ui.unmount()
 })
 
-for (const to of ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings', 'back'] as const) {
+for (const to of ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings', 'back'] as const) {
   test(`an answer for a source that comes after ${to === 'back' ? "the fact file's tab" : `the tab ${to}`} was pressed is dropped, and draws nothing of it`, async ($, on) => {
     // Covers: B232
     const fake = danaWorld()

@@ -807,7 +807,7 @@ async function turnByTab($: EngineInterface, to: TabId): Promise<void> {
     await showTasks($, focusKey)
     return
   }
-  if (to === 'radar') {
+  if (to === 'cockpit') {
     await showRadar($, focusKey)
     return
   }
@@ -845,7 +845,7 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTopicUnless(view, topicBehind(view))
   forgetSettingsUnless(view)
   forgetTasksUnless(view)
-  if (view?.kind !== 'radar') {
+  if (view?.kind !== 'cockpit') {
     // As the settings take back a press on a value: away from the tab, nobody could take it back.
     for (const key of TAB_PRESS_KEYS) {
       await takeBack($, key)
@@ -995,7 +995,7 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
 }
 
 /**
- * Turns the pane to the tab `Radar` and reads the radar as the store holds it now. The first lines
+ * Turns the pane to the tab `Cockpit` and reads the radar as the store holds it now. The first lines
  * are the answer the core kept last, with when it was read, and the fresh read replaces them: it
  * waits on `gh`, the task list and the calendar. As a task's title, who and what are kept by the
  * module that draws them, for this opening alone.
@@ -1007,7 +1007,7 @@ async function showRadar($: EngineInterface, focusKey: string | null): Promise<v
   if (kept !== null) {
     fillRadar(opening, kept)
   }
-  await asDialog($, { kind: 'radar', press: opening, drawn: 0 })
+  await asDialog($, { kind: 'cockpit', press: opening, drawn: 0 })
   const focusMoved = focusInPane($, focusKey)
   await readRadarFor($, opening)
   await focusMoved
@@ -1058,7 +1058,7 @@ function followSweep($: EngineInterface, opening: string): void {
 
 async function drawRadar($: EngineInterface, opening: string): Promise<void> {
   await update($, paneViewAtom, view =>
-    view !== null && view.kind === 'radar' && view.press === opening ? { ...view, drawn: view.drawn + 1 } : view,
+    view !== null && view.kind === 'cockpit' && view.press === opening ? { ...view, drawn: view.drawn + 1 } : view,
   )
 }
 
@@ -1606,7 +1606,7 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
       await focusInPane($, backTabKey('settings'))
     },
     choose: async (at, place, surface) => {
-      // A press on `on` or `daily` in the tab `Radar` writes the same file: one change at a time.
+      // A press on `on` or `daily` in the tab `Cockpit` writes the same file: one change at a time.
       const pressed = await read($, pressesAtom)
       if (MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
         return
@@ -1658,7 +1658,7 @@ async function viewOfPane(
       return searchPane($, e, view.search, bodyColumns)
     case 'tasks':
       return tasksPane($, e, heldTasks(view.press), presses, taskActions($, view.press), bodyColumns)
-    case 'radar':
+    case 'cockpit':
       return radarPane($, e, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
     case 'facts':
       return factsPane($, e, factsOf(view.press), factsActions($, view.press), bodyColumns, await $.clock.now())
@@ -2664,7 +2664,7 @@ export const register: Register = on => {
     await carryPressesOver($)
     // A reload of the mod took the lines of a topic, the values of the settings, the open tasks, the
     // radar and the facts with the old module: the pane starts over.
-    if (['topic', 'settings', 'tasks', 'radar', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
+    if (['topic', 'settings', 'tasks', 'cockpit', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
       await turnTo($, null)
     }
     loadedVersion = await readLoadedVersion($)

@@ -12,7 +12,7 @@ sweep run the tool puts it here instead:
 
 Each item is one file ``radar/pending/<id>.json``; its id is the first twelve hex characters of a
 hash of its source, its time and its words (for a credential, its source and time alone), so the
-same message found again is the same item. The owner answers in the radar tab or with
+same message found again is the same item. The owner answers in the tab `Cockpit` or with
 ``m2b radar pending keep`` and ``drop``: ``keep`` files the entry as ``confirmed``, with the words
 as its quote; ``drop`` removes it. Either way ``<id>.answered`` stays, a line with the answer and
 its time and nothing the message said, so an item the owner answered never comes back.

@@ -515,7 +515,7 @@ test('the seventh tab bears the file name without .md, cut to 20 characters, and
     { label: 'Proposals', key: 'tab:proposals:in:aside' },
     { label: 'Review', key: 'tab:review:in:aside' },
     { label: 'Tasks', key: 'tab:tasks:in:aside' },
-    { label: 'Radar', key: 'tab:radar:in:aside' },
+    { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
     { label: 'Facts', key: 'tab:facts:in:aside' },
     { label: 'Settings', key: 'tab:settings:in:aside' },
     { label: 'dana', key: 'tab:fact:shown' },

@@ -103,19 +103,19 @@ export type EditCopy = 'keep the edit' | 'discard'
 /** A press in the tab `Tasks` that changes a task of the owner's: a new title, or a new day. */
 export type TaskChange = 'rename' | 'redate'
 
-/** A press in the tab `Radar` that closes an entry with the words typed in its field `outcome`. The words are never in a press. */
+/** A press in the tab `Cockpit` that closes an entry with the words typed in its field `outcome`. The words are never in a press. */
 export type RadarClose = 'close'
 
-/** A press in the tab `Radar` that turns `radar.add` on for this machine, as a press on its value in the settings does. */
+/** A press in the tab `Cockpit` that turns `radar.add` on for this machine, as a press on its value in the settings does. */
 export type RadarTurnOn = 'turn on'
 
-/** A press in the tab `Radar` that sets `radar.sweep` to `daily` for this machine, as a press on its value in the settings does. */
+/** A press in the tab `Cockpit` that sets `radar.sweep` to `daily` for this machine, as a press on its value in the settings does. */
 export type RadarSweepDaily = 'set daily'
 
-/** A press in the tab `Radar` that starts a sweep of the owner's sources in the background, as `m2b radar sweep --detach` does. */
+/** A press in the tab `Cockpit` that starts a sweep of the owner's sources in the background, as `m2b radar sweep --detach` does. */
 export type RadarSweep = 'sweep'
 
-/** A press in the tab `Radar` that keeps or drops an item a sweep could not file. Who, what and its words are never in a press. */
+/** A press in the tab `Cockpit` that keeps or drops an item a sweep could not file. Who, what and its words are never in a press. */
 export type RadarPending = 'keep' | 'drop'
 
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
@@ -231,7 +231,7 @@ export type PaneView =
   | { kind: 'proposals' }
   | { kind: 'topic'; press: string; isRead: boolean }
   | { kind: 'tasks'; press: string; drawn: number }
-  | { kind: 'radar'; press: string; drawn: number }
+  | { kind: 'cockpit'; press: string; drawn: number }
   | { kind: 'facts'; press: string; drawn: number }
   | { kind: 'fact'; press: string; drawn: number }
   | { kind: 'source'; press: string; from: string | null; drawn: number }

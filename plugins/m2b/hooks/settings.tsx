@@ -181,7 +181,7 @@ export function forgetSettingsUnless(view: PaneView | null): void {
   }
 }
 
-/** Whether a press on a value waits or is being written: the tab `Radar`, which writes `radar.add`, waits for it. */
+/** Whether a press on a value waits or is being written: the tab `Cockpit`, which writes `radar.add`, waits for it. */
 export function holdsChange(): boolean {
   return change !== null
 }

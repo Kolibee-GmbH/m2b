@@ -42,7 +42,7 @@ comes into the sessions of that topic. The file format is in
 - **You add it** in a terminal: `m2b radar add --kind promise --who "Kim Lee" --text "The
   workshop slides" --quote "I'll have the slides to you by the 12th" --source chat --at
   2026-12-05T10:00:00+01:00 --due 2026-12-12` ([commands](commands.md#the-radar)).
-- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Radar`, in the settings
+- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Cockpit`, in the settings
   or in [configuration](configuration.md)): a session that starts after that gets the tool
   `mcp__m2b__radar`, the one you are in does not, and Claude adds an entry
   on words that stand in the session, what you typed or pasted or what a tool read, never on
@@ -69,7 +69,7 @@ comes into the sessions of that topic. The file format is in
 
 `radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
 how a session reads it with its own tools, where your sent messages are, and what is noise. A
-session writes it with you: `set up sources` in the tab `Radar` puts the request in your prompt, and
+session writes it with you: `set up sources` in the tab `Cockpit` puts the request in your prompt, and
 `m2b radar sources --json` names the file under `file`. The session names the connectors it has for
 mail, chat and code hosts, proposes a source for each, shows you the list and writes it on your yes,
 then offers a first sweep (`m2b radar sweep --detach`) and a daily one (`radar.sweep` `daily`, also
@@ -114,7 +114,7 @@ them out.
 
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
 new. A source never read is read from 30 days back; where that is more than one run reads, the
-runs that follow catch up, and the tab `Radar` shows how far each source is (`read until …, 12 more to
+runs that follow catch up, and the tab `Cockpit` shows how far each source is (`read until …, 12 more to
 read`). A long mail is read in its new part, above its quoted history, at most 20,000 characters, and
 the sweep says which message it cut. `m2b radar` names each source with that time, and below it each window a sweep could not read
 (a search that returned fewer messages than there were), with why, until a later sweep reads it or
@@ -122,7 +122,7 @@ you dismiss it with `m2b radar checked <source> --gap-done <from> <until>`. A li
 source turns it off: it is kept, not read, and named `turned off`. `m2b settings set
 radar.sources.<source> false` writes that line and `true` removes it, and the pane's settings have
 each source with on and off under **Radar sources**; `radar.sessions` and `radar.github` turn the
-built-in waiting sessions and pull requests off. The tab `Radar` shows each source with its time
+built-in waiting sessions and pull requests off. The tab `Cockpit` shows each source with its time
 and its windows not read. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
 named under the lists, with why.
@@ -133,7 +133,7 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Radar` in the m2b pane, with the day on top (events, tasks due, follow-ups due), how
+- The tab `Cockpit` in the m2b pane, with the day on top (events, tasks due, follow-ups due), how
   far each source was read with `sweep` below, `close` on each entry and a link to each pull
   request; pull requests nobody touched for 30 days are one line ([the band](band.md)). It shows
   the last answer at once, `as of` the time it was read, and replaces it when its own read comes;
@@ -145,7 +145,7 @@ past it; until then it says which were not, as `not checked whether you answered
   credential near it keeps only its source and time, so you can look at the message there.
   `m2b radar pending keep <id>` files it as a `confirmed` entry with its words, `drop <id>` removes
   it; either way the same item found again does not come back. `m2b radar` counts them below the
-  lists, and the tab `Radar` shows them under `Waits for your yes` with `keep` and `drop`.
+  lists, and the tab `Cockpit` shows them under `Waits for your yes` with `keep` and `drop`.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It

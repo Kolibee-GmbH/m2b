@@ -11,8 +11,9 @@ import { pressTurnsSessionSwitchOn } from './settings'
 import { isRadarAddOn, isRadarSweepDaily } from './tools'
 
 /*
- * The tab "Radar": what the owner promised, what waits on him and what he waits on, as `m2b radar
- * --json` answers at the moment the tab is turned to, in three parts. An entry has `close` after
+ * The tab "Cockpit", which draws the radar: the day, the sources, and what the owner promised, what
+ * waits on him and what he waits on, as `m2b radar --json --day` answers at the moment the tab is
+ * turned to, the last three in three parts. An entry has `close` after
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
  * are listed where they belong and have no button: they are no entries, and what ends them is the
@@ -210,7 +211,7 @@ export function holdsRadar(): boolean {
 }
 
 export function forgetRadarUnless(view: PaneView | null): void {
-  if (held !== null && !(view !== null && view.kind === 'radar' && view.press === held.press)) {
+  if (held !== null && !(view !== null && view.kind === 'cockpit' && view.press === held.press)) {
     held = null
     refusals.clear()
     closing = null
