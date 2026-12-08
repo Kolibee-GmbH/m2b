@@ -133,7 +133,7 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Cockpit` in the m2b pane, led by `Your Cockpit` with `go` to the session in
+- The tab `Cockpit` in the m2b pane ([the Cockpit](cockpit.md)), led by `Your Cockpit` with `go` to the session in
   `cockpit.folder` where one is set (inside herdr; `/cockpit` does the same from any session), then the day (events, tasks due, follow-ups due), how
   far each source was read with `sweep` below, `close` on each entry and a link to each pull
   request; pull requests nobody touched for 30 days are one line ([the band](band.md)). It shows

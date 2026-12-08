@@ -73,7 +73,7 @@ test('go runs m2b cockpit go and says below it what came of the jump: quiet wher
   await ui.press({ key: GO })
   await clock.advance(1)
 
-  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json', '--via', 'tab']])
   expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE, 'Went to the Cockpit.'])
   expect((await lookOf(ui, 'Went to the Cockpit.'))?.color).toBe(styleOf('quiet').color)
 
@@ -101,7 +101,7 @@ test('one press at a time: while a jump runs the line says so and a second press
   expect(await buttonsAt(ui, COCKPIT)).toEqual([])
   await clock.advance(4_000)
 
-  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json', '--via', 'tab']])
   expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE, 'Went to the Cockpit.'])
   await ui.unmount()
 })
@@ -223,7 +223,7 @@ test('/cockpit runs m2b cockpit go at once, even mid-turn, and answers with what
 
   const answer = await typed($)
 
-  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json', '--via', 'command']])
   expect(answer.text).toBe('Went to the Cockpit.')
 
   fake.cockpitGo = { state: 'not_set', message: 'No Cockpit folder is set: m2b config set cockpit.folder <folder>', folder: null, pane: null }
@@ -239,7 +239,7 @@ test('/cockpit takes no question yet: text after it is not sent anywhere, and th
 
   const answer = await typed($, 'what did Dana say?')
 
-  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json', '--via', 'command']])
   expect(answer.text).toBe('Went to the Cockpit. /cockpit takes no question yet: ask it there.')
 })
 
@@ -267,8 +267,8 @@ async function openedByItself($: Engine, clock: { advance: (ms: number) => Promi
   return { band, ui }
 }
 
-test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, without the keyboard', async ($, on) => {
-  // Covers: B394
+test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, without the keyboard, and counts no visit', async ($, on) => {
+  // Covers: B394, B397
   on('session.cwd', () => ({ value: `${FOLDER}/` }))
   const fake = aRadar('~/Cockpit')
   const { clock, opened } = await start($, on, fake)
@@ -277,6 +277,8 @@ test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, w
 
   expect(opened).toEqual([{ id: PANE, title: 'm2b' }])
   expect(await shownTab(ui)).toBe('cockpit')
+  // No visit of the owner's: the core is not asked to count the tab opened.
+  expect(fake.calls.filter(call => call[0] === 'radar').map(call => call.includes('--opened'))).toEqual([false])
   expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
   await ui.unmount()
   await band.unmount()

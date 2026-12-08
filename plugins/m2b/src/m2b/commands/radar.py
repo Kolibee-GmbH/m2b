@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePath
 from typing import Any
 
-from m2b import launcher, proposals
+from m2b import cockpit_counts, launcher, proposals
 from m2b.calendar.base import CalendarError, CalendarNotConfigured, local_midnight
 from m2b.commands import Context, ProblemError, UsageError
 from m2b.commands.backends import (
@@ -170,6 +170,9 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         print_json(answer)
         if arguments.day and not arguments.topic:
             cockpit.keep(context.machine, answer, datetime.datetime.now(datetime.timezone.utc))
+            # The tab asks with --opened once an opening, not for the reads that follow while it stays.
+            if arguments.opened:
+                cockpit_counts.write_event(context.machine, cockpit_counts.OPENED, datetime.datetime.now())
         return 0
     if not shown.topics:
         print("Nothing open on the radar.")

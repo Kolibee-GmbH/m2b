@@ -88,7 +88,7 @@ test('the tab draws the three lists from m2b radar --json: each row its title, t
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day']])
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day', '--opened']])
   expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer [close]', 'due 2030-03-08 · Acme portal · chat'])
   expect(await linesAt(ui, 'part:radar:ask')).toEqual([
     'Waits on you',
@@ -804,7 +804,7 @@ test('the day stands first: events, the tasks due and the follow-ups due; then t
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day']])
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day', '--opened']])
   expect((await shownParts(ui)).map(part => part.key)).toEqual([
     'radar:today',
     'radar:source-state',
@@ -964,6 +964,23 @@ test('sweep below the sources starts a sweep after the undo window; while it run
   const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
   await clock.advance(SWEEP_LOOK_MS * 3)
   expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
+  await ui.unmount()
+})
+
+test('the first read of an opening asks the core to count the tab opened; the reads that follow while it stays count nothing', async ($, on) => {
+  // Covers: B397
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  await clock.advance(SWEEP_LOOK_MS)
+  await pressTab(ui, 'cockpit')
+
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json')
+  // The opening, the read while the sweep is followed, the next opening.
+  expect(reads.map(call => call.includes('--opened'))).toEqual([true, false, true])
   await ui.unmount()
 })
 

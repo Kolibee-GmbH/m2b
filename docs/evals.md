@@ -13,10 +13,10 @@ yourself.
 
 | | |
 |---|---|
-| Day | 2026-12-07 |
+| Day | 2026-12-08 |
 | m2b | 0.19.0 |
 | Claude Code | 2.1.339 |
-| Model | `claude-sonnet-5-5` |
+| Model | `claude-opus-5-5` |
 | Runs | 102 |
 
 | Case | With m2b | Without m2b |

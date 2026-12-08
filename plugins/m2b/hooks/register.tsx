@@ -1015,7 +1015,9 @@ async function showRadar($: EngineInterface, focusKey: string | null, isDialog =
   const view = { kind: 'cockpit', press: opening, drawn: 0 } as const
   await (isDialog ? asDialog($, view) : turnTo($, view))
   const focusMoved = focusInPane($, focusKey)
-  await readRadarFor($, opening)
+  // Counted as opened only where the owner turned to the tab: a pane that opened by itself on it
+  // in the Cockpit folder is no visit.
+  await readRadarFor($, opening, isDialog)
   await focusMoved
 }
 
@@ -1024,9 +1026,9 @@ async function showRadar($: EngineInterface, focusKey: string | null, isDialog =
  * was left is dropped. A read that fails leaves the kept answer drawn, with why. While a sweep runs,
  * the tab reads again until it ends, so the sources' times move as it reads them.
  */
-async function readRadarFor($: EngineInterface, opening: string): Promise<void> {
+async function readRadarFor($: EngineInterface, opening: string, isOpening = false): Promise<void> {
   const read = beginRead()
-  const fresh = await readRadar($)
+  const fresh = await readRadar($, isOpening)
   const shown = heldRadar(opening)
   const look = fresh.state === 'failed' ? failedOver(shown, fresh.error) : fresh
   if (fillRadar(opening, look, read)) {
@@ -1142,7 +1144,7 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
         return
       }
       await drawRadar($, opening)
-      noteGone(opening, await goToCockpit($))
+      noteGone(opening, await goToCockpit($, 'tab'))
       await drawRadar($, opening)
     },
     setUpSources: async () => {
@@ -2813,7 +2815,7 @@ export const register: Register = on => {
     if (!isCockpitServed || (await isCurationRun($))) {
       return next(e)
     }
-    return { text: cockpitCommandText(await goToCockpit($), e.args) }
+    return { text: cockpitCommandText(await goToCockpit($, 'command'), e.args) }
   })
 
   on('command.run', { command: REVIEW_COMMAND.name }, async ($, e, next) => {

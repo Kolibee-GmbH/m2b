@@ -420,12 +420,18 @@ def _parser() -> argparse.ArgumentParser:
     tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
 
     cockpit = _group(commands, "cockpit", "the session in your Cockpit folder")
-    _command(
+    cockpit_go = _command(
         cockpit,
         "go",
         cockpit_commands.cockpit_go_command,
         "go to the Cockpit through herdr, starting it",
         json_flag=True,
+    )
+    cockpit_go.add_argument(
+        "--via",
+        choices=("tab", "command", "terminal"),
+        default="terminal",
+        help="what asked for the jump, for the counts m2b status shows",
     )
 
     # Named alone, `m2b radar` shows the radar rather than its help: what it is for.
@@ -436,6 +442,9 @@ def _parser() -> argparse.ArgumentParser:
     radar.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
     radar.add_argument(
         "--day", action="store_true", help="with --json: the tasks due, the day's events and the follow-ups due"
+    )
+    radar.add_argument(
+        "--opened", action="store_true", help="with --json --day: count the Cockpit tab opened, for m2b status"
     )
     radar_group = radar.add_subparsers(dest="action")
     radar_list = _command(radar_group, "list", radar_commands.radar_list, "the open entries", json_flag=True)

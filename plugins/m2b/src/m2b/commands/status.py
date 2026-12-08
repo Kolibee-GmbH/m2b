@@ -24,6 +24,7 @@ from typing import Any
 
 from m2b import (
     action_lessons,
+    cockpit_counts,
     fixes,
     handed_in,
     lesson_counts,
@@ -65,11 +66,15 @@ def status_command(arguments: argparse.Namespace, context: Context) -> int:
     # it about a millisecond for Claude Code's files and one read of the distillate.
     folder = project_folder(context.environ)
     answer["session_start"] = start_size.measure(config, context.machine, context.environ, folder)
+    # Only here too: the owner reads the counts when he judges the Cockpit, the band never shows them.
+    answer["cockpit"] = cockpit_counts.last_days(context.machine, datetime.datetime.now().astimezone())
     if arguments.json:
         print_json(answer)
     else:
         _print_text(answer)
         for line in start_size.text_lines(answer["session_start"]):
+            print(line)
+        for line in cockpit_counts.text_lines(answer["cockpit"]):
             print(line)
     return 0
 

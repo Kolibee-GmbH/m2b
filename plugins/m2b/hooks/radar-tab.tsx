@@ -405,8 +405,13 @@ const TODAY_TITLE = 'Today'
 const DAY_COLUMN = '00:00-00:00'.length
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
-export async function readRadar($: EngineInterface): Promise<RadarLook> {
-  const [outcome, machine] = await Promise.all([runM2b($, ['radar', '--json', '--day'], READ_TIMEOUT_MS), machineSide($)])
+/**
+ * Reads the radar for the tab. `isOpening`: the first read of an opening, which the core counts as the
+ * tab opened (`--opened`) for `m2b status`; the reads that follow while the tab stays count nothing.
+ */
+export async function readRadar($: EngineInterface, isOpening = false): Promise<RadarLook> {
+  const args = ['radar', '--json', '--day', ...(isOpening ? ['--opened'] : [])]
+  const [outcome, machine] = await Promise.all([runM2b($, args, READ_TIMEOUT_MS), machineSide($)])
   if (!outcome.ok) {
     return { state: 'failed', error: outcome.error }
   }

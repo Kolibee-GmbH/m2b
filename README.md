@@ -408,6 +408,7 @@ and settings can still change before 1.0, and the [changelog](CHANGELOG.md) says
 | [The curation run](docs/curation.md) | its steps, taking a run back, pausing, a schedule, reading your sessions |
 | [The band](docs/band.md) | its row, the pane, its commands and the tools of the model: note, search and, where you turn it on, handing in a proposal |
 | [The radar](docs/radar.md) | what you promised, what waits on you and what you wait on: how it gets there, its sources, closing an entry |
+| [The Cockpit](docs/cockpit.md) | the tab with your day and your radar, `go` and `/cockpit` to the session you manage your day from, and what m2b counts of it |
 | [Commands](docs/commands.md) | every command, and what to say instead of typing most |
 | [Configuration](docs/configuration.md) | the three files m2b keeps its settings in, and every key |
 | [Store format](docs/store-format.md) | the folder, the file names and the frontmatter |

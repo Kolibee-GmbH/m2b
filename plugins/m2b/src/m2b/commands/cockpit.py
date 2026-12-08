@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 
-from m2b import cockpit_go
+from m2b import cockpit_counts, cockpit_go
 from m2b.commands import Context
 from m2b.commands.output import print_json
 from m2b.config.machine import load_machine_config
@@ -16,6 +17,9 @@ def cockpit_go_command(arguments: argparse.Namespace, context: Context) -> int:
     config = load_machine_config(context.machine)
     went = cockpit_go.go(
         config.cockpit.folder, config.executables.get("herdr", "herdr"), context.environ, context.machine
+    )
+    cockpit_counts.write_event(
+        context.machine, cockpit_counts.GO, datetime.datetime.now(), state=went.state, via=arguments.via
     )
     if arguments.json:
         print_json(went.as_json())

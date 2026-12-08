@@ -30,8 +30,9 @@ const OTHER_SHAPE = 'm2b answered something other than the jump'
 /** What came of a jump: the core's sentence, and whether something stands in the way; or why the core gave none. */
 export type Gone = { kind: 'answered'; message: string; isInTheWay: boolean } | { kind: 'failed'; error: string }
 
-export async function goToCockpit($: EngineInterface): Promise<Gone> {
-  const outcome = await runM2b($, ['cockpit', 'go', '--json'], GO_TIMEOUT_MS)
+/** Jumps; `via` names what asked, the tab's `go` or `/cockpit`, for the counts `m2b status` shows. */
+export async function goToCockpit($: EngineInterface, via: 'tab' | 'command'): Promise<Gone> {
+  const outcome = await runM2b($, ['cockpit', 'go', '--json', '--via', via], GO_TIMEOUT_MS)
   if (!outcome.ok) {
     return { kind: 'failed', error: plainLine(outcome.error) }
   }
