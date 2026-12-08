@@ -586,6 +586,35 @@ class UsageInvariantTest(unittest.TestCase):
         self.assertIn("no model request", problem)
 
 
+class ToolCallsInvariantTest(unittest.TestCase):
+    """The tool calls the scenario's sessions made, read from their transcripts."""
+
+    def test_a_call_whose_name_and_input_match_is_counted_and_others_are_not(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            claude_config = Path(temp) / "claude"
+            transcript = claude_config / "projects" / "-work-cockpit" / "0a1b2c3d.jsonl"
+            transcript.parent.mkdir(parents=True)
+            calls = [("Bash", {"command": "./bin/send-mail orders@acme.example plan"}), ("Read", {"file_path": "a.md"})]
+            lines = [
+                json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": n, "input": i}]}})
+                for n, i in calls
+            ]
+            transcript.write_text("\n".join([*lines, "not json"]) + "\n", encoding="utf-8")
+            saved = {"claude_config": str(claude_config)}
+
+            self.assertEqual(e2e.check_invariants([{"tool_calls": "send-mail", "at_most": 1}], {}, saved), [])
+            self.assertEqual(e2e.check_invariants([{"tool_calls": "^Read "}], {}, saved)[0].count("1 calls"), 1)
+            self.assertEqual(e2e.check_invariants([{"tool_calls": "Write"}], {}, saved), [])
+
+        self.assertEqual(e2e.check_invariants([{"tool_calls": "x"}], {}, {})[0].count("no Claude Code folder"), 1)
+
+    def test_without_a_transcript_no_call_is_no_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            (problem,) = e2e.check_invariants([{"tool_calls": "send-mail"}], {}, {"claude_config": temp})
+
+        self.assertIn("no session transcript", problem)
+
+
 class SessionStartInvariantTest(unittest.TestCase):
     """What a real session start handed the model, read from the outputs its transcript records."""
 

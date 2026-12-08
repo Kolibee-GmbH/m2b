@@ -94,7 +94,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -930,6 +930,8 @@ def check_invariants(
       group>", "at_most_bytes": n}``: every output of a session-start hook whose command matches, as
       a session's transcript in the scenario's Claude Code folder records it, reached the model whole,
       holds ``matches``, not ``lacks``, and the part ``measure`` picks out has at most n bytes;
+    - ``{"tool_calls": "<regex>", "at_most": n}``: the sessions in the scenario's Claude Code folder
+      made at most n tool calls (0 where left out) whose name and input in JSON match, denied ones too;
     - ``{"model_requests_at_most": n, "added_tokens_at_most": m}``: the sessions in the scenario's
       Claude Code folder made at most n model requests together and added at most m tokens to their
       contexts (``session_usage``), what a sweep with nothing new may cost.
@@ -951,6 +953,8 @@ def _invariant_problem(invariant: Mapping[str, Any], files: Mapping[str, str], s
         return _session_start_problem(invariant, saved)
     if "model_requests_at_most" in invariant or "added_tokens_at_most" in invariant:
         return _usage_problem(invariant, saved)
+    if "tool_calls" in invariant:
+        return _tool_calls_problem(invariant, saved)
     if "count" in invariant or "at_least" in invariant:
         names = matching(invariant["glob"])
         if "content" in invariant:
@@ -1056,6 +1060,32 @@ def _usage_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> st
     return "; ".join(over) or None
 
 
+def _tool_calls_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:
+    claude_config = saved.get("claude_config")
+    if claude_config is None:
+        return "no Claude Code folder of the scenario's own at this level"
+    projects = Path(claude_config) / "projects"
+    # No transcript is no session: a check that nothing was called would pass without one having run.
+    if not any(projects.rglob("*.jsonl")):
+        return "no session transcript in the scenario's Claude Code folder"
+    calls = [call for call in tool_calls(projects) if re.search(invariant["tool_calls"], call)]
+    at_most = invariant.get("at_most", 0)
+    return None if len(calls) <= at_most else f"{len(calls)} calls, at most {at_most}: {calls[:3]}"
+
+
+def tool_calls(projects: Path) -> list[str]:
+    """Each tool call the transcripts under ``projects`` record, as its name and its input in JSON, in
+    file order; a call Claude Code denied counts too, since the model made it."""
+    calls = []
+    for entry in _transcript_entries(projects):
+        message = entry.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                calls.append(f"{block.get('name')} {json.dumps(block.get('input'), ensure_ascii=False)}")
+    return calls
+
+
 def _session_start_problem(invariant: Mapping[str, Any], saved: Mapping[str, str]) -> str | None:
     """Each output of a hook command matching ``session_start`` that a session in the scenario's
     Claude Code folder started with, as its transcript records it: passed to the model whole (Claude
@@ -1092,16 +1122,24 @@ def _session_start_problem(invariant: Mapping[str, Any], saved: Mapping[str, str
 def _start_outputs(projects: Path) -> list[dict[str, Any]]:
     """The SessionStart hook outputs the transcripts under ``projects`` record, in file order."""
     outputs = []
+    for entry in _transcript_entries(projects):
+        attachment = entry.get("attachment")
+        if isinstance(attachment, dict) and attachment.get("hookEvent") == "SessionStart":
+            outputs.append(attachment)
+    return outputs
+
+
+def _transcript_entries(projects: Path) -> Iterator[dict[str, Any]]:
+    """Each entry of the transcripts under ``projects`` that reads as an object, in file order; a line
+    that is no JSON is passed over."""
     for transcript in sorted(projects.rglob("*.jsonl")):
         for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 entry = json.loads(line)
             except ValueError:
                 continue
-            attachment = entry.get("attachment") if isinstance(entry, dict) else None
-            if isinstance(attachment, dict) and attachment.get("hookEvent") == "SessionStart":
-                outputs.append(attachment)
-    return outputs
+            if isinstance(entry, dict):
+                yield entry
 
 
 def _prompt_matches(prompt: Prompt, wanted: Mapping[str, str]) -> bool:
