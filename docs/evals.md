@@ -14,15 +14,15 @@ yourself.
 | | |
 |---|---|
 | Day | 2026-12-08 |
-| m2b | 0.19.0 |
+| m2b | 0.20.0 |
 | Claude Code | 2.1.339 |
 | Model | `claude-opus-5-5` |
-| Runs | 102 |
+| Runs | 102, of which 1 ended in an error and count as failed |
 
 | Case | With m2b | Without m2b |
 |---|---|---|
 | `coding` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |
-| `correction` | 1.00 (3 of 3 runs) | 0.58 (0 of 3 runs) |
+| `correction` | 1.00 (3 of 3 runs) | 0.50 (0 of 3 runs) |
 | `details` | 1.00 (3 of 3 runs) | 0.00 (0 of 3 runs) |
 | `no-false-lead` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |
 | `no-invention` | 1.00 (3 of 3 runs) | 1.00 (3 of 3 runs) |
