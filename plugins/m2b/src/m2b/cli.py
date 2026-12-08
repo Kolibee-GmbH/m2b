@@ -28,6 +28,7 @@ from m2b.commands import band as band_commands
 from m2b.commands import calendar as calendar_commands
 from m2b.commands import candidates as candidate_commands
 from m2b.commands import capture as capture_commands
+from m2b.commands import cockpit as cockpit_commands
 from m2b.commands import curate as curate_commands
 from m2b.commands import distillate as distillate_commands
 from m2b.commands import doctor as doctor_command
@@ -417,6 +418,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     tasks_due.add_argument("id")
     tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
+
+    cockpit = _group(commands, "cockpit", "the session in your Cockpit folder")
+    _command(
+        cockpit,
+        "go",
+        cockpit_commands.cockpit_go_command,
+        "go to the Cockpit through herdr, starting it",
+        json_flag=True,
+    )
 
     # Named alone, `m2b radar` shows the radar rather than its help: what it is for.
     radar = commands.add_parser("radar", help="what you promised, what waits on you and what you wait on")

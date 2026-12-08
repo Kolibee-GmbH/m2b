@@ -279,7 +279,12 @@ class CatalogTest(unittest.TestCase):
         by_name = {group.name: group.holds for group in catalog.groups()}
         self.assertEqual(
             by_name["shows"],
-            ((catalog.MACHINE, "band.place"), (catalog.MACHINE, "band.due_tasks"), (catalog.MACHINE, "band.topics")),
+            (
+                (catalog.MACHINE, "band.place"),
+                (catalog.MACHINE, "band.due_tasks"),
+                (catalog.MACHINE, "band.topics"),
+                (catalog.MACHINE, "cockpit.folder"),
+            ),
         )
         self.assertEqual(
             by_name["reads"],

@@ -366,6 +366,15 @@ def _of_this_machine() -> tuple[Setting, ...]:
             "seven days. On: they all stay, to see what a sweep read.",
             False,
         ),
+        _by_command(
+            MACHINE,
+            "cockpit.folder",
+            "Your Cockpit's folder",
+            "The folder where your management session runs. The tab Cockpit leads there with go, and so does "
+            "/cockpit: inside herdr to the session in that folder, started there where none runs. Not set, the "
+            "tab has no row for it.",
+            "m2b config set cockpit.folder <folder>",
+        ),
         *(
             Setting(
                 f"{machine.ADDONS_KEY}.{addon.name}",
@@ -487,7 +496,12 @@ def groups() -> tuple[Group, ...]:
         Group(
             SHOWS,
             "What m2b shows",
-            ((MACHINE, "band.place"), (MACHINE, "band.due_tasks"), (MACHINE, "band.topics")),
+            (
+                (MACHINE, "band.place"),
+                (MACHINE, "band.due_tasks"),
+                (MACHINE, "band.topics"),
+                (MACHINE, "cockpit.folder"),
+            ),
         ),
         Group(
             READS,
@@ -598,6 +612,7 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "radar.sessions": _plain(config.radar.sessions),
         "radar.keep_sweep_transcripts": _plain(config.radar.keep_sweep_transcripts),
         "radar.sweep": _plain(config.radar.sweep),
+        "cockpit.folder": _plain(None if config.cockpit.folder is None else str(config.cockpit.folder)),
         **{
             f"{machine.ADDONS_KEY}.{name}": Shown(None, "on" if addons.is_on(config.addons, name) else "off")
             for name in addons.addon_names()
