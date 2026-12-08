@@ -5,6 +5,43 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.21.0] - 2026-12-08
+
+### Added
+
+- `go` on a session that waits: under `Waits on you` > `Sessions` in the tab `Cockpit`, every
+  session that waits and runs in a herdr pane has `go`, which focuses exactly that pane
+  (`m2b cockpit go --session <id>`), also where two sessions run in the same folder. There is none on
+  the session you are in, and none outside herdr ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+- `ask` on each entry of the Cockpit: a press writes nothing and appends the entry's id, who, what,
+  day, topic and source to the prompt box, after what you typed, as a question to finish. The words
+  the entry was found in never go into the prompt ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+- Lessons that do not work get a next step: the Overview says them in one line
+  (`Lessons: 2 of 7 corrected lately`) with `show`, and the view `Lessons` lists each lesson with how
+  often and when it was corrected and the words of the corrections. `rewrite` asks a session to write
+  a better lesson that replaces it, `drop` removes it after five seconds with undo; the next curation
+  run applies both. A session may replace a lesson only after your `rewrite` of it in the last two
+  days (`m2b lesson rewrite`), and `m2b lesson drop` is refused from a session's shell
+  ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+- `this folder` sets your Cockpit folder to the folder of the session you are in, after five seconds
+  with undo: in the part `How the radar fills` of the tab `Cockpit`, now also outside herdr, and below
+  `Your Cockpit's folder` in the settings. `/m2b:setup` says what the Cockpit is and offers
+  `~/Cockpit`, or a folder you name ([docs/cockpit.md](docs/cockpit.md),
+  [#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+
+### Changed
+
+- The tab `Cockpit` is the first of the pane's tabs: Cockpit, Overview, Proposals, Review, Tasks,
+  Facts, Settings. The view the pane starts in, the letter keys and `open` stay as they were. A
+  command or `open` that opens the pane puts the focus on the tab of the view it shows, so Enter on a
+  pane just opened never turns it to the Cockpit ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+- A lesson counts as corrected lately, and is marked in `m2b status` and the pane, when it was
+  corrected twice since you kept it or once within 14 days; one correction no longer marks it as not
+  working for good ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+- A source of `radar/sources.md` whose text names a connector tool, or whose last reading failed on
+  one, says in `m2b radar`, `m2b radar sources` and the tab that a sweep reads it with Read, Glob and
+  Grep alone and that its line `Tools:` is missing ([#88](https://github.com/Kolibee-GmbH/m2b/pull/88)).
+
 ## [0.20.0] - 2026-12-08
 
 ### Added
