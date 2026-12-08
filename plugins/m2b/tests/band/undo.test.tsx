@@ -96,7 +96,7 @@ test('a press another session settled during the window writes nothing and says 
   const refused = 'Already settled in another session, nothing written: Remember? Acme moved'
   expect(fake.writes()).toEqual([])
   // The row is gone, and with it the one thing that waited: the band draws nothing of its own.
-  expect(await partLines(ui, 'waits')).toEqual([refused, 'Nothing waits for you.'])
+  expect(await partLines(ui, 'waits')).toEqual([refused, 'm2b asks you nothing.'])
   expect(await lookOf(ui, refused)).toEqual({ color: 'error', dimColor: undefined, wrap: 'wrap' })
   expect(await shownBand(band)).toBeNull()
   await ui.unmount()
@@ -120,7 +120,7 @@ test('a press another session settled during the window leaves a band that is al
   expect(fake.writes()).toEqual([])
   expect(await partLines(ui, 'waits')).toEqual([
     'Already settled in another session, nothing written: Remember? Acme moved',
-    'Nothing waits for you.',
+    'm2b asks you nothing.',
   ])
   expect(await shownBand(band)).toEqual(CALM_ROW)
   await ui.unmount()

@@ -12,10 +12,14 @@ import test_proposals_command
 import test_runner
 from m2b import cli, fact_edit, launcher, proposals, topic_state
 from m2b.commands import backends, band, doctor
+from m2b.radar import pending
 from m2b.store.base import StoreError
+from m2b.store.folder import FolderStore
+from m2b.store.guard import DatalessGuard
 from m2b.tasks import markers
 from test_proposal_answers import DANA_ID, LADDER_ID
 from test_proposals import DANA, LADDER
+from test_radar_entries import RadarCommandTest
 
 
 class BandCommandTest(test_runner.RunnerTest):
@@ -618,3 +622,42 @@ class BandReviewChangesTest(test_runner.RunnerTest):
             ],
         )
         self.assertEqual(band._parts("Sam Rivers", None), [{"text": "Sam Rivers", "change": "same"}])
+
+
+class BandRadarTest(RadarCommandTest):
+    """What others wait for, counted for the Overview's one line from the store alone."""
+
+    def test_open_asks_promises_and_follow_ups_due_and_items_waiting_for_a_yes_are_counted_without_names(self) -> None:
+        """Covers: B399"""
+        today = datetime.date.today()
+        self.added()
+        self.added(kind="ask", who="Kim Lee", text="Look over the budget draft", quote="Could you look over the draft?")
+        self.added(kind="promise", text="Send the offer", quote="I send the offer today", due=today.isoformat())
+        self.added(
+            kind="promise",
+            who="Sam",
+            text="Send the photos",
+            quote="I send the photos soon",
+            due=(today + datetime.timedelta(days=2)).isoformat(),
+        )
+        self.added(
+            kind="wait",
+            who="Sam",
+            text="The invoice",
+            quote="I send you the invoice",
+            follow_up=(today - datetime.timedelta(days=1)).isoformat(),
+        )
+        at = datetime.datetime(2026, 11, 30, 9, 0, tzinfo=datetime.timezone.utc)
+        store = FolderStore(self.store_root, self.machine.temp_dir, DatalessGuard(False))
+        pending.Pending(store).hold(pending.Item(id="a1b2c3d4e5f6", source="mail-work", at=at, why="unsure", found=at))
+
+        radar = self.run_json("band")["radar"]
+
+        self.assertEqual(radar, {"asks": 1, "promises_due": 1, "follow_ups_due": 1, "pending": 1})
+        self.assertNotIn("Kim Lee", json.dumps(radar))
+
+    def test_a_store_without_a_radar_counts_none(self) -> None:
+        """Covers: B399"""
+        self.assertEqual(
+            self.run_json("band")["radar"], {"asks": 0, "promises_due": 0, "follow_ups_due": 0, "pending": 0}
+        )

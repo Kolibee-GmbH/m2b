@@ -398,7 +398,7 @@ const NOTHING_OPEN = 'Nothing open on the radar.'
 // The one part where no list can be named; a part never bears the name of its tab.
 const OPEN = 'Open'
 const NOT_READ = 'Not read'
-const PENDING_TITLE = 'Waits for your yes'
+const PENDING_TITLE = 'A sweep asks you'
 const SOURCES_TITLE = 'Sources'
 const TODAY_TITLE = 'Today'
 // The labels of the day stand in one column, as wide as the widest: a time span.
@@ -1240,6 +1240,7 @@ export function radarPane(
   presses: Record<string, BandPress>,
   actions: RadarActions,
   columns: number,
+  isStart = false,
 ) {
   const ui = $.ui.resolve(e)
   const cockpitAt = cockpitPart(ui, opening, actions)
@@ -1257,6 +1258,17 @@ export function radarPane(
     isLeadPlaced = true
     return part(ui, { ...spec, columns }, withLead)
   }
+  // Built first where it is drawn first, so the line of when the answer was read leads it.
+  const pendingPart = (): RenderChildren[] =>
+    look.pending.length === 0
+      ? []
+      : [
+          framed(
+            { key: 'radar:pending', title: PENDING_TITLE, waits: false },
+            look.pending.map(row => pendingRow($, e, row, presses[radarPressKey(pendingKey(row.id))], actions)),
+          ),
+        ]
+  const pendingFirst = isStart ? pendingPart() : []
   const fills = fillsPart($, e, look, presses, actions)
   const fillsFramed = fills === null ? [] : [framed(fills.spec, fills.body)]
   const todayPart =
@@ -1272,15 +1284,7 @@ export function radarPane(
             ...sweepLines(ui, look, presses, actions),
           ]),
         ]
-  const pendingPart =
-    look.pending.length === 0
-      ? []
-      : [
-          framed(
-            { key: 'radar:pending', title: PENDING_TITLE, waits: false },
-            look.pending.map(row => pendingRow($, e, row, presses[radarPressKey(pendingKey(row.id))], actions)),
-          ),
-        ]
+  const pendingAfter = isStart ? [] : pendingPart()
   const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
   const parts =
     shown.length === 0
@@ -1292,6 +1296,9 @@ export function radarPane(
       : [framed({ key: 'radar:not-read', title: NOT_READ, waits: false }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))]
   // The Cockpit, how the radar fills, the day, then where each source stands and what waits for a yes,
   // then the three lists and the sources not read. The radar's parts are built in that order, so the
-  // lead, which is about the radar's answer, lands in the first of them.
-  return [...cockpitFramed, ...fillsFramed, ...todayPart, ...sourcesPart, ...pendingPart, ...parts, ...notRead]
+  // lead, which is about the radar's answer, lands in the first of them. Where the tab is the start
+  // view, what a sweep asks stands first, below what m2b asks, so every answer waits at the top.
+  return isStart
+    ? [...pendingFirst, ...cockpitFramed, ...fillsFramed, ...todayPart, ...sourcesPart, ...parts, ...notRead]
+    : [...cockpitFramed, ...fillsFramed, ...todayPart, ...sourcesPart, ...pendingAfter, ...parts, ...notRead]
 }

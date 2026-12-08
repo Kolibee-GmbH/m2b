@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { CommandRunResult } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 
-import { closeAnswer, docksFor, staysBesideChat } from '../../hooks/pane-seat'
+import { closeAnswer, docksFor, startsHere, staysBesideChat } from '../../hooks/pane-seat'
 import { shownOf } from '../../hooks/pane-tabs'
 import type { PaneView } from '../../types'
 import { BAND, FakeM2b, SESSION_ID, pane, partLines, pressTab, shownTab, shownTabs, start, texts, isTheOverview } from './harness'
@@ -251,7 +251,7 @@ test('a pane the mod closed itself opens again in the next session, in the view 
 
   expect(opened.at(-1)).toEqual(BY_ITSELF)
   const ui = await $.ui.mount({ ...pane(PANE), surface: 'terminal' })
-  // The review has a part "Waits for you" too: the tab tells the two views apart.
+  // The review has a part "m2b asks you" too: the tab tells the two views apart.
   expect(await shownTab(ui)).toBe('overview')
   expect(isTheOverview(await texts(ui))).toBe(true)
   await ui.unmount()
@@ -266,6 +266,15 @@ test("the person's close on the review, a search or the proposals leads back and
     expect(closeAnswer('plugin', false, isBesideChat, false)).toBe('close')
     expect(closeAnswer('unload', false, isBesideChat, true)).toBe('close')
   }
+})
+
+test('in the Cockpit folder the Cockpit is the start view, so Escape on the Overview goes back to it; elsewhere the Overview is', () => {
+  // Covers: B400
+  expect(startsHere({ kind: 'cockpit' }, true)).toBe(true)
+  expect(startsHere(null, true)).toBe(false)
+  expect(startsHere({ kind: 'tasks' }, true)).toBe(false)
+  expect(startsHere(null, false)).toBe(true)
+  expect(startsHere({ kind: 'cockpit' }, false)).toBe(false)
 })
 
 test('Escape pressed twice goes back once and does not close the pane for later sessions', () => {

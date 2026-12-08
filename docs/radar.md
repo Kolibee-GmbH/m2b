@@ -140,13 +140,16 @@ past it; until then it says which were not, as `not checked whether you answered
   the last answer at once, `as of` the time it was read, and replaces it when its own read comes;
   while a sweep runs it says `sweeping…` and reads again every 20 seconds. That last answer lies in
   `~/.local/state/m2b/radar-day.json`, which only you can read.
+- The Overview of every other session, in one line under `m2b asks you`: how many wait on you, the
+  promises and follow-ups due and what a sweep found, as counts and never who, with `Cockpit`
+  ([the band](band.md)).
 - `m2b radar pending`: what a sweep found and could not file, waiting for your yes, with who, what,
   the source, when and the words, and why it waits: the words stood only in Claude's answer, the
   sweep was unsure, or it had added the 10 entries a session adds. One with what looks like a
   credential near it keeps only its source and time, so you can look at the message there.
   `m2b radar pending keep <id>` files it as a `confirmed` entry with its words, `drop <id>` removes
   it; either way the same item found again does not come back. `m2b radar` counts them below the
-  lists, and the tab `Cockpit` shows them under `Waits for your yes` with `keep` and `drop`.
+  lists, and the tab `Cockpit` shows them under `A sweep asks you` with `keep` and `drop`.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It

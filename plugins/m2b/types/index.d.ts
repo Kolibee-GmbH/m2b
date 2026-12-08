@@ -54,6 +54,9 @@ export type BandSnapshot = {
  * `isCurating` while a run is under way. The name of the machine that curates is a setting's
  * value and is not held here: this is kept in the session's state, which every plugin can read.
  */
+/** What others wait for, from the radar in the store, as counts and never who. */
+export type BandOthers = { asks: number; promisesDue: number; followUpsDue: number; pending: number }
+
 export type BandHealth = {
   curation: string | null
   troubles: string[]
@@ -303,6 +306,8 @@ declare module 'claude-code' {
       rowNotice: string | null
       /** How m2b itself stands, from the same answer as the band; null until it is read. */
       bandHealth: BandHealth | null
+      /** What others wait for, from the same answer as the band; null until it is read. */
+      bandOthers: BandOthers | null
       /** The rows pressed in this session, by task id. */
       bandPresses: Record<string, BandPress>
       /** Set while this session runs the band of another m2b version than the one installed. */

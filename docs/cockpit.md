@@ -35,7 +35,14 @@ the tab has `go`; elsewhere it names the folder and says the jump needs herdr.
 - **`/cockpit`** makes the same jump from any session, also while Claude works, and answers in one
   line. Text after it goes nowhere yet: ask your question in the Cockpit. Where you or another
   plugin have a command named `/cockpit`, m2b leaves the name to it, and `go` in the tab still works.
-- **In the Cockpit folder itself** the pane that opens by itself opens on the tab `Cockpit`.
+- **In the Cockpit folder itself** the Cockpit is the view the pane starts in: it opens there by
+  itself, and `/m2b-pane`, `open` in the band and Escape lead back to it. Its top is what waits for
+  your answer: the field `note`, `m2b asks you` with m2b's own questions and their buttons as the
+  Overview has them, and `A sweep asks you` with what a sweep could not file. The tab `Overview`
+  still shows the Overview, with what this session was given and how m2b stands.
+- **In every other session** the pane starts on the Overview, which says in one line whether others
+  wait (`Others: 2 wait on you, 1 promise due`, counts and no names) with `Cockpit`, which turns to
+  this tab.
 
 ## What it counts
 

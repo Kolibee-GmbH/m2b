@@ -3,7 +3,7 @@ import type { CommandRunResult } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 
 import { styleOf } from '../../hooks/look'
-import { BAND, FakeM2b, HOME, buttonsAt, isTheOverview, linesAt, lookOf, pane, pressTab, shownParts, shownTab, start, texts } from './harness'
+import { BAND, FakeM2b, HOME, OPEN, buttonsAt, isTheOverview, linesAt, lookOf, pane, pressTab, shownParts, shownTab, start, texts } from './harness'
 
 const PANE = 'm2b'
 const COCKPIT = 'part:radar:cockpit'
@@ -280,6 +280,88 @@ test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, w
   // No visit of the owner's: the core is not asked to count the tab opened.
   expect(fake.calls.filter(call => call[0] === 'radar').map(call => call.includes('--opened'))).toEqual([false])
   expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('in the folder of cockpit.folder /m2b-pane and the band\'s open lead to the Cockpit, the tab Overview to the Overview, and none counts a visit', async ($, on) => {
+  // Covers: B400
+  on('session.cwd', () => ({ value: FOLDER }))
+  const fake = aRadar('~/Cockpit')
+  const { clock } = await start($, on, fake)
+  const { band, ui } = await openedByItself($, clock)
+
+  await pressTab(ui, 'overview')
+  expect(await shownTab(ui)).toBe('overview')
+  expect(isTheOverview(await texts(ui))).toBe(true)
+
+  await band.press({ key: OPEN })
+  await clock.advance(1)
+  expect(await shownTab(ui)).toBe('cockpit')
+
+  await pressTab(ui, 'overview')
+  await $.command.run({ command: 'm2b-pane', args: '', origin: { kind: 'composer' }, presentation: FULLSCREEN })
+  await clock.advance(1)
+  expect(await shownTab(ui)).toBe('cockpit')
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  // The radar is read behind the pane each time, and never as a visit of the owner's.
+  expect(fake.calls.filter(call => call[0] === 'radar').every(call => !call.includes('--opened'))).toBe(true)
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('in the folder of cockpit.folder the Cockpit begins with the field note, what m2b asks and what a sweep asks; elsewhere the tab begins with the Cockpit', async ($, on) => {
+  // Covers: B402
+  let cwd = FOLDER
+  on('session.cwd', () => ({ value: cwd }))
+  const fake = aRadar('~/Cockpit')
+  fake.candidate('c1', 'Remember? Dana prefers tea')
+  fake.radarCounts = { asks: 1, promises_due: 0, follow_ups_due: 0, pending: 1 }
+  fake.radarView = {
+    ...fake.radarView,
+    pending: [
+      {
+        id: 'b1b1b1b1b1b1', kind: 'promise', who: 'Kim Lee', text: 'The slides', source: 'mail', at: '2030-03-02T14:02:00+01:00',
+        words: "I'll have the slides to you by Monday", topic: null, due: null, follow_up: null,
+        why: "the words stand only in Claude's answer in the sweep", found: '2030-03-02T15:00:00+01:00',
+      },
+    ],
+  }
+  const { clock } = await start($, on, fake)
+  const { band, ui } = await openedByItself($, clock)
+  await clock.advance(1)
+
+  const parts = await shownParts(ui)
+  expect(parts.map(one => one.title).slice(0, 3)).toEqual(['m2b asks you', 'A sweep asks you', 'Your Cockpit'])
+  expect(parts[0]?.lines).toContain('Remember? Dana prefers tea')
+  // The line of others leads to this very tab: it is not drawn here.
+  expect((await texts(ui)).some(text => text.startsWith('Others:'))).toBe(false)
+  const drawn = (await ui.findAll({})).map(found => found.key ?? '')
+  expect(drawn.indexOf('note')).toBeGreaterThanOrEqual(0)
+  expect(drawn.indexOf('note')).toBeLessThan(drawn.findIndex(key => key.startsWith('part:')))
+
+  cwd = `${FOLDER}/notes`
+  await pressTab(ui, 'cockpit')
+  await clock.advance(1)
+  const elsewhere = await shownParts(ui)
+  expect(elsewhere[0]?.title).toBe('Your Cockpit')
+  expect(elsewhere.map(one => one.title)).not.toContain('m2b asks you')
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('in another folder /m2b-pane and the band\'s open lead to the Overview', async ($, on) => {
+  // Covers: B400
+  on('session.cwd', () => ({ value: `${FOLDER}/notes` }))
+  const fake = aRadar(FOLDER)
+  const { clock } = await start($, on, fake)
+  const { band, ui } = await openedByItself($, clock)
+  await pressTab(ui, 'cockpit')
+
+  await $.command.run({ command: 'm2b-pane', args: '', origin: { kind: 'composer' }, presentation: FULLSCREEN })
+  await clock.advance(1)
+
+  expect(await shownTab(ui)).toBe('overview')
   await ui.unmount()
   await band.unmount()
 })

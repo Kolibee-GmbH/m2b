@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { part, pathLine, row, said, topicLabel } from '../../hooks/look'
 import type { ButtonSpec } from '../../hooks/look'
-import { glanceLines, sessionLines, sessionPane } from '../../hooks/session-view'
+import { OTHERS_COCKPIT, glanceLines, othersLine, sessionLines, sessionPane } from '../../hooks/session-view'
 import type { SessionActions, SessionModel } from '../../hooks/session-view'
 import type { BandHealth, BandProposal, BandSession, BandSnapshot } from '../../types'
 import {
@@ -29,6 +29,7 @@ import {
   pathPieces,
   shownParts,
   start,
+  shownTab,
   startView,
   texts,
 } from './harness'
@@ -48,7 +49,7 @@ const UNDO_MS = 5_000
 const NOT_LOOKED = 'm2b has not looked yet.'
 const NOT_KNOWN = 'm2b holds no note of what it gave this session; that does not say it gave nothing.'
 const KEEPS = 'This session keeps what it was given and gets no more topics.'
-const NOTHING_WAITS = 'Nothing waits for you.'
+const NOTHING_WAITS = 'm2b asks you nothing.'
 const NOTHING_DUE = 'Nothing due today.'
 const PRINTED_WHOLE = 'This session started with all your facts.'
 const REVIEW = 'Review of the last curation run'
@@ -77,6 +78,7 @@ const NO_ACTIONS: SessionActions = {
   undoFolder: async () => undefined,
   curateNow: async () => undefined,
   undoCurate: async () => undefined,
+  showCockpit: () => undefined,
   note: { keep: async () => undefined, undo: async () => undefined, chooseDay: async () => undefined },
 }
 
@@ -98,6 +100,7 @@ function healthWith(fields: Partial<BandHealth>): BandHealth {
 function modelWith(parts: Partial<SessionModel>): SessionModel {
   return {
     given: null,
+    others: null,
     notes: 0,
     rowNotice: null,
     folderNotice: null,
@@ -219,7 +222,7 @@ test('the overview is four parts in one order, each under its title: what waits,
 
   const parts = await shownParts(ui)
   expect(parts.map(shown => [shown.key, shown.title])).toEqual([
-    ['waits', 'Waits for you'],
+    ['waits', 'm2b asks you'],
     ['today', 'Today'],
     ['session', 'This session'],
     ['m2b', 'm2b'],
@@ -256,12 +259,69 @@ test('while nothing waits the first part is framed and titled as every other, wi
 
   const ui = await startView($)
 
-  expect((await shownParts(ui))[0]).toEqual({ key: 'waits', title: 'Waits for you', count: null, lines: [NOTHING_WAITS] })
+  expect((await shownParts(ui))[0]).toEqual({ key: 'waits', title: 'm2b asks you', count: null, lines: [NOTHING_WAITS] })
   expect(await partLook(ui, 'waits')).toEqual({ ...FRAMED, ...CALM })
   expect(await lookOf(ui, NOTHING_WAITS)).toEqual(DIM)
   // A task due is read, not answered: it gives no part the color of what waits.
   expect(await partLook(ui, 'today')).toEqual({ ...FRAMED, ...CALM })
   await ui.unmount()
+})
+
+test('what others wait for is one line of counts without a name in the first part, with Cockpit, which turns to the tab', async ($, on) => {
+  // Covers: B401
+  const fake = new FakeM2b()
+  fake.radarCounts = { asks: 2, promises_due: 1, follow_ups_due: 0, pending: 1 }
+  await start($, on, fake)
+
+  const ui = await startView($)
+
+  const [first] = await shownParts(ui)
+  expect(first?.title).toBe('m2b asks you')
+  expect(first?.lines).toEqual([NOTHING_WAITS, 'Others: 2 wait on you, 1 promise due, 1 found by a sweep', '[Cockpit]'])
+  expect(await texts(ui)).not.toContain(NOTHING_AT_ALL)
+  await ui.press({ key: OTHERS_COCKPIT })
+  expect(await shownTab(ui)).toBe('cockpit')
+  await ui.unmount()
+})
+
+for (const [situation, counts] of [
+  ['every count is none', { asks: 0, promises_due: 0, follow_ups_due: 0, pending: 0 }],
+  ['the radar could not be read', { error: 'the radar cannot be read' }],
+  ['the core gave no counts', null],
+] as const) {
+  test(`no line of others where ${situation}`, async ($, on) => {
+    // Covers: B401
+    const fake = new FakeM2b()
+    fake.radarCounts = counts
+    await start($, on, fake)
+
+    const ui = await startView($)
+
+    expect((await texts(ui)).some(text => text.startsWith('Others:'))).toBe(false)
+    await ui.unmount()
+  })
+}
+
+test('counts the radar could not give at the next read take the line of others away; an answer without counts leaves it', async ($, on) => {
+  // Covers: B401
+  const fake = new FakeM2b()
+  fake.radarCounts = { asks: 2, promises_due: 0, follow_ups_due: 0, pending: 0 }
+  const { clock } = await start($, on, fake)
+  const ui = await startView($)
+  expect(await texts(ui)).toContain('Others: 2 wait on you')
+
+  fake.radarCounts = { error: 'the radar cannot be read' }
+  await clock.advance(60_000)
+
+  expect((await texts(ui)).some(text => text.startsWith('Others:'))).toBe(false)
+  await ui.unmount()
+})
+
+test('the line of others says one and many each in its own words', () => {
+  // Covers: B401
+  expect(othersLine({ asks: 1, promisesDue: 2, followUpsDue: 1, pending: 0 })).toBe('Others: 1 waits on you, 2 promises due, 1 follow-up due')
+  expect(othersLine({ asks: 0, promisesDue: 0, followUpsDue: 3, pending: 0 })).toBe('Others: 3 follow-ups due')
+  expect(othersLine(null)).toBeNull()
 })
 
 test('a part is a frame around its title from 36 columns of pane, and a bar down its left below that, at 24 columns too', async ($, on) => {
@@ -457,7 +517,7 @@ test('that m2b has not looked yet stands once in the view: in the first part whi
 
   // Nothing read yet: the first part says so, and no other part is drawn.
   const unread = await draw(modelWith({}))
-  expect(await shownParts(unread)).toEqual([{ key: 'waits', title: 'Waits for you', count: null, lines: [NOT_LOOKED] }])
+  expect(await shownParts(unread)).toEqual([{ key: 'waits', title: 'm2b asks you', count: null, lines: [NOT_LOOKED] }])
   expect(await lookOf(unread, NOT_LOOKED)).toEqual(DIM)
   expect(await partLook(unread, 'waits')).toEqual({ ...FRAMED, ...CALM })
   expect(await said(unread)).toBe(1)
@@ -761,7 +821,7 @@ test('the text for a surface without panes has the same parts in the same order 
   expect(await shownParts(ui)).toEqual([
     {
       key: 'waits',
-      title: 'Waits for you',
+      title: 'm2b asks you',
       count: '5',
       lines: [
         '3 proposals from your sessions',
@@ -797,7 +857,7 @@ test('the text for a surface without panes has the same parts in the same order 
   ])
   // A line has no button and no tab to press: what waits is named with the command that shows it.
   expect(sessionLines(FULL)).toEqual([
-    'Waits for you',
+    'm2b asks you',
     '  3 proposals from your sessions: /m2b-proposals',
     '  Remember? Dana prefers tea',
     `  ${REVIEW}, 1 fact changed: Sam: /m2b-review`,
@@ -838,8 +898,8 @@ test('the pane, the text and the small form of a session m2b has not looked at s
   const half = { ...EMPTY, given: null }
 
   const ui = await draw(unread)
-  expect((await shownParts(ui)).map(shown => [shown.title, ...shown.lines])).toEqual([['Waits for you', NOT_LOOKED]])
-  expect(sessionLines(unread)).toEqual(['Waits for you', `  ${NOT_LOOKED}`])
+  expect((await shownParts(ui)).map(shown => [shown.title, ...shown.lines])).toEqual([['m2b asks you', NOT_LOOKED]])
+  expect(sessionLines(unread)).toEqual(['m2b asks you', `  ${NOT_LOOKED}`])
   expect(glanceLines(unread)).toEqual([NOT_LOOKED])
   await ui.unmount()
 
@@ -858,7 +918,7 @@ test('the pane and the text say what is wrong in the same parts and words, and t
   const ui = await draw(TROUBLED)
 
   expect((await shownParts(ui)).map(shown => [shown.title, ...shown.lines])).toEqual([
-    ['Waits for you', STORE_UNREAD, SETTLED],
+    ['m2b asks you', STORE_UNREAD, SETTLED],
     ['Today', NOTHING_DUE],
     ['This session', '[Northwind] 2 facts', PRINTED_WHOLE, 'm2b is off under this folder.', '/home/alex/code', '[turn on here]', KEEPS, NOT_TURNED_ON],
     ['m2b', RUN_FAILED, NO_CALENDAR, OLDER, '2 in inbox', CURATE_NOW_LINE],
@@ -870,7 +930,7 @@ test('the pane and the text say what is wrong in the same parts and words, and t
   expect((await shownParts(ui))[0]?.count).toBeNull()
   expect(await partLook(ui, 'waits')).toEqual({ ...FRAMED, ...CALM })
   expect(sessionLines(TROUBLED)).toEqual([
-    'Waits for you',
+    'm2b asks you',
     `  ${STORE_UNREAD}`,
     `  ${SETTLED}`,
     'Today',
@@ -900,11 +960,11 @@ test('the pane and the text say what is wrong in the same parts and words, and t
   const notLookedUp = 'm2b could not look up what it gave this session: the machine state cannot be read'
   const tasks = await draw(unread)
   expect((await shownParts(tasks)).slice(0, 2).map(shown => [shown.title, ...shown.lines])).toEqual([
-    ['Waits for you', 'm2b could not read the tasks: Reminders did not answer'],
+    ['m2b asks you', 'm2b could not read the tasks: Reminders did not answer'],
     ['This session', notLookedUp, NOT_TURNED_ON],
   ])
   expect(sessionLines(unread).slice(0, 5)).toEqual([
-    'Waits for you',
+    'm2b asks you',
     '  m2b could not read the tasks: Reminders did not answer',
     'This session',
     `  ${notLookedUp}`,

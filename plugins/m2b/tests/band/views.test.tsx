@@ -25,7 +25,7 @@ const PARTS: Readonly<Record<View, Headed[]>> = {
   proposals: [['proposals', 'Proposals from your sessions', '3']],
   review: [
     ['run', 'Last curation run', null],
-    ['waits', 'Waits for you', '3'],
+    ['waits', 'm2b asks you', '3'],
   ],
   topic: [['topic', 'Northwind', null]],
   search: [['search', '1 hit for tea', null]],
@@ -40,7 +40,7 @@ const QUIET_PARTS: Readonly<Record<View, Headed[]>> = {
   proposals: [['proposals', 'Proposals from your sessions', null]],
   review: [
     ['run', 'Last curation run', null],
-    ['waits', 'Waits for you', null],
+    ['waits', 'm2b asks you', null],
   ],
   topic: [['topic', 'Northwind', null]],
   search: [['search', '1 hit for tea', null]],

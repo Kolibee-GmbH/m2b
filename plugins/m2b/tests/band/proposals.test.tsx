@@ -85,7 +85,7 @@ function proposedFake(): FakeM2b {
 /** The buttons of the view itself: the tabs, which stand above every view, are left out. */
 const buttons = viewButtons
 
-/** The lines of the overview's part "Waits for you", below its title. */
+/** The lines of the overview's part "m2b asks you", below its title. */
 function waits(ui: Parameters<typeof partLines>[0]): Promise<string[] | null> {
   return partLines(ui, 'waits')
 }

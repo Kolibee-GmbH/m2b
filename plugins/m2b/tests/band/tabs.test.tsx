@@ -92,7 +92,7 @@ const ASIDE: Readonly<Partial<Record<View, string>>> = { group: 'About this setu
 /** The seventh tab above a source: its fact file, a button that leads back to it. */
 const BACK_TO_DANA: ShownTab = { label: 'dana', key: 'tab:fact:in:source' }
 const DANA_SHOWN: ShownTab = { label: 'dana', key: 'tab:fact:shown' }
-/** A line each view draws and no other does: the review has a part "Waits for you" too, so the overview is told by its part "Today". */
+/** A line each view draws and no other does: the review has a part "m2b asks you" too, so the overview is told by its part "Today". */
 const SAYS: Readonly<Record<View, string>> = {
   overview: 'Today',
   proposals: 'said on 2026-03-12: "Dana runs IT at Northwind"',
@@ -269,7 +269,7 @@ test('above the view the pane starts in stand Overview, Proposals with the numbe
   // The row is the first thing drawn: the view stands below it.
   expect((await ui.findAll({ type: 'Button' }))[0]?.key).toBe('tab:overview:in:overview')
   expect(await shownTab(ui)).toBe('overview')
-  expect((await texts(ui))[0]).toBe('Waits for you')
+  expect((await texts(ui))[0]).toBe('m2b asks you')
   await ui.unmount()
 })
 

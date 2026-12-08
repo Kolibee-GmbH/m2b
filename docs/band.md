@@ -208,7 +208,7 @@ pane's input sees it ([SECURITY.md](../SECURITY.md#what-you-type-into-the-pane))
 ([Noting without the model](#noting-without-the-model)) and four parts below that. (`/m2b` alone is not this command: Claude Code runs the skill
 `/m2b:m2b` for it, which asks the model what m2b is.)
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "m2b asks you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
 
 As text, another session:
 
@@ -221,7 +221,7 @@ As text, another session:
 │ ● no day [ today ] [ tomorrow ] [ in a week ]                │
 │                                                              │
 │ ╭──────────────────────────────────────────────────────────╮ │
-│ │ Waits for you                                          3 │ │
+│ │ m2b asks you                                           3 │ │
 │ │ 1 proposal from your sessions                            │ │
 │ │ in the tab Proposals                                     │ │
 │ │ Remember? Dana prefers tea                               │ │
@@ -255,15 +255,15 @@ As text, another session:
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The parts stand in this order, what needs you first. The frame and title of **Waits for you** are
+The parts stand in this order, what needs you first. The frame and title of **m2b asks you** are
 in the warning color while something waits, with the number that waits beside the title; a part
 with nothing in it is one dim line, a count of none is not said, and in a pane narrower than 36
 columns a bar down the left stands in for each frame. Where nothing waits and nothing is due,
-**Waits for you** and **Today** are one dim line without a frame:
+**m2b asks you** and **Today** are one dim line without a frame:
 `Nothing waits for you, nothing due today.` A row is its text and, on the line below,
 what you can press.
 
-- **Waits for you** holds what the band counts: one row for the proposals from your sessions,
+- **m2b asks you** holds what the band counts: one row for the proposals from your sessions,
   every memory candidate, "Still current?" and "Still needed?" question with keep and drop, and the open review
   with `ok`. The tab `Proposals` turns the pane to
   [them](#the-proposals-from-your-sessions-in-the-pane), the tab `Review` to
@@ -293,6 +293,12 @@ what you can press.
   says so. Closing the session, or a crash, within those seconds writes nothing
   either, so a press is never half done; the item is simply still there next time. Until m2b has
   read the list after the write, the row offers nothing to press, for at most 3 minutes.
+- **Others** is one line at the end of **m2b asks you** while anyone waits on you on your
+  [radar](radar.md): `Others: 2 wait on you, 1 promise due, 1 found by a sweep`, the open asks, the
+  promises and follow-ups due today or before and what a sweep could not file, as counts and never
+  who, so no name from your mail stands beside a chat. `Cockpit` turns the pane to the tab where
+  they stand. m2b counts them from the radar's files in your store, in the same minute's read as the
+  band, without asking GitHub or the calendar; where nothing waits there is no line.
 - **Today** lists your own tasks due today, then the overdue ones, the most recent first,
   whatever the band shows of them: `due today` in the warning color, `overdue` in the error
   color, each title at full strength. The tab `Tasks` lists
@@ -343,7 +349,7 @@ what you can press.
   it files, each only where it waits
   (`Waiting for the next curation run: 2 proposals handed in by sessions, 1 answer of yours.`).
   It stands there on every machine and not while a run is under way. Of what sessions handed in
-  it says the number alone: they are no row of "Waits for you", since they wait for the run, not
+  it says the number alone: they are no row of "m2b asks you", since they wait for the run, not
   for you, and the band's row counts them apart, `1 handed in`
   ([What a session hands in](curation.md#what-a-session-hands-in)). Where m2b could not count
   them, the part says `m2b could not look at what sessions handed in.` in the error color.
@@ -625,7 +631,7 @@ calls `m2b tasks rename` or `m2b tasks due` if the task is still open, and the t
 again. Undo gives the title you typed back into the field. With Apple Reminders a task that moves
 to another day is added anew and gets a new id; the tab shows it as before. A task file m2b cannot read is named above the groups, under
 `Not listed`, and the other tasks stand below it. The review, the memory candidates and the questions are not
-here: they wait under "Waits for you" in the overview. The titles are held by the pane alone, for
+here: they wait under "m2b asks you" in the overview. The titles are held by the pane alone, for
 as long as the tab is shown, and never in the session's state, which other plugins can read.
 
 
@@ -664,7 +670,7 @@ title is a link to the pull request on GitHub: a click opens it, in a terminal t
 (in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
 address after the title.
 
-What a sweep found and could not file stands after the lists under `Waits for your yes`: the person
+What a sweep found and could not file stands after the lists under `A sweep asks you`: the person
 and what it is about, with `keep` and `drop`, and below it the source and when the message was
 written, its words in quotes and why it waits. `keep` files it as a confirmed entry, `drop` removes
 it, each after five seconds of `[ undo ] keeping` or `dropping`, as your own press; refused, the row
@@ -845,10 +851,10 @@ failed, then what it changed: each changed fact gets two lines, what it is about
 file, then the fact as it reads now, the added words in green and the removed ones in red and
 struck through; below them where each copy of the facts from before a run lies, one for every run
 the open review covers, and how many notes it filed, and every finding of the review task whole,
-paths included. **Waits for you** holds the review with `ok` and every candidate and "Still
+paths included. **m2b asks you** holds the review with `ok` and every candidate and "Still
 current?" question with keep and drop, which work as in the overview, undo included.
 
-![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "Waits for you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](images/review.png)
+![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "m2b asks you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](images/review.png)
 
 As text, a review with more findings and a click within its undo:
 
@@ -870,7 +876,7 @@ As text, a review with more findings and a click within its undo:
 │ │   ~/.local/state/m2b/runs/20260314T170200Z.jsonl         │ │
 │ ╰──────────────────────────────────────────────────────────╯ │
 │ ╭──────────────────────────────────────────────────────────╮ │
-│ │ Waits for you                                          4 │ │
+│ │ m2b asks you                                           4 │ │
 │ │ Review of the last curation run                          │ │
 │ │ [ ok ] 1 fact changed: Sam                               │ │
 │ │ Remember? Sam brings the plywood                         │ │

@@ -73,7 +73,7 @@ import {
   searchSummary,
   showPane,
 } from './pane'
-import { CLOSED_BY_HAND, closeAnswer, docksFor, staysBesideChat } from './pane-seat'
+import { CLOSED_BY_HAND, closeAnswer, docksFor, startsHere, staysBesideChat } from './pane-seat'
 import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, paneTabs } from './pane-tabs'
 import type { TabId } from './pane-tabs'
 import { plainLine, wholePath } from './plain-text'
@@ -97,9 +97,10 @@ import {
   SESSION_PLACED,
   glancePane,
   sessionLines,
+  asksPart,
   sessionPane,
 } from './session-view'
-import type { SessionActions, SessionModel } from './session-view'
+import type { OthersCount, SessionActions, SessionModel } from './session-view'
 import {
   KEEP_ALL,
   PROPOSALS_COMMAND,
@@ -273,6 +274,7 @@ const snapshotAtom = atom({ plugin: 'm2b', key: 'bandSnapshot' } as const, null)
 const noticeAtom = atom({ plugin: 'm2b', key: 'bandNotice' } as const, null)
 const rowNoticeAtom = atom({ plugin: 'm2b', key: 'rowNotice' } as const, null)
 const healthAtom = atom({ plugin: 'm2b', key: 'bandHealth' } as const, null)
+const othersAtom = atom({ plugin: 'm2b', key: 'bandOthers' } as const, null)
 const pressesAtom = atom({ plugin: 'm2b', key: 'bandPresses' } as const, {})
 const versionNoticeAtom = atom({ plugin: 'm2b', key: 'bandVersionNotice' } as const, null)
 const runAtom = atom({ plugin: 'm2b', key: 'bandRun' } as const, null)
@@ -349,6 +351,8 @@ type BandView = {
   health?: BandHealth
   /** The machine that curates the store; absent or null where the answer names none. */
   curatingMachine?: string | null
+  /** What others wait for, as counts; null where the core could not count them, absent where it gave none. */
+  others?: OthersCount | null
 }
 
 // The machine that curates the store, from the last answer. A setting's value: it is drawn, and
@@ -398,7 +402,31 @@ async function loadView($: EngineInterface, answer: readonly string[] = BAND_ANS
     proposals: parseProposals(fields['proposals']),
     health: { ...healthOf(fields['status'], await $.clock.now()), ...editsNotKeptOf(fields['edits_not_kept']) },
     curatingMachine: curatingMachineOf(fields['status']),
+    ...othersOf(fields['radar']),
   }
+}
+
+/**
+ * The radar's counts of the band's answer: nothing where it holds none, as from a core before them,
+ * so the counts drawn stay; null where it names an error or another shape, so no stale count stays.
+ */
+function othersOf(value: unknown): { others?: OthersCount | null } {
+  if (value === undefined) {
+    return {}
+  }
+  if (!isObject(value)) {
+    return { others: null }
+  }
+  const counts = [value['asks'], value['promises_due'], value['follow_ups_due'], value['pending']]
+  if (!counts.every(count => typeof count === 'number' && Number.isInteger(count) && count >= 0)) {
+    return { others: null }
+  }
+  const [asks, promisesDue, followUpsDue, pending] = counts as number[]
+  return { others: { asks: asks ?? 0, promisesDue: promisesDue ?? 0, followUpsDue: followUpsDue ?? 0, pending: pending ?? 0 } }
+}
+
+function isOthers(value: unknown): value is OthersCount {
+  return isObject(value) && ['asks', 'promisesDue', 'followUpsDue', 'pending'].every(key => Number.isInteger(value[key]))
 }
 
 /** The count of editing copies that differ and are not kept; nothing where none is, as from a core before the copies, so the answer the sessions share keeps its shape. */
@@ -473,6 +501,7 @@ async function loadNow($: EngineInterface, isForced: boolean): Promise<void> {
   await update($, proposalsAtom, current => view.proposals ?? current)
   const wasCurating = (await read($, healthAtom))?.isCurating === true
   await update($, healthAtom, current => view.health ?? current)
+  await update($, othersAtom, current => (view.others === undefined ? current : view.others))
   curatingMachine = view.health === undefined ? curatingMachine : (view.curatingMachine ?? null)
   // A run that ended may have applied the corrections a fact file's view names as waiting.
   if (wasCurating && view.health !== undefined && !view.health.isCurating) {
@@ -575,6 +604,7 @@ function isView(value: unknown): value is BandView {
     (value['run'] === undefined || value['run'] === null || isRun(value['run'])) &&
     (value['proposals'] === undefined || isProposals(value['proposals'])) &&
     (value['health'] === undefined || isHealth(value['health'])) &&
+    (value['others'] === undefined || value['others'] === null || isOthers(value['others'])) &&
     (value['curatingMachine'] === undefined || value['curatingMachine'] === null || typeof value['curatingMachine'] === 'string')
   )
 }
@@ -662,6 +692,7 @@ async function clearBand($: EngineInterface): Promise<void> {
   await update($, rowNoticeAtom, () => null)
   await update($, versionNoticeAtom, () => null)
   await update($, healthAtom, () => null)
+  await update($, othersAtom, () => null)
   curatingMachine = null
   lessonWords = new Map()
   readWords = null
@@ -779,6 +810,7 @@ async function sessionModel($: EngineInterface): Promise<SessionModel> {
     folderNotice: await read($, sessionNoticeAtom),
     curateNotice: curateNoticeOf(await read($, curateNoticeAtom)),
     health: await read($, healthAtom),
+    others: await read($, othersAtom),
     curatingMachine,
     lessonWords,
     noteDay: (await read($, noteDayAtom)) ?? 'none',
@@ -800,7 +832,7 @@ async function sessionModel($: EngineInterface): Promise<SessionModel> {
 async function turnByTab($: EngineInterface, to: TabId): Promise<void> {
   const focusKey = focusKeyAfterTab(to)
   if (to === 'overview') {
-    await backToStart($)
+    await backToStart($, true)
     await focusInPane($, focusKey)
     return
   }
@@ -1006,6 +1038,16 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
  * module that draws them, for this opening alone.
  */
 async function showRadar($: EngineInterface, focusKey: string | null, isDialog = true): Promise<void> {
+  const opening = await turnToRadar($, isDialog)
+  const focusMoved = focusInPane($, focusKey)
+  // Counted as opened only where the owner turned to the tab: a pane that opened by itself on it
+  // in the Cockpit folder is no visit.
+  await readRadarFor($, opening, isDialog)
+  await focusMoved
+}
+
+/** Turns the pane to the tab `Cockpit` with the answer the core kept last; the opening it names, for the read that follows. */
+async function turnToRadar($: EngineInterface, isDialog: boolean): Promise<string> {
   const opening = await newPressToken($)
   beginRadar(opening, await cockpitPlace($))
   const kept = await readKeptRadar($)
@@ -1014,11 +1056,27 @@ async function showRadar($: EngineInterface, focusKey: string | null, isDialog =
   }
   const view = { kind: 'cockpit', press: opening, drawn: 0 } as const
   await (isDialog ? asDialog($, view) : turnTo($, view))
-  const focusMoved = focusInPane($, focusKey)
-  // Counted as opened only where the owner turned to the tab: a pane that opened by itself on it
-  // in the Cockpit folder is no visit.
-  await readRadarFor($, opening, isDialog)
-  await focusMoved
+  return opening
+}
+
+/**
+ * The view the pane starts in: in the Cockpit folder, the owner's management session, the tab
+ * `Cockpit`, where everything that waits for an answer stands; anywhere else the Overview. The
+ * radar is read behind the pane, so neither Escape nor a command waits on `gh` or the calendar,
+ * and no visit is counted: the owner did not turn to the tab.
+ */
+async function turnToStart($: EngineInterface): Promise<void> {
+  if (!(await isInCockpitFolder($))) {
+    await turnTo($, null)
+    return
+  }
+  const opening = await turnToRadar($, false)
+  $.clock.after(0, inBackground($, () => readRadarFor($, opening)))
+}
+
+/** Whether `view` is the view the pane starts in (`turnToStart`) in this session's folder. */
+async function isStartView($: EngineInterface, view: PaneView | null): Promise<boolean> {
+  return startsHere(view, await isInCockpitFolder($))
 }
 
 /**
@@ -1674,8 +1732,12 @@ async function viewOfPane(
       return searchPane($, e, view.search, bodyColumns)
     case 'tasks':
       return tasksPane($, e, heldTasks(view.press), presses, taskActions($, view.press), bodyColumns)
-    case 'cockpit':
-      return radarPane($, e, view.press, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
+    case 'cockpit': {
+      // In the Cockpit folder the tab is the start view: what m2b asks stands on top of it.
+      const isStart = await isInCockpitFolder($)
+      const radar = radarPane($, e, view.press, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns, isStart)
+      return isStart ? [asksPart($, e, await sessionModel($), sessionActions($), bodyColumns), ...radar] : radar
+    }
     case 'facts':
       return factsPane($, e, factsOf(view.press), factsActions($, view.press), bodyColumns, await $.clock.now())
     case 'fact': {
@@ -1766,7 +1828,7 @@ const SAME_KEY_TWICE_MS = 500
  * turned, so a close that arrives meanwhile still meets the other view and leads back as well.
  * Above the prompt the pane stays the dialog it was, so the next Escape closes the block.
  */
-async function backToStart($: EngineInterface): Promise<void> {
+async function backToStart($: EngineInterface, isOverview = false): Promise<void> {
   if (staysBesideChat(paneSeats.values())) {
     try {
       await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
@@ -1774,7 +1836,8 @@ async function backToStart($: EngineInterface): Promise<void> {
       // The pane shows its start view all the same.
     }
   }
-  await turnTo($, null)
+  // The tab Overview leads to the Overview also where the pane starts on the Cockpit.
+  await (isOverview ? turnTo($, null) : turnToStart($))
   lookLater($, 0)
   $.clock.after(0, inBackground($, () => refresh($, true)))
 }
@@ -1859,6 +1922,9 @@ function sessionActions($: EngineInterface): SessionActions {
     },
     undoFolder: () => undo($, FOLDER_PRESS),
     note: noteFieldActions($),
+    showCockpit: () => {
+      turnByTab($, 'cockpit').catch(() => undefined)
+    },
   }
 }
 
@@ -2653,7 +2719,7 @@ async function showProposals($: EngineInterface): Promise<string> {
  * command that answers with them.
  */
 async function openFromBand($: EngineInterface, staysOpen: boolean): Promise<void> {
-  await turnTo($, null)
+  await turnToStart($)
   $.clock.after(0, inBackground($, () => refresh($, true)))
   lookLater($, 0)
   const answer = await placedOrWhyNot($, staysOpen)
@@ -2782,7 +2848,7 @@ export const register: Register = on => {
     if (notReady !== null) {
       return { text: notReady }
     }
-    await turnTo($, null)
+    await turnToStart($)
     // Opens with what the band holds and reads it again behind the pane. What the session was
     // given is asked first: where no pane can be shown, the lines go into the conversation.
     $.clock.after(0, inBackground($, () => refresh($, true)))
@@ -2972,7 +3038,7 @@ export const register: Register = on => {
     }
     const nowMs = await $.clock.now()
     const view = await read($, paneViewAtom)
-    const isOnStartView = view === null
+    const isOnStartView = await isStartView($, view)
     const isRightAfterBack = wentBackAtMs !== null && nowMs - wentBackAtMs < SAME_KEY_TWICE_MS
     const answer = closeAnswer(e.origin.kind, isOnStartView, staysBesideChat(paneSeats.values()), isRightAfterBack)
     if (answer === 'back') {

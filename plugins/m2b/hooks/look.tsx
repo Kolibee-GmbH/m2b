@@ -91,8 +91,8 @@ export function under(ui: Pick<ElementTable, 'Box' | 'Text'>, text: string, tone
 
 export const M2B = 'm2b'
 /** The title of the part that holds what needs an answer, wherever a view has one. */
-export const WAITS_FOR_YOU = 'Waits for you'
-export const NOTHING_WAITS = 'Nothing waits for you.'
+export const WAITS_FOR_YOU = 'm2b asks you'
+export const NOTHING_WAITS = 'm2b asks you nothing.'
 /** Before m2b's first answer: not known, which is never "none". */
 export const NOT_LOOKED = 'm2b has not looked yet.'
 export const DUE_TODAY = 'due today'

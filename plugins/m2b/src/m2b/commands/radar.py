@@ -167,6 +167,10 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         }
         # Last, after the day's task list and calendar: as close to the moment the answer is read as it can be.
         answer["sweep"] = sweep_chain.sweep_state(context.machine)
+        if arguments.day and not arguments.topic:
+            answer = cockpit.with_last_good(
+                answer, cockpit.read_kept(context.machine), datetime.datetime.now().astimezone()
+            )
         print_json(answer)
         if arguments.day and not arguments.topic:
             cockpit.keep(context.machine, answer, datetime.datetime.now(datetime.timezone.utc))
@@ -267,7 +271,7 @@ def _pull_line(pull: pulls.PullRequest, what: str) -> str:
     return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
 
 
-NO_CALENDAR = "no calendar is set up"
+NO_CALENDAR = cockpit.NO_CALENDAR
 
 
 def _day_json(

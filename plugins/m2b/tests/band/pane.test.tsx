@@ -38,8 +38,8 @@ const PANE = 'm2b'
 const OWN = 'view-alone'
 const UNDO_MS = 5_000
 const LAST_RUN = 'Last curation run'
-const WAITS_FOR_YOU = 'Waits for you'
-const NOTHING_WAITS = 'Nothing waits for you.'
+const WAITS_FOR_YOU = 'm2b asks you'
+const NOTHING_WAITS = 'm2b asks you nothing.'
 const NOT_LOOKED = 'm2b has not looked yet.'
 const NO_RUN_YET = 'No curation run yet.'
 const RUN_NOT_READ = 'm2b could not read the last curation run.'
@@ -538,7 +538,7 @@ test("where the band's look fails, the view of the review says so for the run an
   await ui.unmount()
 })
 
-test('the part "Waits for you" of the review is in the color of what waits and counts its rows while any wait, the review among them', async ($, on) => {
+test('the part "m2b asks you" of the review is in the color of what waits and counts its rows while any wait, the review among them', async ($, on) => {
   // Covers: B208
   const fake = reviewedFake()
   const { clock } = await start($, on, fake)

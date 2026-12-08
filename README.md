@@ -191,7 +191,7 @@ the model's step, m2b is plain code: standard library Python, no database.
 
 ## The band
 
-![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "Waits for you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](docs/images/review.png)
+![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "m2b asks you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](docs/images/review.png)
 
 The band says in one row how many things wait for an answer from you, and its one button,
 `open`, shows the m2b pane. There you answer them: a "Still current?" question for a
@@ -224,7 +224,9 @@ every view leads to the others: `Proposals`, `Review`, `Tasks` with every open t
 a mark `○` to tick one, `Cockpit` with your day, what you promised, what waits on you and what
 you wait on, what a sweep found and waits for your yes, and how far each source was read, and
 `go` to the Claude Code session in the folder you manage your day from (`cockpit.folder`), which
-needs herdr and which `/cockpit` reaches from any session ([The Cockpit](docs/cockpit.md)),
+needs herdr and which `/cockpit` reaches from any session; in that folder the pane starts on the
+Cockpit, with the field `note` and what m2b and a sweep ask you at its top, and everywhere else the
+overview counts in one line what others wait for ([The Cockpit](docs/cockpit.md)),
 `Facts` with what every session starts with and every topic, and `Settings`; each tab has its
 first letter as its key. In `Facts`, a field `search` searches the
 store, a press on a fact shows its file with the notes and documents it rests on,
@@ -238,7 +240,7 @@ pane sits beside the conversation, where it opens by itself in a wide terminal, 
 with its values to press
 ([This session, what waits and today, in the pane](docs/band.md#this-session-what-waits-and-today-in-the-pane)).
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](docs/images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "m2b asks you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](docs/images/pane.png)
 
 ![A Claude Code session in the fullscreen layout with the m2b pane beside the chat, under the tabs Overview, Proposals, Review, Tasks, Cockpit, Facts and Settings and an eighth tab, "dana", which reads the file again. The part "Dana" has the buttons correct and edit under its title and holds the fact file's lines: my sister, birthday on 3 March, would love a good fountain pen, treasurer of the harbour rowing club, its fee 240 a year, due 31 January. The part "What it rests on" lists two entries, each a row you press, ending in ›: a note of 2026-10-12, "Dana's birthday is on 3 March. She would love a good fountain pen.", and a document of 2026-11-09, harbour-rowing-club-handbook.pdf, "p. 1: the harbour rowing club, handbook 2026". Left of the pane the band above the prompt is one row, "m2b 1 waits for you" with the button "open", and one task due today and one overdue below it](docs/images/fact.png)
 

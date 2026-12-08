@@ -209,6 +209,8 @@ export class FakeM2b {
   redatedId: string | null = null
   status: unknown = STATUS
   failure: string | null = null
+  /** What `m2b band --json` counts of the radar under `radar`; left out where null, as by a core before the counts. */
+  radarCounts: Record<string, unknown> | null = null
   statusFails = false
   /** Whether m2b is set up on this machine: its machine config exists, else every command answers "not set up". */
   isSetUp = true
@@ -815,7 +817,8 @@ export class FakeM2b {
     const proposals = this.proposalsPart ?? this.waitingProposals()
     const band = this.bandPart === undefined ? this.settingsPart() : { band: this.bandPart }
     const edits = this.countsEdits ? { edits_not_kept: Object.values(this.edits).filter(edit => edit.differs).length } : {}
-    return ok(JSON.stringify({ version: this.version, ...band, tasks, ...(proposals === null ? {} : { proposals }), status: this.status, ...edits }))
+    const radar = this.radarCounts === null ? {} : { radar: this.radarCounts }
+    return ok(JSON.stringify({ version: this.version, ...band, tasks, ...(proposals === null ? {} : { proposals }), status: this.status, ...edits, ...radar }))
   }
 
   /** What `m2b source --json --viewer` names under `edit` for `file`: its copy, and the kept edits that wait. */
@@ -1625,8 +1628,8 @@ export async function linesAt(ui: Drawn, key: string): Promise<string[] | null> 
 }
 
 /** The title of each part of the overview, by the key the part is drawn under. */
-export const PARTS = { waits: 'Waits for you', today: 'Today', session: 'This session', m2b: 'm2b' } as const
-/** The line the overview draws in place of "Waits for you" and "Today" where neither has a row. */
+export const PARTS = { waits: 'm2b asks you', today: 'Today', session: 'This session', m2b: 'm2b' } as const
+/** The line the overview draws in place of "m2b asks you" and "Today" where neither has a row. */
 export const NOTHING_AT_ALL = 'Nothing waits for you, nothing due today.'
 
 /** Whether the lines drawn begin as the overview does: with what waits, or with the quiet line in its place. */

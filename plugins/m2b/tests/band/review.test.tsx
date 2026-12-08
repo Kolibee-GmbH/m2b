@@ -307,7 +307,7 @@ test('ok on a review another session closed writes nothing, says so where it was
   expect(await shownBand(band)).toBeNull()
   expect(await partLines(ui, 'waits')).toEqual([
     'Already settled in another session, nothing written: Review of the last curation run',
-    'Nothing waits for you.',
+    'm2b asks you nothing.',
   ])
   expect(await answerKeys(ui)).toEqual([])
   expect(await linesAt(ui, REVIEW_ROW)).toBeNull()
@@ -333,7 +333,7 @@ test('ok on a review another session closed leaves a band that is always there c
   expect(await shownBand(band)).toEqual(CALM_ROW)
   expect(await partLines(ui, 'waits')).toEqual([
     'Already settled in another session, nothing written: Review of the last curation run',
-    'Nothing waits for you.',
+    'm2b asks you nothing.',
   ])
   await ui.unmount()
   await band.unmount()
