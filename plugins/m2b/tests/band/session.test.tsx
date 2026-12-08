@@ -91,15 +91,15 @@ function busyFake(): FakeM2b {
   return fake
 }
 
-test('no command of the band is named m2b, like the skill: each begins with m2b-, the one that opens the pane is m2b-pane', async ($, on) => {
-  // Covers: B185
+test('no command of the band is named m2b, like the skill: each begins with m2b-, but /cockpit; the one that opens the pane is m2b-pane', async ($, on) => {
+  // Covers: B185, B393
   // Claude Code gives the skill m2b of the plugin m2b the short name /m2b: it does not list a command of
   // the mod named so, and the name typed starts the skill with the model. The kit loads no skill, so no
   // test of a press or a command shows that; the names are held here, by the pattern the docs are checked with.
   const { commands } = await start($, on, busyFake())
   const names = commands.map(command => command.name)
 
-  expect(names.filter(name => !/^m2b-[a-z-]+$/.test(name))).toEqual([])
+  expect(names.filter(name => !/^m2b-[a-z-]+$/.test(name))).toEqual(['cockpit'])
   expect(names).toContain('m2b-pane')
 })
 

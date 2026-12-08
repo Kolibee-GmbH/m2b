@@ -371,6 +371,12 @@ export class FakeM2b {
   readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
   radarSweepFails: string | null = null
+  /** What `m2b cockpit go --json` answers: how the jump went, in the core's words, the folder and the pane. */
+  cockpitGo: Record<string, unknown> = { state: 'focused', message: 'Went to the Cockpit.', folder: '/home/alex/Cockpit', pane: 'w2-1' }
+  /** When set, `m2b cockpit go` fails with this as its message. */
+  cockpitGoFails: string | null = null
+  /** The slash commands Claude Code lists besides the mod's own, as `$.command.list()` gives them. */
+  listedCommands: { name: string; description: string; source: 'builtin' | 'plugin' | 'user' | 'mcp'; plugin?: string }[] = []
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -545,6 +551,9 @@ export class FakeM2b {
       // As the core's chain does: it holds the lock and says so in its progress file from its start.
       this.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:30:05+00:00' }
       return ok(`a sweep started in the background (process 4242); ${this.home}/.local/state/m2b/radar-sweep.json shows how it goes\n`)
+    }
+    if (args[0] === 'cockpit' && args[1] === 'go') {
+      return this.cockpitGoFails === null ? ok(`${JSON.stringify(this.cockpitGo)}\n`) : fail(this.cockpitGoFails)
     }
     if (args[0] === 'radar' && args[1] === 'from-session') {
       this.radarCalls.push({ stdin: stdin ?? '', env })
@@ -1277,6 +1286,7 @@ export async function start(
     commands.push(e)
     return { value: { command: e.name } }
   })
+  on('command.list', () => ({ value: fake.listedCommands }))
   const tools: RegisteredTool[] = []
   on('tool.register', (_, e) => {
     tools.push(e)

@@ -9,6 +9,8 @@ import { plainLine } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
 import { isRadarAddOn, isRadarSweepDaily } from './tools'
+import type { CockpitPlace } from './tools'
+import type { Gone } from './cockpit'
 
 /*
  * The tab "Cockpit", which draws the radar: the day, the sources, and what the owner promised, what
@@ -115,6 +117,18 @@ export type RadarLook =
     }
   | { state: 'failed'; error: string }
 
+/** What the tab draws from this machine's switches rather than from the core's answer. */
+export type MachineSide = { isAddOn: boolean; isSweepDaily: boolean }
+
+const NO_MACHINE_SIDE: MachineSide = { isAddOn: true, isSweepDaily: false }
+
+async function machineSide($: EngineInterface): Promise<MachineSide> {
+  const [isAddOn, isSweepDaily] = await Promise.all([isRadarAddOn($), isRadarSweepDaily($)])
+  return { isAddOn, isSweepDaily }
+}
+
+const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false }
+
 const LISTS: readonly { list: RadarList; title: string }[] = [
   { list: 'promise', title: 'You promised' },
   { list: 'ask', title: 'Waits on you' },
@@ -150,6 +164,12 @@ let sweepStartRefusal: string | null = null
 let sweepStartedAfterRead: number | null = null
 // How many reads of the radar this module was told of: a read that began before a start says nothing of it.
 let readsBegun = 0
+// The opening whose `go` is jumping now, one press at a time; and what came of its last jump, said below `go`.
+let goingFor: string | null = null
+let lastGone: Gone | null = null
+// Where the Cockpit is, for the opening held: read once as the tab is turned to, and drawn apart
+// from the radar's answer, since the jump needs no radar: it stands while the radar is read or failed.
+let cockpit: CockpitPlace = NO_COCKPIT
 
 /** The number of a read of the radar about to begin, for `fillRadar` to tell reads begun before a start from those after it. */
 export function beginRead(): number {
@@ -157,8 +177,9 @@ export function beginRead(): number {
   return readsBegun
 }
 
-export function beginRadar(press: string): void {
+export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT): void {
   held = { press, look: { state: 'reading' } }
+  cockpit = place
   refusals.clear()
   closing = null
   doing.clear()
@@ -167,6 +188,8 @@ export function beginRadar(press: string): void {
   lastSourcesAsk = null
   sweepStartRefusal = null
   sweepStartedAfterRead = null
+  goingFor = null
+  lastGone = null
 }
 
 /**
@@ -206,7 +229,10 @@ export function holdsRadar(): boolean {
     sweepRefusal !== null ||
     lastSourcesAsk !== null ||
     sweepStartRefusal !== null ||
-    sweepStartedAfterRead !== null
+    sweepStartedAfterRead !== null ||
+    goingFor !== null ||
+    lastGone !== null ||
+    cockpit.folder !== null
   )
 }
 
@@ -221,6 +247,9 @@ export function forgetRadarUnless(view: PaneView | null): void {
     lastSourcesAsk = null
     sweepStartRefusal = null
     sweepStartedAfterRead = null
+    goingFor = null
+    lastGone = null
+    cockpit = NO_COCKPIT
   }
 }
 
@@ -242,6 +271,28 @@ export function noteSweepRefusal(opening: string, reason: string | null): void {
 export function noteSweepStartRefusal(opening: string, reason: string | null): void {
   if (held !== null && held.press === opening) {
     sweepStartRefusal = reason
+  }
+}
+
+/**
+ * Begins a jump from `go` for the opening `opening` names: false, and nothing begun, where the tab
+ * turned away or a jump from it runs still. One press at a time: a second while herdr starts Claude
+ * would only be told that the first is at it.
+ */
+export function beginGo(opening: string): boolean {
+  if (held === null || held.press !== opening || goingFor === opening) {
+    return false
+  }
+  goingFor = opening
+  lastGone = null
+  return true
+}
+
+/** Notes what came of the jump `beginGo` began, for the opening `opening` names alone. */
+export function noteGone(opening: string, gone: Gone): void {
+  if (held !== null && held.press === opening && goingFor === opening) {
+    goingFor = null
+    lastGone = gone
   }
 }
 
@@ -355,15 +406,11 @@ const DAY_COLUMN = '00:00-00:00'.length
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
-  const [outcome, isAddOn, isSweepDaily] = await Promise.all([
-    runM2b($, ['radar', '--json', '--day'], READ_TIMEOUT_MS),
-    isRadarAddOn($),
-    isRadarSweepDaily($),
-  ])
+  const [outcome, machine] = await Promise.all([runM2b($, ['radar', '--json', '--day'], READ_TIMEOUT_MS), machineSide($)])
   if (!outcome.ok) {
     return { state: 'failed', error: outcome.error }
   }
-  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn, isSweepDaily)
+  return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, machine)
 }
 
 // Where the core keeps its last answer of `m2b radar --json --day`, in the machine's state folder.
@@ -390,8 +437,8 @@ export async function readKeptRadar($: EngineInterface): Promise<RadarLook | nul
   if (!isFields(kept) || !isFields(kept['answer']) || Number.isNaN(writtenMs)) {
     return null
   }
-  const [isAddOn, isSweepDaily, nowMs] = await Promise.all([isRadarAddOn($), isRadarSweepDaily($), $.clock.now()])
-  const look = parseRadar(JSON.stringify(kept['answer']), isAddOn, isSweepDaily)
+  const [machine, nowMs] = await Promise.all([machineSide($), $.clock.now()])
+  const look = parseRadar(JSON.stringify(kept['answer']), machine)
   return look.state === 'read' ? { ...look, asOf: clockWords(writtenMs, nowMs) } : null
 }
 
@@ -632,7 +679,7 @@ function rowsOf(value: unknown, row: (item: unknown) => RadarRow | null): RadarR
  * sessions and the pull requests that wait on a review, under "You wait on" the owner's own pull
  * requests. One of any other shape is could not read, never nothing open.
  */
-export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false): RadarLook {
+export function parseRadar(answer: string, machine: MachineSide = NO_MACHINE_SIDE): RadarLook {
   let parsed: unknown
   try {
     parsed = JSON.parse(answer)
@@ -703,9 +750,8 @@ export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false)
     asOf: null,
     readFailed: null,
     notRead,
-    isAddOn,
     hasSources,
-    isSweepDaily,
+    ...machine,
   }
 }
 
@@ -737,6 +783,8 @@ export type RadarActions = {
   /** `sweep`: starts a sweep in the background after the undo window. */
   sweep: () => Promise<void>
   undoSweep: () => Promise<void>
+  /** `go`: jumps to the Cockpit at once, writing nothing. */
+  go: () => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
@@ -746,6 +794,8 @@ const SET_UP_SOURCES_KEY = 'radar:sources'
 export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
 /** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
 export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
+/** The key of `go` in the Cockpit's part. */
+export const GO_KEY = 'radar:cockpit-go'
 /** The key of `sweep` in the part `Sources`, and of the press it makes. */
 export const SWEEP_KEY = 'radar:sweep'
 /** The presses of the tab taken back when the pane turns away from it: nobody could take them back then. */
@@ -757,6 +807,9 @@ const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a se
 // What is set already, said in the part while another step is missing, so it shows the whole way.
 const ADD_SET = '✓ Sessions add to the radar.'
 const SWEEP_SET = '✓ A sweep reads them once a day, at a session start.'
+const FOLDER_LINE =
+  'In herdr, go in this tab takes you to the session in your Cockpit folder, the folder you manage your day from; none is set.'
+const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
 /** How many sources a sweep reads, of those the list names: a source turned off or refused is named, not read. */
 function sourcesSet(swept: number, named: number): string {
   const sources = `${named} ${named === 1 ? 'source' : 'sources'}`
@@ -826,7 +879,10 @@ function fillsPart(
   // and a sweep reads none turned off or refused.
   const swept = look.sources.filter(source => source.isSwept).length
   const hasSweepStep = look.hasSources && swept > 0
-  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep)) {
+  // The jump needs herdr, so outside it the Cockpit folder is no step.
+  const hasFolderStep = cockpit.isInHerdr
+  const folder = cockpit.folder
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep) && (!hasFolderStep || folder !== null)) {
     return null
   }
   const body: RenderChildren[] = []
@@ -874,6 +930,11 @@ function fillsPart(
     if (sweepRefusal !== null) {
       body.push(said(ui, `not set: ${plainLine(sweepRefusal)}`, 'trouble'))
     }
+  }
+  if (hasFolderStep && folder !== null) {
+    body.push(said(ui, `✓ go takes you to the session in ${plainLine(folder.shown)}.`, 'quiet'))
+  } else if (hasFolderStep) {
+    body.push(said(ui, FOLDER_LINE), said(ui, FOLDER_COMMAND))
   }
   return { spec: { key: 'radar:fills', title: FILLS_TITLE, waits: false }, body }
 }
@@ -1086,6 +1147,39 @@ function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
   )
 }
 
+const COCKPIT_TITLE = 'Your Cockpit'
+
+/**
+ * The Cockpit's part, first in the tab where `cockpit.folder` is set: in herdr `go` to the session in
+ * that folder, and below it what came of the last jump, in the trouble color where something stands
+ * in the way; outside herdr the folder and that the jump to it needs herdr.
+ */
+function cockpitPart(
+  ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>,
+  opening: string,
+  actions: RadarActions,
+): { spec: Omit<PartSpec, 'columns'>; body: RenderChildren[] } | null {
+  const { folder, isInHerdr } = cockpit
+  if (folder === null) {
+    return null
+  }
+  const shown = plainLine(folder.shown)
+  const spec = { key: 'radar:cockpit', title: COCKPIT_TITLE, waits: false }
+  if (!isInHerdr) {
+    return { spec, body: [said(ui, `${shown}: the jump to it needs herdr.`, 'quiet')] }
+  }
+  if (goingFor === opening) {
+    return { spec, body: [said(ui, `going to ${shown}…`, 'quiet')] }
+  }
+  const body = [pressLine(ui, [{ key: GO_KEY, label: 'go', kind: 'accent', onPress: () => void actions.go() }], `to the session in ${shown}`)]
+  if (lastGone?.kind === 'answered') {
+    body.push(said(ui, lastGone.message, lastGone.isInTheWay ? 'trouble' : 'quiet'))
+  } else if (lastGone?.kind === 'failed') {
+    body.push(said(ui, `not gone: ${lastGone.error}`, 'trouble'))
+  }
+  return { spec, body }
+}
+
 /**
  * Below the sources: `sweep`, which starts one in the background after the undo window, where a sweep
  * reads at least one; `sweeping…` while one runs; what the core refused on the last press, and how the
@@ -1132,20 +1226,23 @@ function asOfLine(ui: Pick<ElementTable, 'Box' | 'Text'>, look: Extract<RadarLoo
   return look.asOf === null ? null : said(ui, `${since}reading the radar…`, 'quiet')
 }
 
-/** The tab's view: one part for each list that holds something, then the sources of the list, then the sources not read. */
+/** The tab's view: the Cockpit, how the radar fills, the day, the sources, what waits for a yes, each list that holds something, then the sources not read. */
 export function radarPane(
   $: EngineInterface,
   e: ResolveInput,
+  opening: string,
   look: RadarLook,
   presses: Record<string, BandPress>,
   actions: RadarActions,
   columns: number,
 ) {
   const ui = $.ui.resolve(e)
+  const cockpitAt = cockpitPart(ui, opening, actions)
+  const cockpitFramed = cockpitAt === null ? [] : [part(ui, { ...cockpitAt.spec, columns }, cockpitAt.body)]
   if (look.state !== 'read') {
     const line =
       look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
-    return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
+    return [...cockpitFramed, part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])]
   }
   const lead = asOfLine(ui, look)
   // The line that says when the kept answer was read leads the first part drawn, whichever it is.
@@ -1188,7 +1285,8 @@ export function radarPane(
     look.notRead.length === 0
       ? []
       : [framed({ key: 'radar:not-read', title: NOT_READ, waits: false }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))]
-  // How the radar fills, the day, then where each source stands and what waits for a yes, then the
-  // three lists and the sources not read. Built in that order, so the lead lands in the first.
-  return [...fillsFramed, ...todayPart, ...sourcesPart, ...pendingPart, ...parts, ...notRead]
+  // The Cockpit, how the radar fills, the day, then where each source stands and what waits for a yes,
+  // then the three lists and the sources not read. The radar's parts are built in that order, so the
+  // lead, which is about the radar's answer, lands in the first of them.
+  return [...cockpitFramed, ...fillsFramed, ...todayPart, ...sourcesPart, ...pendingPart, ...parts, ...notRead]
 }

@@ -1,7 +1,7 @@
 import type { EngineEventOf, EngineInterface, EngineResultOf, ToolSpec } from 'claude-code'
 
 import { CAPTURED_BUT_TASK_UNCONFIRMED, notices, parseCapture } from './capture'
-import { machineConfigPath, runM2b } from './m2b'
+import { m2bHome, machineConfigPath, runM2b } from './m2b'
 import { plainLine, withoutHidden } from './plain-text'
 
 /*
@@ -559,6 +559,50 @@ export async function isHandingInOn($: EngineInterface): Promise<boolean> {
 /** Whether `radar.sweep` in the machine config is `daily`, a sweep at a session start once a day; anything else is off. */
 export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
   return (await machineValue($, 'radar', 'sweep')) === 'daily'
+}
+
+/**
+ * Where the owner's Cockpit is, and whether this session can jump there: `folder` is `cockpit.folder`
+ * of the machine config as the core resolves it (`~` the machine's home, no slash at the end), with
+ * `shown`, the same with the person's home written `~`; null where none is set, or one the core
+ * refuses (neither absolute nor under `~`). `isInHerdr`: herdr named this session's pane
+ * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump.
+ */
+export type CockpitPlace = { folder: { path: string; shown: string } | null; isInHerdr: boolean }
+
+export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
+  const [written, machineHome, personsHome, pane] = await Promise.all([
+    machineValue($, 'cockpit', 'folder'),
+    m2bHome($),
+    $.env.get('HOME').catch(() => undefined),
+    $.env.get('HERDR_PANE_ID').catch(() => undefined),
+  ])
+  const path = typeof written === 'string' ? resolvedFolder(written, machineHome) : null
+  const home = personsHome?.replace(/\/+$/, '')
+  const shown = path === null || !home ? path : path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return { folder: path === null || shown === null ? null : { path, shown }, isInHerdr: typeof pane === 'string' && pane !== '' }
+}
+
+/**
+ * A folder as the core reads the machine config's, a Python `Path`: `~` is `home`, `~/<rest>` is
+ * `<rest>` under it (an absolute rest stands for itself, as `Path` joins it), else absolute or none;
+ * `//` and `/./` fold to one slash, and none stands at the end.
+ */
+function resolvedFolder(written: string, home: string | undefined): string | null {
+  const rest = written.startsWith('~/') ? written.slice(2) : null
+  const expanded =
+    written === '~' ? (home ?? null) : rest === null ? written : rest.startsWith('/') ? rest : home === undefined ? null : `${home}/${rest}`
+  return expanded === null || !expanded.startsWith('/') ? null : foldedFolder(expanded)
+}
+
+/** An absolute folder as a Python `Path` writes it: `//` and `/./` folded to one slash, none at the end. */
+export function foldedFolder(path: string): string {
+  return (
+    `${path}/`
+      .replace(/\/(\.\/)+/g, '/')
+      .replace(/\/{2,}/g, '/')
+      .replace(/\/+$/, '') || '/'
+  )
 }
 
 /**

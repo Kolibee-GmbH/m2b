@@ -26,6 +26,7 @@ import type { BandModel } from './band'
 import { tabRow } from './look'
 import { launcherPath, m2bHome, machineConfigPath, runM2b } from './m2b'
 import { timeOrDay } from './moment'
+import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, isCockpitNameFree } from './cockpit'
 import { NOTE_COMMAND, note, writeNote } from './note'
 import {
   NOTE_FIELD,
@@ -229,6 +230,8 @@ import {
   readKeptRadar,
   SWEEP_KEY,
   TAB_PRESS_KEYS,
+  beginGo,
+  noteGone,
 } from './radar-tab'
 import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
@@ -249,6 +252,8 @@ import {
   RADAR_TOOL_NAME,
   ONLY_THE_MAIN_CONVERSATION_ADDS,
   NOT_DONE_ON_THE_RADAR,
+  cockpitPlace,
+  foldedFolder,
   isRadarAddOn,
   isRadarSweepRun,
   radarTool,
@@ -1000,14 +1005,15 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
  * waits on `gh`, the task list and the calendar. As a task's title, who and what are kept by the
  * module that draws them, for this opening alone.
  */
-async function showRadar($: EngineInterface, focusKey: string | null): Promise<void> {
+async function showRadar($: EngineInterface, focusKey: string | null, isDialog = true): Promise<void> {
   const opening = await newPressToken($)
-  beginRadar(opening)
+  beginRadar(opening, await cockpitPlace($))
   const kept = await readKeptRadar($)
   if (kept !== null) {
     fillRadar(opening, kept)
   }
-  await asDialog($, { kind: 'cockpit', press: opening, drawn: 0 })
+  const view = { kind: 'cockpit', press: opening, drawn: 0 } as const
+  await (isDialog ? asDialog($, view) : turnTo($, view))
   const focusMoved = focusInPane($, focusKey)
   await readRadarFor($, opening)
   await focusMoved
@@ -1129,6 +1135,14 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
     },
     undoSweep: async () => {
       await undo($, SWEEP_KEY)
+      await drawRadar($, opening)
+    },
+    go: async () => {
+      if (!beginGo(opening)) {
+        return
+      }
+      await drawRadar($, opening)
+      noteGone(opening, await goToCockpit($))
       await drawRadar($, opening)
     },
     setUpSources: async () => {
@@ -1659,7 +1673,7 @@ async function viewOfPane(
     case 'tasks':
       return tasksPane($, e, heldTasks(view.press), presses, taskActions($, view.press), bodyColumns)
     case 'cockpit':
-      return radarPane($, e, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
+      return radarPane($, e, view.press, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
     case 'facts':
       return factsPane($, e, factsOf(view.press), factsActions($, view.press), bodyColumns, await $.clock.now())
     case 'fact': {
@@ -1769,6 +1783,8 @@ async function backToStart($: EngineInterface): Promise<void> {
 // the mod starts the module anew and tries once more, which opens nothing while the pane is open
 // or was closed by hand.
 let isOpeningDue = true
+// Whether this session's start registered `/cockpit`: where another command holds the name, it did not.
+let isCockpitServed = false
 // A terminal's drawing said it runs under the fullscreen layout, which is fixed for a session.
 let isTerminalFullscreen = false
 
@@ -1804,6 +1820,29 @@ async function openByItself($: EngineInterface): Promise<void> {
   // A pane that closed left its start view behind, so there is no view to turn here. A command
   // that opens the pane in this very moment is retitled without its Escape; its tabs still lead out.
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
+  // The session in the Cockpit folder is the owner's management session: its pane opens on the
+  // Cockpit, with the manners of a pane that opened by itself and without the keyboard.
+  if (await isInCockpitFolder($)) {
+    await showRadar($, null, false)
+  }
+}
+
+/**
+ * Whether this session runs in `cockpit.folder`, that folder itself: a folder below it is another
+ * project. Both are read as the core reads a folder, without a slash at the end; one reached through
+ * a link counts as another, and its pane opens on the Overview.
+ */
+async function isInCockpitFolder($: EngineInterface): Promise<boolean> {
+  const { folder } = await cockpitPlace($)
+  if (folder === null) {
+    return false
+  }
+  try {
+    const cwd: unknown = await $.session.cwd()
+    return typeof cwd === 'string' && cwd.startsWith('/') && foldedFolder(cwd) === folder.path
+  } catch {
+    return false
+  }
 }
 
 function sessionActions($: EngineInterface): SessionActions {
@@ -2669,9 +2708,12 @@ export const register: Register = on => {
     }
     loadedVersion = await readLoadedVersion($)
     askCoreAgain()
-    for (const command of [SESSION_COMMAND, NOTE_COMMAND, REVIEW_COMMAND, SEARCH_COMMAND, PROPOSALS_COMMAND, SETTINGS_COMMAND]) {
+    isCockpitServed = false
+    const cockpitCommand = (await isCockpitNameFree($)) ? [COCKPIT_COMMAND] : []
+    for (const command of [SESSION_COMMAND, NOTE_COMMAND, REVIEW_COMMAND, SEARCH_COMMAND, PROPOSALS_COMMAND, SETTINGS_COMMAND, ...cockpitCommand]) {
       try {
         await $.command.register(command)
+        isCockpitServed ||= command === COCKPIT_COMMAND
       } catch {
         // Without the command the band still runs; the skills note and search the same way.
       }
@@ -2763,6 +2805,15 @@ export const register: Register = on => {
       $.clock.after(0, inBackground($, () => refresh($, true)))
     }
     return { text: outcome.line }
+  })
+
+  // A run fires for whichever command bears the name: one of the person's own or another plugin's,
+  // which m2b left the name to, runs on as theirs. Nothing in a curation run, which no one types in.
+  on('command.run', { command: COCKPIT_COMMAND.name }, async ($, e, next) => {
+    if (!isCockpitServed || (await isCurationRun($))) {
+      return next(e)
+    }
+    return { text: cockpitCommandText(await goToCockpit($), e.args) }
   })
 
   on('command.run', { command: REVIEW_COMMAND.name }, async ($, e, next) => {

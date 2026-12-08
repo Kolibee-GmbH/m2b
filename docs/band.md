@@ -545,8 +545,9 @@ command reads nothing and names `m2b settings`, which lists the settings in a te
 ### It opens by itself beside the chat
 
 Under the fullscreen layout Claude Code seats a pane beside the conversation. There the band opens
-the m2b pane by itself, with its first drawing on the terminal in a session: in the start view,
-without taking the keyboard, and Escape does not close it. After `/clear` it does so once more. Claude Code draws a pane nobody asked for only on a
+the m2b pane by itself, with its first drawing on the terminal in a session: in the start view (in
+the folder `cockpit.folder` names, on the tab `Cockpit`), without taking the keyboard, and Escape does
+not close it. After `/clear` it does so once more. Claude Code draws a pane nobody asked for only on a
 terminal wide enough for it (from 144 columns, from 110 once you have opened the pane yourself);
 below that the pane stays open undrawn and appears when you widen the terminal, and `/m2b-pane` or
 `open` on the band's row shows it at once.
@@ -633,7 +634,15 @@ as long as the tab is shown, and never in the session's state, which other plugi
 The tab `Cockpit` shows the radar, read with `m2b radar --json --day` the moment you turn the
 pane to it. Until that read comes, which waits on `gh`, the task list and the calendar, it shows
 the answer m2b kept from the last one, led by `as of 09:12 · reading the radar…`; where the read
-fails, those lines stay and say why. First comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due
+fails, those lines stay and say why. Where `cockpit.folder` names your Cockpit folder, the folder you
+manage your day from, the tab begins with `Your Cockpit`: inside herdr `[ go ] to the session in
+~/Cockpit`, which runs `m2b cockpit go` at once (it writes nothing, so it has no undo) and says below
+what came of it, in the error color where something stands in the way (Claude Code asks whether to
+trust the folder, another press is starting it, or the jump failed); outside herdr the folder and that
+the jump to it needs herdr. `/cockpit` makes the same jump from any session, also while Claude works;
+where a command of yours or of another plugin is named `/cockpit`, m2b leaves the name to it. A
+question typed after `/cockpit` is sent nowhere yet: ask it in the Cockpit. In the Cockpit folder
+itself the pane that opens by itself opens on the tab `Cockpit`. Then comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due
 (`overdue`, `due today`) and the follow-ups due (`follow up`), each label in a column of its own;
 where the task list or the calendar could not be read, it says so. Then `Sources`, how far each
 source was read, with `sweep` below: after five seconds of `[ undo ] starting a sweep` it starts
@@ -671,8 +680,9 @@ puts a request in your prompt box, after what you had typed, and sends nothing: 
 the mail, chat and code host connectors it has (or that it has none, and where Claude Code adds one),
 proposes a source for each with the tools that only read, asks you what only you know, and writes the
 list only on your yes; then it names each line `Tools:` m2b refused and offers a first sweep and a
-daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. The
-part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. Inside
+herdr the Cockpit folder is a step too, set or with the command that sets it,
+`m2b config set cockpit.folder <folder>`. The part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
 the part says so until you start a new one. A radar with nothing open then shows an example of how
 a promise gets on it.
 

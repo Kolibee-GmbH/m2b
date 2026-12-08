@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, noteSweepStarted, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { beginGo, beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, noteSweepStarted, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
 import { ownersOffsetAt } from '../../hooks/moment'
 import { FakeM2b, HOME, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 import type { Files } from './harness'
@@ -485,8 +485,8 @@ test('a radar that cannot be read, or reads as something else, says so; nothing 
   await ui.unmount()
 })
 
-test('who and what are dropped the moment the pane turns away, to any other view or another opening', () => {
-  // Covers: B344
+test('who and what, and what the last jump said, are dropped the moment the pane turns away, to any other view or another opening', () => {
+  // Covers: B344, B391
   for (const other of [
     null,
     { kind: 'review' },
@@ -494,9 +494,10 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'facts', press: 'p1', drawn: 0 },
     { kind: 'cockpit', press: 'p2', drawn: 0 },
   ] as const) {
-    beginRadar('p1')
+    beginRadar('p1', { folder: { path: '/home/alex/Cockpit', shown: '~/Cockpit' }, isInHerdr: true })
     fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, sweep: null, asOf: null, readFailed: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
     noteSweepStarted('p1')
+    expect(beginGo('p1')).toBe(true)
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)

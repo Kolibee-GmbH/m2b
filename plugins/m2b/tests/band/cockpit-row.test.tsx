@@ -1,0 +1,297 @@
+import { expect, test } from 'claude-code/testing'
+import type { CommandRunResult } from 'claude-code'
+import type { Engine } from 'claude-code/testing'
+
+import { styleOf } from '../../hooks/look'
+import { BAND, FakeM2b, HOME, buttonsAt, isTheOverview, linesAt, lookOf, pane, pressTab, shownParts, shownTab, start, texts } from './harness'
+
+const PANE = 'm2b'
+const COCKPIT = 'part:radar:cockpit'
+const FILLS = 'part:radar:fills'
+const GO = 'radar:cockpit-go'
+const IN_HERDR = { HERDR_PANE_ID: 'w1-2' }
+const FOLDER = `${HOME}/Cockpit`
+const GO_LINE = '[go] to the session in ~/Cockpit'
+const FOLDER_UNSET =
+  'In herdr, go in this tab takes you to the session in your Cockpit folder, the folder you manage your day from; none is set.'
+const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
+const FOLDER_SET = '✓ go takes you to the session in ~/Cockpit.'
+const ALL_SET = { add: true, sweep: 'daily' }
+const FULLSCREEN = { columns: 160, rows: 50, isFullscreen: true }
+
+/** A machine config with the radar's steps `radar` names and, where given, `cockpit.folder`. */
+function config(folder: string | null, radar: Record<string, unknown> = ALL_SET): string {
+  return JSON.stringify({ version: 1, radar, ...(folder === null ? {} : { cockpit: { folder } }) })
+}
+
+/** A radar with one source a sweep reads, so that only the Cockpit folder can be a missing step. */
+function aRadar(folder: string | null): FakeM2b {
+  const fake = new FakeM2b()
+  fake.machineConfigText = config(folder)
+  fake.radarView = {
+    topics: [],
+    not_read: [],
+    sources: [{ slug: 'mail', name: 'Mail', read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [] }],
+  }
+  return fake
+}
+
+async function cockpitTab($: Engine) {
+  await $.command.run({ command: 'm2b-pane', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  const ui = await $.ui.mount({ ...pane(PANE), surface: 'terminal' })
+  await pressTab(ui, 'cockpit')
+  return ui
+}
+
+function typed($: Engine, args = ''): Promise<CommandRunResult> {
+  return $.command.run({ command: 'cockpit', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+}
+
+function goes(fake: FakeM2b): string[][] {
+  return fake.calls.filter(call => call[0] === 'cockpit')
+}
+
+test('in herdr, with cockpit.folder set, the Cockpit leads the tab with go to the session in that folder', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar('~/Cockpit')
+  await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  expect((await shownParts(ui)).map(part => part.key)[0]).toBe('radar:cockpit')
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE])
+  expect((await buttonsAt(ui, COCKPIT)).map(button => button.label)).toEqual(['go'])
+  expect(goes(fake)).toEqual([])
+  await ui.unmount()
+})
+
+test('go runs m2b cockpit go and says below it what came of the jump: quiet where it went, in the trouble color where something stands in the way', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar(FOLDER)
+  const { clock } = await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  await ui.press({ key: GO })
+  await clock.advance(1)
+
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE, 'Went to the Cockpit.'])
+  expect((await lookOf(ui, 'Went to the Cockpit.'))?.color).toBe(styleOf('quiet').color)
+
+  const waits = 'Claude Code asks whether to trust ~/Cockpit: answer it in the workspace Cockpit.'
+  for (const state of ['trust', 'failed', 'busy']) {
+    fake.cockpitGo = { state, message: `${waits} (${state})`, folder: FOLDER, pane: 'w2-1' }
+    await ui.press({ key: GO })
+    await clock.advance(1)
+    expect((await linesAt(ui, COCKPIT))?.slice(-1)).toEqual([`${waits} (${state})`])
+    expect((await lookOf(ui, `${waits} (${state})`))?.color).toBe(styleOf('trouble').color)
+  }
+  await ui.unmount()
+})
+
+test('one press at a time: while a jump runs the line says so and a second press starts none', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar(FOLDER)
+  fake.delayMs = args => (args[0] === 'cockpit' ? 4_000 : 0)
+  const { clock } = await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  void ui.press({ key: GO })
+  await clock.advance(1)
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', 'going to ~/Cockpit…'])
+  expect(await buttonsAt(ui, COCKPIT)).toEqual([])
+  await clock.advance(4_000)
+
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE, 'Went to the Cockpit.'])
+  await ui.unmount()
+})
+
+test('a jump the core could not run, or answered in another shape, says so in the trouble color', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar(FOLDER)
+  fake.cockpitGoFails = 'not set up: no machine config'
+  const { clock } = await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  await ui.press({ key: GO })
+  await clock.advance(1)
+  expect((await linesAt(ui, COCKPIT))?.slice(-1)).toEqual(['not gone: not set up: no machine config'])
+  expect((await lookOf(ui, 'not gone: not set up: no machine config'))?.color).toBe(styleOf('trouble').color)
+
+  fake.cockpitGoFails = null
+  fake.cockpitGo = { went: true }
+  await ui.press({ key: GO })
+  await clock.advance(1)
+  expect((await linesAt(ui, COCKPIT))?.slice(-1)).toEqual(['not gone: m2b answered something other than the jump'])
+  await ui.unmount()
+})
+
+test('outside herdr the Cockpit names its folder and that the jump to it needs herdr, with no go', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar(FOLDER)
+  await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  expect(await buttonsAt(ui, COCKPIT)).toEqual([])
+  await ui.unmount()
+})
+
+test('the Cockpit stands while the radar is read and where its read fails: the jump needs no radar', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar(FOLDER)
+  fake.radarViewFails = 'gh timed out'
+  await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  expect((await shownParts(ui)).map(part => part.key)).toEqual(['radar:cockpit', 'radar'])
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', GO_LINE])
+  await ui.unmount()
+})
+
+test('the folder is read as the core reads it: doubled slashes and ./ fold, as the session folder it is compared with', async ($, on) => {
+  // Covers: B391, B394
+  on('session.cwd', () => ({ value: `${HOME}//Cockpit/./` }))
+  const fake = aRadar(null)
+  fake.machineConfigText = config('~//home/alex/./Cockpit//')
+  const { clock } = await start($, on, fake)
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal', viewport: FULLSCREEN })
+  await clock.advance(1)
+  const ui = await $.ui.mount({ ...pane(PANE), surface: 'terminal' })
+  await clock.advance(1)
+
+  expect(await shownTab(ui)).toBe('cockpit')
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('a folder outside the home folder is named whole; without cockpit.folder there is no Cockpit part', async ($, on) => {
+  // Covers: B391
+  const fake = aRadar('/srv/office/')
+  await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '[go] to the session in /srv/office'])
+
+  fake.machineConfigText = config(null)
+  await pressTab(ui, 'cockpit')
+  expect(await linesAt(ui, COCKPIT)).toBeNull()
+  await ui.unmount()
+})
+
+test('in herdr, How the radar fills names the Cockpit folder as a step: the command that sets it while it is missing, set with a check mark while another step is', async ($, on) => {
+  // Covers: B392
+  const fake = aRadar(null)
+  await start($, on, fake, IN_HERDR)
+  const ui = await cockpitTab($)
+
+  expect(await linesAt(ui, FILLS)).toEqual([
+    'How the radar fills',
+    '✓ Sessions add to the radar.',
+    '✓ A sweep reads the 1 source radar/sources.md names.',
+    '✓ A sweep reads them once a day, at a session start.',
+    FOLDER_UNSET,
+    FOLDER_COMMAND,
+  ])
+
+  fake.machineConfigText = config('~/Cockpit', { sweep: 'daily' })
+  await pressTab(ui, 'cockpit')
+  expect((await linesAt(ui, FILLS))?.slice(-1)).toEqual([FOLDER_SET])
+
+  fake.machineConfigText = config('~/Cockpit')
+  await pressTab(ui, 'cockpit')
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('outside herdr the Cockpit folder is no step: the jump needs herdr', async ($, on) => {
+  // Covers: B392
+  const fake = aRadar(null)
+  await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('/cockpit runs m2b cockpit go at once, even mid-turn, and answers with what the core said', async ($, on) => {
+  // Covers: B393
+  const fake = aRadar(FOLDER)
+  const { commands } = await start($, on, fake, IN_HERDR)
+  expect(commands.find(command => command.name === 'cockpit')).toMatchObject({ immediate: true })
+
+  const answer = await typed($)
+
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(answer.text).toBe('Went to the Cockpit.')
+
+  fake.cockpitGo = { state: 'not_set', message: 'No Cockpit folder is set: m2b config set cockpit.folder <folder>', folder: null, pane: null }
+  expect((await typed($)).text).toBe('No Cockpit folder is set: m2b config set cockpit.folder <folder>')
+  fake.cockpitGoFails = 'not set up: no machine config'
+  expect((await typed($)).text).toBe('not gone to the Cockpit: not set up: no machine config')
+})
+
+test('/cockpit takes no question yet: text after it is not sent anywhere, and the answer says so', async ($, on) => {
+  // Covers: B393
+  const fake = aRadar(FOLDER)
+  await start($, on, fake, IN_HERDR)
+
+  const answer = await typed($, 'what did Dana say?')
+
+  expect(goes(fake)).toEqual([['cockpit', 'go', '--json']])
+  expect(answer.text).toBe('Went to the Cockpit. /cockpit takes no question yet: ask it there.')
+})
+
+test('a /cockpit of the owner\'s own or of another plugin keeps its name: m2b registers none then', async ($, on) => {
+  // Covers: B393
+  const fake = aRadar(FOLDER)
+  fake.listedCommands = [{ name: 'cockpit', description: 'My morning routine', source: 'user' }]
+  const { commands } = await start($, on, fake, IN_HERDR)
+
+  expect(commands.map(command => command.name)).not.toContain('cockpit')
+  expect(commands.map(command => command.name)).toContain('m2b-note')
+
+  // Typed, it runs as theirs: m2b neither jumps nor answers.
+  const answer = await typed($).catch(() => null)
+  expect(goes(fake)).toEqual([])
+  expect(answer?.text ?? '').not.toContain('Cockpit.')
+})
+
+
+async function openedByItself($: Engine, clock: { advance: (ms: number) => Promise<void> }) {
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal', viewport: FULLSCREEN })
+  await clock.advance(1)
+  const ui = await $.ui.mount({ ...pane(PANE), surface: 'terminal' })
+  await clock.advance(1)
+  return { band, ui }
+}
+
+test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, without the keyboard', async ($, on) => {
+  // Covers: B394
+  on('session.cwd', () => ({ value: `${FOLDER}/` }))
+  const fake = aRadar('~/Cockpit')
+  const { clock, opened } = await start($, on, fake)
+
+  const { band, ui } = await openedByItself($, clock)
+
+  expect(opened).toEqual([{ id: PANE, title: 'm2b' }])
+  expect(await shownTab(ui)).toBe('cockpit')
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('in any other folder, a folder below it among them, the pane opens by itself on the Overview', async ($, on) => {
+  // Covers: B394
+  on('session.cwd', () => ({ value: `${FOLDER}/notes` }))
+  const fake = aRadar(FOLDER)
+  const { clock } = await start($, on, fake)
+
+  const { band, ui } = await openedByItself($, clock)
+
+  expect(isTheOverview(await texts(ui))).toBe(true)
+  expect(goes(fake)).toEqual([])
+  await ui.unmount()
+  await band.unmount()
+})
