@@ -65,11 +65,11 @@ const BACK_TO_THE_CHOICES = 'tab:settings:in:aside'
 const ABOUT_TITLE = `6 settings ${FOLDED}`
 /** The row of tabs above that group: the six that stay, each a button, and a seventh that bears the group's title. */
 const TABS_ABOVE_ABOUT = [
+  { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
   { label: 'Overview', key: 'tab:overview:in:aside' },
   { label: 'Proposals', key: 'tab:proposals:in:aside' },
   { label: 'Review', key: 'tab:review:in:aside' },
   { label: 'Tasks', key: 'tab:tasks:in:aside' },
-  { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
   { label: 'Facts', key: 'tab:facts:in:aside' },
   { label: 'Settings', key: BACK_TO_THE_CHOICES },
   { label: 'About this setup', key: null },

@@ -2,8 +2,9 @@
 
 The band, a mod in each session, writes ``sessions/<session id>.json`` under the machine's state
 folder at each change of what the session does and at the end of each of its turns: its folder,
-its status (``busy``, ``waiting``, ``idle``), what it waits on, since when, and the last 300
-characters of its last answer. A session waits on the owner while it is ``waiting`` (a permission
+its status (``busy``, ``waiting``, ``idle``), what it waits on, since when, the last 300
+characters of its last answer, and in herdr the pane it runs in (``HERDR_PANE_ID``), which the
+Cockpit's ``go`` focuses. A session waits on the owner while it is ``waiting`` (a permission
 prompt, a question in a dialog) and while it is ``idle`` after an answer that ends in a question.
 
 A session that ended leaves its file: Claude Code's own list, ``claude agents --json``, says which
@@ -19,6 +20,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,6 +29,12 @@ from pathlib import Path
 from m2b.radar.sweep_run import SWEEP_FOLDER
 
 FOLDER = "sessions"
+# A session's id as the band names its file: letters, digits, `.`, `_` and `-`, not first a dot, so
+# nothing that leads elsewhere.
+SESSION_ID = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
+# A herdr pane as `HERDR_PANE_ID` names it (`w2:p1`); anything else, a value that begins with `-`
+# among it, never reaches herdr's command line.
+PANE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]*")
 AGENTS_TIMEOUT_SECONDS = 15
 WAITING, IDLE = "waiting", "idle"
 
@@ -40,6 +48,7 @@ class SessionRecord:
     since: datetime.datetime
     answer: str
     ends_in_question: bool
+    pane: str | None = None
 
     @property
     def waits_on_owner(self) -> bool:
@@ -78,6 +87,16 @@ def _is_a_sweep_run(record: SessionRecord, state_dir: Path) -> bool:
     return record.folder is not None and os.path.realpath(record.folder) == os.path.realpath(own)
 
 
+def read_session(state_dir: Path, session: str) -> SessionRecord | None:
+    """The file of one session by its id, or None where there is none or it cannot be read."""
+    if not SESSION_ID.fullmatch(session):
+        return None
+    try:
+        return _record(state_dir / FOLDER / f"{session}.json")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _read(folder: Path) -> tuple[list[SessionRecord], dict[str, str]]:
     """The files that can be read, and the others by their session's id, with why not."""
     records: list[SessionRecord] = []
@@ -104,6 +123,7 @@ def _record(path: Path) -> SessionRecord:
         raise ValueError("since carries no offset")
     folder = data.get("folder")
     waiting_for = data.get("waitingFor")
+    pane = data.get("pane")
     return SessionRecord(
         session=path.stem,
         folder=folder if isinstance(folder, str) and folder else None,
@@ -112,6 +132,7 @@ def _record(path: Path) -> SessionRecord:
         since=since,
         answer=str(data.get("answer") or ""),
         ends_in_question=data.get("endsInQuestion") is True,
+        pane=pane.strip() if isinstance(pane, str) and PANE_ID.fullmatch(pane.strip()) else None,
     )
 
 

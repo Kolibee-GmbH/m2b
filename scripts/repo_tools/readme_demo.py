@@ -62,8 +62,8 @@ SHIFT_TAB = "\x1b[Z"
 TAB_LETTERS = {"overview": "o", "proposals": "p", "facts": "f"}
 # How many tabs the pane has, the first buttons of every view; the pictures press Tab past them.
 PANE_TABS = 7
-# From ``Proposals``, the second tab, to the first ``keep``: past the tabs after it, then ``keep all``, then it.
-TABS_TO_THE_FIRST_KEEP = (PANE_TABS - 2) + 2
+# From ``Proposals``, the third tab, to the first ``keep``: past the tabs after it, then ``keep all``, then it.
+TABS_TO_THE_FIRST_KEEP = (PANE_TABS - 3) + 2
 # A press in the pane writes after five seconds, in which it can be taken back.
 PRESS_SECONDS = 6.5
 KEPT_MODEL = "sonnet"
@@ -224,7 +224,7 @@ def answering_beats() -> tuple[Beat, ...]:
     let it be written, back to the start view by the letter of its tab.
 
     The tabs are the first buttons of every view: after the turn the focus stands on ``Proposals 3``,
-    the second tab, and the first ``keep`` is past the tabs after it, then ``keep all``, then it."""
+    the third tab, and the first ``keep`` is past the tabs after it, then ``keep all``, then it."""
     return pane_beats(
         "/m2b-pane",
         (
@@ -238,13 +238,13 @@ def answering_beats() -> tuple[Beat, ...]:
     )
 
 
-# How many Tabs lead from the prompt to ``sonnet`` of the model of curation in the settings of the
-# demo store: the tabs of the pane, the one shown among them, then every value that is not in
-# force of the settings above it (two each of where the band stands and of the tasks in the band,
+# How many Tabs lead to ``sonnet`` of the model of curation in the settings of the demo store from
+# the tab ``Settings``, which the command puts the focus on, the last of the tabs: every value that
+# is not in force of the settings above it (two each of where the band stands and of the tasks in the band,
 # one each of the topics, of reading the sessions, of handing in, of sessions adding to the radar, of
 # the daily sweep, of keeping the transcripts of sweeps, of the pull requests in the radar and of the
 # waiting sessions in it; the demo store lists no radar source), then it.
-TABS_TO_THE_MODEL = PANE_TABS + 13
+TABS_TO_THE_MODEL = 13
 # How many Shift+Tabs lead back to it from the row of "About this setup", the last button of the
 # view: every value that is not in force of the settings below the model (one each of the pause,
 # of the run after the answers, of the git commit and of the language), then it.

@@ -234,5 +234,144 @@ class LessonFileNameTest(KeptLessonFixture):
         )
 
 
+OLD = "Run every check before a commit."
+
+
+class ReplaceAndDropTest(KeptLessonFixture):
+    """A lesson that does not work is rewritten (``replaces``) or dropped, each applied by the run's harvest."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.add(text=OLD, kind="knowledge", title="Every check")
+        harvest.harvest(self.store, MarkdownTasks(self.store), "Memory candidate: ")
+        self.assertEqual([lesson.name for lesson in lessons.read_all(self.store)], ["every-check.md"])
+
+    def drop(self, name: str, environ: dict[str, str] | None = None) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["lesson", "drop", name], environ or self.environ)
+        return code, out.getvalue(), err.getvalue()
+
+    def rewrite(self, name: str, environ: dict[str, str] | None = None) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["lesson", "rewrite", name], environ or self.environ)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_lesson_kept_with_replaces_takes_the_place_of_the_one_it_names_at_the_next_run(self) -> None:
+        """Covers: B408"""
+        self.assertEqual(self.rewrite("every-check.md")[0], 0)
+        code, out, err = self.add(text=PROOF, kind="knowledge", title="The whole proof", replaces="every-check.md")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("every-check.md", out)
+        self.assertEqual([lesson.name for lesson in lessons.read_all(self.store)], ["every-check.md"])
+
+        report = harvest.harvest(self.store, MarkdownTasks(self.store), "Memory candidate: ")
+
+        self.assertEqual([lesson.name for lesson in lessons.read_all(self.store)], ["the-whole-proof.md"])
+        self.assertEqual(report.replaced, ["every-check.md"])
+        # The permit is used up with the lesson it let go.
+        self.assertFalse(
+            (self.root / kept_lessons.PERMITS_FOLDER).exists()
+            and any((self.root / kept_lessons.PERMITS_FOLDER).iterdir())
+        )
+
+    def test_replaces_without_the_owners_rewrite_in_the_last_two_days_is_refused(self) -> None:
+        """Covers: B408"""
+        code, _, err = self.add(text=PROOF, kind="knowledge", replaces="every-check.md")
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("rewrite", err)
+
+        kept_lessons.permit_rewrite(self.store, "every-check.md", "2026-01-01")
+        code, _, err = self.add(text=PROOF, kind="knowledge", replaces="every-check.md")
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertEqual(self.waiting(), [])
+
+    def test_rewrite_is_the_owners_and_refused_from_a_sessions_shell(self) -> None:
+        """Covers: B408"""
+        code, _, err = self.rewrite("every-check.md", {**self.environ, "CLAUDECODE": "1"})
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("refused inside Claude Code", err)
+        self.assertEqual(self.rewrite("no-such-lesson.md")[0], cli.EXIT_USAGE)
+
+    def test_a_lesson_is_named_by_its_file_exactly_letter_case_too(self) -> None:
+        """Covers: B408, B409"""
+        self.assertEqual(self.drop("Every-Check.md")[0], cli.EXIT_USAGE)
+        self.assertEqual(self.rewrite("Every-Check.md")[0], cli.EXIT_USAGE)
+
+    def test_a_replace_never_removes_a_lesson_filed_in_the_same_run(self) -> None:
+        """Covers: B408"""
+        self.rewrite("every-check.md")
+        self.drop("every-check.md")
+        # One lesson takes the freed name; another, later in the run, names that name as the one it replaces.
+        self.add(text="Run every check before a push.", kind="knowledge", title="Every check")
+        self.add(text=PROOF, kind="knowledge", title="The whole proof", replaces="every-check.md")
+
+        report = harvest.harvest(self.store, MarkdownTasks(self.store), "Memory candidate: ")
+
+        names = sorted(lesson.name for lesson in lessons.read_all(self.store))
+        self.assertEqual(names, ["every-check.md", "the-whole-proof.md"])
+        self.assertEqual((report.lessons_dropped, report.replaced), (["every-check.md"], []))
+
+    def test_replaces_names_a_lesson_that_stands(self) -> None:
+        """Covers: B408"""
+        for name in ("../memory/MEMORY.md", "no-such-lesson.md", "every-check"):
+            with self.subTest(name=name):
+                code, _, err = self.add(text=PROOF, kind="knowledge", replaces=name)
+                self.assertEqual(code, cli.EXIT_USAGE)
+                self.assertIn("replaces", err)
+        self.assertEqual(self.waiting(), [])
+
+    def test_a_drop_waits_for_the_next_run_which_removes_the_lesson(self) -> None:
+        """Covers: B409"""
+        code, out, err = self.drop("every-check.md")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("the next curation run removes it", out)
+        self.assertEqual(len(lessons.read_all(self.store)), 1)
+        self.assertEqual(kept_lessons.waiting_drops(self.store), ["every-check.md"])
+
+        report = harvest.harvest(self.store, MarkdownTasks(self.store), "Memory candidate: ")
+
+        self.assertEqual(lessons.read_all(self.store), [])
+        self.assertEqual(report.lessons_dropped, ["every-check.md"])
+        self.assertEqual(kept_lessons.waiting_drops(self.store), [])
+
+    def test_a_drop_said_twice_waits_once(self) -> None:
+        """Covers: B409"""
+        self.drop("every-check.md")
+        code, out, _ = self.drop("every-check.md")
+
+        self.assertEqual(code, 0)
+        self.assertIn("Dropped before", out)
+        self.assertEqual(kept_lessons.waiting_drops(self.store), ["every-check.md"])
+
+    def test_a_drop_names_a_lesson_that_stands(self) -> None:
+        """Covers: B409"""
+        for name in ("../memory/MEMORY.md", "no-such-lesson.md"):
+            with self.subTest(name=name):
+                code, _, err = self.drop(name)
+                self.assertEqual(code, cli.EXIT_USAGE)
+                self.assertIn("no lesson", err)
+        self.assertEqual(kept_lessons.waiting_drops(self.store), [])
+
+    def test_a_drop_is_the_owners_and_refused_from_a_sessions_shell(self) -> None:
+        """Covers: B409"""
+        code, _, err = self.drop("every-check.md", {**self.environ, "CLAUDECODE": "1"})
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("refused inside Claude Code", err)
+        self.assertEqual(kept_lessons.waiting_drops(self.store), [])
+
+    def test_a_drop_of_a_lesson_gone_meanwhile_is_cleared_without_a_problem(self) -> None:
+        """Covers: B409"""
+        self.drop("every-check.md")
+        (self.root / lessons.FOLDER / "every-check.md").unlink()
+
+        report = harvest.harvest(self.store, MarkdownTasks(self.store), "Memory candidate: ")
+
+        self.assertEqual((report.lessons_dropped, report.problems), ([], []))
+        self.assertEqual(kept_lessons.waiting_drops(self.store), [])
+
+
 if __name__ == "__main__":
     unittest.main()

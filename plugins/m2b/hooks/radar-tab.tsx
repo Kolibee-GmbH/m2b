@@ -5,11 +5,11 @@ import { button, part, pressLine, said, styleOf, under } from './look'
 import type { ButtonSpec, PartSpec, Tone } from './look'
 import { m2bHome, runM2b } from './m2b'
 import { dayInWords, ownersOffsetAt } from './moment'
-import { plainLine } from './plain-text'
+import { plainLine, withoutHidden } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
 import { isRadarAddOn, isRadarSweepDaily } from './tools'
-import type { CockpitPlace } from './tools'
+import type { CockpitPlace, Folder } from './tools'
 import type { Gone } from './cockpit'
 
 /*
@@ -18,8 +18,8 @@ import type { Gone } from './cockpit'
  * turned to, the last three in three parts. An entry has `close` after
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
- * are listed where they belong and have no button: they are no entries, and what ends them is the
- * session or GitHub. What a sweep found and could not file waits in a part of its own, with `keep`,
+ * are listed where they belong and close nothing: they are no entries, and what ends them is the
+ * session or GitHub; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
  * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
  * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
  * Each source of the owner's list stands in a part of its own with how far it was read, and below it
@@ -47,6 +47,8 @@ export type RadarRow =
       href: string | null
       // A pull request nobody touched for 30 days: counted in one line, not drawn as a row.
       isOlder: boolean
+      // A session that waits, with the herdr pane it runs in; null for a pull request and a session outside herdr.
+      goTo: { session: string; pane: string } | null
     }
 
 /** What a row that only says is: they stand after a list's entries, each group under its own line. */
@@ -69,6 +71,8 @@ export type PendingRow = { id: string; who: string | null; text: string | null; 
  * A source of the owner's list as its row says it: its name and how far it stands, what the last
  * reading failed on, and each window not read, each a line. `tone` is the color of the first line:
  * quiet for a source turned off, trouble for one refused. `isSwept`: a sweep reads it, neither off nor refused.
+ * `toolsMissing`: m2b's sentence that the source names no tools and a sweep on its own reads only files,
+ * said below what the last reading failed on, which names the tool Claude Code refused.
  */
 export type SourceRow = {
   slug: string
@@ -76,6 +80,7 @@ export type SourceRow = {
   tone: 'plain' | 'quiet' | 'trouble'
   isSwept: boolean
   failed: string | null
+  toolsMissing: string | null
   gaps: string[]
 }
 
@@ -127,7 +132,7 @@ async function machineSide($: EngineInterface): Promise<MachineSide> {
   return { isAddOn, isSweepDaily }
 }
 
-const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false }
+const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false, pane: null, here: null }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
   { list: 'promise', title: 'You promised' },
@@ -157,7 +162,9 @@ export function noteRadarTool(offered: boolean): void {
 // What the last press on `on`, `daily` or `set up sources` came to, said below its line until the next press there.
 let turnOnRefusal: string | null = null
 let sweepRefusal: string | null = null
-let lastSourcesAsk: SourcesAsked | null = null
+// What `m2b config set` refused on the last press on `this folder`, said below it.
+let folderRefusal: string | null = null
+let lastSourcesAsk: PromptFillOutcome | null = null
 // What the core refused on the last press on `sweep`; and, where a sweep was started from this
 // opening, the number of the last read begun before it, until a read begun after it says how it stands.
 let sweepStartRefusal: string | null = null
@@ -170,6 +177,14 @@ let lastGone: Gone | null = null
 // Where the Cockpit is, for the opening held: read once as the tab is turned to, and drawn apart
 // from the radar's answer, since the jump needs no radar: it stands while the radar is read or failed.
 let cockpit: CockpitPlace = NO_COCKPIT
+// This session's id, read as the tab is turned to: its own row has no `go`, the pane is the one in view.
+let ownSession: string | null = null
+// The waiting session whose `go` is jumping now, one press at a time in the tab; and what came of the
+// last jump to a session, said below that session's row.
+let goingToSession: string | null = null
+let lastGoneToSession: { session: string; gone: Gone } | null = null
+// What became of the last press on `ask`, said below that entry until the next press on one.
+let lastAsk: { id: string; asked: PromptFillOutcome } | null = null
 
 /** The number of a read of the radar about to begin, for `fillRadar` to tell reads begun before a start from those after it. */
 export function beginRead(): number {
@@ -177,19 +192,36 @@ export function beginRead(): number {
   return readsBegun
 }
 
-export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT): void {
+export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT, session: string | null = null): void {
   held = { press, look: { state: 'reading' } }
   cockpit = place
+  ownSession = session
   refusals.clear()
   closing = null
   doing.clear()
   turnOnRefusal = null
   sweepRefusal = null
+  folderRefusal = null
   lastSourcesAsk = null
   sweepStartRefusal = null
   sweepStartedAfterRead = null
   goingFor = null
   lastGone = null
+  goingToSession = null
+  lastGoneToSession = null
+  lastAsk = null
+}
+
+/** The session's folder the tab drew beside `this folder` for the opening `press` names, which a press writes; null where it drew none. */
+export function drawnHere(press: string): Folder | null {
+  return held !== null && held.press === press ? cockpit.here : null
+}
+
+/** Puts where the Cockpit is now in place for the opening `press` names, as read again after `this folder` set it. */
+export function placeCockpit(press: string, place: CockpitPlace): void {
+  if (held !== null && held.press === press) {
+    cockpit = place
+  }
 }
 
 /**
@@ -227,12 +259,17 @@ export function holdsRadar(): boolean {
     doing.size > 0 ||
     turnOnRefusal !== null ||
     sweepRefusal !== null ||
+    folderRefusal !== null ||
     lastSourcesAsk !== null ||
     sweepStartRefusal !== null ||
     sweepStartedAfterRead !== null ||
     goingFor !== null ||
     lastGone !== null ||
-    cockpit.folder !== null
+    cockpit.folder !== null ||
+    ownSession !== null ||
+    goingToSession !== null ||
+    lastGoneToSession !== null ||
+    lastAsk !== null
   )
 }
 
@@ -244,12 +281,17 @@ export function forgetRadarUnless(view: PaneView | null): void {
     doing.clear()
     turnOnRefusal = null
     sweepRefusal = null
+    folderRefusal = null
     lastSourcesAsk = null
     sweepStartRefusal = null
     sweepStartedAfterRead = null
     goingFor = null
     lastGone = null
     cockpit = NO_COCKPIT
+    ownSession = null
+    goingToSession = null
+    lastGoneToSession = null
+    lastAsk = null
   }
 }
 
@@ -264,6 +306,13 @@ export function noteTurnOnRefusal(opening: string, reason: string | null): void 
 export function noteSweepRefusal(opening: string, reason: string | null): void {
   if (held !== null && held.press === opening) {
     sweepRefusal = reason
+  }
+}
+
+/** Notes what `m2b config set` refused on a press on `this folder`, or clears it, for the opening `opening` names alone. */
+export function noteFolderRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    folderRefusal = reason
   }
 }
 
@@ -296,6 +345,27 @@ export function noteGone(opening: string, gone: Gone): void {
   }
 }
 
+/**
+ * Begins a jump from a waiting session's `go`: false, and nothing begun, where the tab turned away
+ * or a jump to a session runs still, one press at a time as for the Cockpit's `go`.
+ */
+export function beginGoToSession(opening: string, session: string): boolean {
+  if (held === null || held.press !== opening || goingToSession !== null) {
+    return false
+  }
+  goingToSession = session
+  lastGoneToSession = null
+  return true
+}
+
+/** Notes what came of the jump `beginGoToSession` began, for the opening `opening` names alone. */
+export function noteGoneToSession(opening: string, session: string, gone: Gone): void {
+  if (held !== null && held.press === opening && goingToSession === session) {
+    goingToSession = null
+    lastGoneToSession = { session, gone }
+  }
+}
+
 /** Notes that a press on `sweep` started one, so the part says `sweeping` until a fresh read says how it stands. */
 export function noteSweepStarted(opening: string): void {
   if (held !== null && held.press === opening) {
@@ -311,8 +381,15 @@ export function isSweeping(look: Extract<RadarLook, { state: 'read' }>): boolean
   return (look.asOf === null && look.sweep?.isRunning === true) || sweepStartedAfterRead !== null
 }
 
+/** Notes what became of a press on `ask` on the entry `id`, said below it, for the opening `opening` names alone. */
+export function noteEntryAsked(opening: string, id: string, asked: PromptFillOutcome): void {
+  if (held !== null && held.press === opening) {
+    lastAsk = { id, asked }
+  }
+}
+
 /** Notes what became of a press on `set up sources`, said below its line, for the opening `opening` names alone. */
-export function noteSourcesAsked(opening: string, asked: SourcesAsked): void {
+export function noteSourcesAsked(opening: string, asked: PromptFillOutcome): void {
   if (held !== null && held.press === opening) {
     lastSourcesAsk = asked
   }
@@ -503,7 +580,10 @@ function entryOf(value: unknown, topic: string | null): RadarRow | null {
   return { kind: 'entry', id, who, text: what, when, topic, source: text(value['source']) }
 }
 
-/** A waiting session as the row the list shows: its folder's name and what it waits on, or what it asked. */
+/**
+ * A waiting session as the row the list shows: its folder's name and what it waits on, or what it
+ * asked; and the herdr pane it runs in, where the core names one, for `go`.
+ */
 function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   if (!isFields(value) || text(value['session']) === null) {
     return null
@@ -514,7 +594,18 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
   const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null, isOlder: false }
+  const pane = text(value['pane'])
+  return {
+    kind: 'said',
+    group: 'sessions',
+    key: `session:${session}`,
+    title: `${place}: ${what}`,
+    origin: [],
+    topic,
+    href: null,
+    isOlder: false,
+    goTo: pane === null ? null : { session, pane },
+  }
 }
 
 // The one kind of address a pull request's title links to: what gh gives. Any other scheme a
@@ -554,6 +645,7 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     topic,
     href: linkOf(text(value['url'])),
     isOlder: value['older'] === true,
+    goTo: null,
   }
 }
 
@@ -604,7 +696,15 @@ function sourceOf(value: unknown): SourceRow | null {
     : refused !== null
       ? [`not read: ${refused}`, 'trouble']
       : [readUntil === null ? 'never read' : `read until ${minute(readUntil)}${more}`, 'plain']
-  return { slug, line: `${name}: ${stands}`, tone, isSwept: !value['off'] && refused === null, failed, gaps: gaps as string[] }
+  return {
+    slug,
+    line: `${name}: ${stands}`,
+    tone,
+    isSwept: !value['off'] && refused === null,
+    failed,
+    toolsMissing: text(value['tools_missing']),
+    gaps: gaps as string[],
+  }
 }
 
 // What the core says of a machine where no calendar is set up: no trouble, so the day says nothing of it.
@@ -785,11 +885,18 @@ export type RadarActions = {
   /** `daily`: sets `radar.sweep` to `daily` after the undo window. */
   sweepDaily: () => Promise<void>
   undoSweepDaily: () => Promise<void>
+  /** `this folder`: sets `cockpit.folder` to this session's folder after the undo window. */
+  useThisFolder: () => Promise<void>
+  undoThisFolder: () => Promise<void>
   /** `sweep`: starts a sweep in the background after the undo window. */
   sweep: () => Promise<void>
   undoSweep: () => Promise<void>
   /** `go`: jumps to the Cockpit at once, writing nothing. */
   go: () => Promise<void>
+  /** `go` on a waiting session's row: focuses the herdr pane it runs in at once, writing nothing. */
+  goToSession: (session: string) => Promise<void>
+  /** `ask` on an entry: puts it in the prompt box, after what the owner typed, for a question about it. */
+  ask: (row: Extract<RadarRow, { kind: 'entry' }>, list: RadarList) => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
@@ -797,8 +904,15 @@ export const TURN_ON_KEY = 'radar:add-on'
 const SET_UP_SOURCES_KEY = 'radar:sources'
 /** The key of `daily` in the tab, and of the press it makes. */
 export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
+/** The key of `this folder` in the tab, and of the press it makes. */
+export const THIS_FOLDER_KEY = 'radar:cockpit-folder'
 /** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
-export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
+export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY, THIS_FOLDER_KEY]
+/** The key of `go` on the row of the waiting session `session`. */
+export function sessionGoKey(session: string): string {
+  return `radar:session-go:${session}`
+}
+
 /** The key of `go` in the Cockpit's part. */
 export const GO_KEY = 'radar:cockpit-go'
 /** The key of `sweep` in the part `Sources`, and of the press it makes. */
@@ -813,8 +927,12 @@ const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a se
 const ADD_SET = '✓ Sessions add to the radar.'
 const SWEEP_SET = '✓ A sweep reads them once a day, at a session start.'
 const FOLDER_LINE =
-  'In herdr, go in this tab takes you to the session in your Cockpit folder, the folder you manage your day from; none is set.'
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.'
 const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
+// What is set, said while another step is missing: the jump in herdr, the folder alone outside it.
+function folderSet(shown: string, isInHerdr: boolean): string {
+  return isInHerdr ? `✓ go takes you to the session in ${shown}.` : `✓ Your Cockpit folder is ${shown}.`
+}
 /** How many sources a sweep reads, of those the list names: a source turned off or refused is named, not read. */
 function sourcesSet(swept: number, named: number): string {
   const sources = `${named} ${named === 1 ? 'source' : 'sources'}`
@@ -845,7 +963,8 @@ export const SOURCES_REQUEST = [
 ].join(' ')
 
 /** What became of a press on `set up sources`: the line said below it, and whether the request is in the prompt box. */
-export type SourcesAsked = { line: string; isFilled: boolean }
+/** What became of a press that puts text in the prompt box: the line said below it, and whether the box took it. */
+export type PromptFillOutcome = { line: string; isFilled: boolean }
 
 const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
 
@@ -853,23 +972,73 @@ const ASK_A_SESSION = "Ask a session to set up your radar's sources with you."
  * What the line below `set up sources` says once the request is in the prompt box, or why it is
  * not. Where no app answered, the text may have landed all the same, so the line says that.
  */
-export function sourcesAsked(isFilled: boolean, refusal: string | undefined): SourcesAsked {
+export function sourcesAsked(isFilled: boolean, refusal: string | undefined): PromptFillOutcome {
   if (isFilled) {
     return { line: 'In your prompt, after what you had typed: send it, and the session writes the list with you.', isFilled }
   }
   if (refusal === 'unanswered') {
     return { line: `No app answered: the request may be in your prompt. If it is not, ${ASK_A_SESSION.toLowerCase()}`, isFilled }
   }
-  const why = refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
-  return { line: `m2b could not put it in your prompt: ${why}. ${ASK_A_SESSION}`, isFilled }
+  return { line: `m2b could not put it in your prompt: ${notFilled(refusal)}. ${ASK_A_SESSION}`, isFilled }
+}
+
+/** Why the prompt box took nothing, in words, from the cause Claude Code gives. */
+export function notFilled(refusal: string | undefined): string {
+  return refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
+}
+
+/**
+ * What the line below an entry says once `ask` put it in the prompt box, or why it did not. Claude
+ * Code gives a plugin no call that hands the keys to the prompt box: they are the person's to move,
+ * so the line names the key that does (Escape, which also closes the pane where it opened over the chat).
+ */
+export function entryAsked(isFilled: boolean, refusal: string | undefined): PromptFillOutcome {
+  if (isFilled) {
+    return { line: 'In your prompt, after what you had typed: Escape takes you there to write your question.', isFilled }
+  }
+  if (refusal === 'unanswered') {
+    return { line: 'No app answered: the entry may be in your prompt.', isFilled }
+  }
+  return { line: `m2b could not put it in your prompt: ${notFilled(refusal)}.`, isFilled }
+}
+
+// As much of a part of an entry as `ask` puts in the prompt: a runaway text would fill the box.
+const ASK_PART_MAX = 300
+
+/**
+ * A part of an entry as `ask` puts it in the owner's own prompt: one plain line without the
+ * characters that draw nothing, which a mail can carry and a model reads all the same, cut at
+ * `ASK_PART_MAX`. Who, what, topic and source come from sweeps that read other people's mail.
+ */
+function promptPart(text: string): string {
+  const line = withoutHidden(plainLine(text)).trim()
+  return line.length > ASK_PART_MAX ? `${line.slice(0, ASK_PART_MAX - 1)}…` : line
+}
+
+/** How the prompt names an entry of each list: from the owner's side, as he would say it. */
+const ASKED_AS: Record<RadarList, (who: string) => string> = {
+  promise: who => `I promised ${who}`,
+  ask: who => `${who} waits on me`,
+  wait: who => `I wait on ${who}`,
+}
+
+/**
+ * What `ask` puts in the prompt box: the entry's id, who and what, its day, topic and source, each
+ * as one plain line, and that `m2b radar --json` holds the rest, the command the radar skill answers from. Never the words it was found
+ * in: they can be someone else's, and come to the session only as data it reads itself.
+ */
+export function askText(row: Extract<RadarRow, { kind: 'entry' }>, list: RadarList): string {
+  const origin = promptPart(originOf(row))
+  const entry = `${ASKED_AS[list](promptPart(row.who))}: ${promptPart(row.text)}${origin === '' ? '' : ` (${origin})`}`
+  return `About the entry ${promptPart(row.id)} of my m2b radar, ${entry}. \`m2b radar --json\` holds it with the words it was found in. My question: `
 }
 
 /**
  * Above the lists, while a step is missing: each step in its order, as set or with its press. That
  * sessions add to the radar, with `on` where this surface turns it on and the command where it does
  * not, and once it is on while this session started without the tool, from when it holds; that no
- * source is set up, with `set up sources`; and once sources are set, that a sweep reads them only when
- * started, with `daily`. The part goes once every step is set.
+ * source is set up, with `set up sources`; once sources are set, that a sweep reads them only when
+ * started, with `daily`; and the Cockpit folder, with `this folder`. The part goes once every step is set.
  */
 function fillsPart(
   $: EngineInterface,
@@ -884,10 +1053,9 @@ function fillsPart(
   // and a sweep reads none turned off or refused.
   const swept = look.sources.filter(source => source.isSwept).length
   const hasSweepStep = look.hasSources && swept > 0
-  // The jump needs herdr, so outside it the Cockpit folder is no step.
-  const hasFolderStep = cockpit.isInHerdr
+  // A step also outside herdr: a session in that folder opens the pane on this tab, wherever it runs.
   const folder = cockpit.folder
-  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep) && (!hasFolderStep || folder !== null)) {
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep) && folder !== null) {
     return null
   }
   const body: RenderChildren[] = []
@@ -936,10 +1104,10 @@ function fillsPart(
       body.push(said(ui, `not set: ${plainLine(sweepRefusal)}`, 'trouble'))
     }
   }
-  if (hasFolderStep && folder !== null) {
-    body.push(said(ui, `✓ go takes you to the session in ${plainLine(folder.shown)}.`, 'quiet'))
-  } else if (hasFolderStep) {
-    body.push(said(ui, FOLDER_LINE), said(ui, FOLDER_COMMAND))
+  if (folder !== null) {
+    body.push(said(ui, folderSet(plainLine(folder.shown), cockpit.isInHerdr), 'quiet'))
+  } else {
+    body.push(said(ui, FOLDER_LINE), ...folderStep(ui, presses, actions))
   }
   return { spec: { key: 'radar:fills', title: FILLS_TITLE, waits: false }, body }
 }
@@ -973,9 +1141,9 @@ function originLine(ui: Pick<ElementTable, 'Box' | 'Text'>, key: string, row: Ra
 
 /**
  * A row that only says: its title, a link where it has an address, which the terminal or the
- * surface opens on a click, and where it comes from below.
+ * surface opens on a click, and where it comes from below; for a waiting session `go` below it.
  */
-function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
+function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>, actions: RadarActions) {
   const ui = $.ui.resolve(e)
   const { Box, Link, Text } = ui
   const title = plainLine(row.title)
@@ -985,8 +1153,37 @@ function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { k
         {row.href === null ? title : <Link href={row.href}>{title}</Link>}
       </Text>
       {originLine(ui, row.key, row)}
+      {sessionGoLines(ui, row, actions)}
     </Box>
   )
+}
+
+/**
+ * `go` below a waiting session's row, where this session runs in herdr and the core named the pane
+ * that one runs in: not on this session's own row, nor on a row with this session's pane (after
+ * `/clear` the id is new, the pane the same), whose pane is the one in view. One jump to a session at
+ * a time: while it runs its row says so and the other rows draw no `go`; below a row what came of
+ * the last jump there, in the trouble color where it did not go.
+ */
+function sessionGoLines(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, row: Extract<RadarRow, { kind: 'said' }>, actions: RadarActions) {
+  const goTo = row.goTo
+  if (goTo === null || !cockpit.isInHerdr || goTo.session === ownSession || goTo.pane === cockpit.pane) {
+    return null
+  }
+  const lines: RenderChildren[] = []
+  if (goingToSession === goTo.session) {
+    lines.push(under(ui, 'going to the session…', 'quiet', `going:${row.key}`))
+  } else if (goingToSession === null) {
+    const go: ButtonSpec = { key: sessionGoKey(goTo.session), label: 'go', kind: 'accent', onPress: () => void actions.goToSession(goTo.session) }
+    lines.push(pressLine(ui, [go], 'to its pane', `go:${row.key}`))
+  }
+  const gone = lastGoneToSession?.session === goTo.session ? lastGoneToSession.gone : null
+  if (gone?.kind === 'answered') {
+    lines.push(under(ui, gone.message, gone.isInTheWay ? 'trouble' : 'quiet', `gone:${row.key}`))
+  } else if (gone?.kind === 'failed') {
+    lines.push(under(ui, `not gone: ${gone.error}`, 'trouble', `gone:${row.key}`))
+  }
+  return lines
 }
 
 /**
@@ -999,6 +1196,7 @@ function entryRow(
   $: EngineInterface,
   e: ResolveInput,
   row: Extract<RadarRow, { kind: 'entry' }>,
+  list: RadarList,
   pressed: BandPress | undefined,
   actions: RadarActions,
   columns: number,
@@ -1021,14 +1219,19 @@ function entryRow(
   const toggle: ButtonSpec = isClosing
     ? { key: `cancel:${row.id}`, label: 'cancel', kind: 'quiet', onPress: () => void actions.cancel(row.id) }
     : { key: `close:${row.id}`, label: 'close', kind: 'quiet', onPress: () => void actions.open(row.id) }
+  const ask: ButtonSpec = { key: askKey(row.id), label: 'ask', kind: 'quiet', onPress: () => void actions.ask(row, list) }
   const refusal = refusals.get(row.id)
+  const asked = lastAsk?.id === row.id ? lastAsk.asked : null
   return (
     <Box key={`radar:${row.id}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1}>
         <Text {...styleOf('strong')} wrap="wrap">
           {entryLine(row)}
         </Text>
-        <Box flexShrink={0}>{button(ui, toggle)}</Box>
+        <Box flexShrink={0} flexDirection="row" columnGap={1}>
+          {button(ui, ask)}
+          {button(ui, toggle)}
+        </Box>
       </Box>
       {originLine(ui, row.id, row)}
       {isClosing && closing !== null && (
@@ -1042,9 +1245,15 @@ function entryRow(
           onSubmit={value => void actions.close(row, value)}
         />
       )}
+      {asked !== null && under(ui, asked.line, asked.isFilled ? 'quiet' : 'trouble', `asked:${row.id}`)}
       {refusal !== undefined && under(ui, `m2b could not close it: ${plainLine(refusal)}`, 'trouble')}
     </Box>
   )
+}
+
+/** The key of `ask` on the entry `id`. */
+export function askKey(id: string): string {
+  return `ask:${id}`
 }
 
 /** The title of an item a sweep could not file: who and what, or that the message was not kept. */
@@ -1122,6 +1331,7 @@ function dayLine(ui: Pick<ElementTable, 'Box' | 'Text'>, line: DayLine) {
 function listBody(
   $: EngineInterface,
   e: ResolveInput,
+  list: RadarList,
   rows: readonly RadarRow[],
   presses: Record<string, BandPress>,
   actions: RadarActions,
@@ -1129,27 +1339,57 @@ function listBody(
 ) {
   const ui = $.ui.resolve(e)
   const { Box } = ui
-  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns)] : []))
+  const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, list, presses[radarPressKey(row.id)], actions, columns)] : []))
   const groups = GROUPS.flatMap(({ group, title }) => {
     const ofGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [row] : []))
     const older = ofGroup.filter(row => row.isOlder).length
-    const inGroup = ofGroup.filter(row => !row.isOlder).map(row => saidRow($, e, row))
+    const inGroup = ofGroup.filter(row => !row.isOlder).map(row => saidRow($, e, row, actions))
     const olderLine = older === 0 ? [] : [<Box key={`older:${group}`}>{said(ui, olderPulls(older), 'quiet')}</Box>]
     return ofGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup, ...olderLine]
   })
   return [...entries, ...groups]
 }
 
-/** Each source of the list on its line, and below it, indented, what its last reading failed on and each window not read. */
+/**
+ * Each source of the list on its line, and below it, indented, what its last reading failed on, that
+ * it names no tools where m2b says so, and each window not read.
+ */
 function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
   const { Box } = ui
   return (
     <Box key={`radar:source:${row.slug}`} flexDirection="column">
       {said(ui, plainLine(row.line), row.tone)}
       {row.failed !== null && under(ui, `last reading failed: ${plainLine(row.failed)}`, 'trouble', `failed:${row.slug}`)}
+      {row.toolsMissing !== null && under(ui, plainLine(row.toolsMissing), 'trouble', `tools:${row.slug}`)}
       {row.gaps.map((gap, at) => under(ui, plainLine(gap), 'quiet', `gap:${row.slug}:${at}`))}
     </Box>
   )
+}
+
+/**
+ * How the Cockpit folder is set from here: `this folder` with the session's own folder beside it,
+ * which `m2b config set` writes once the undo window is over; what the core refused below it. Where
+ * Claude Code names no folder of the session, the command that sets one.
+ */
+function folderStep(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, presses: Record<string, BandPress>, actions: RadarActions): RenderChildren[] {
+  const here = cockpit.here
+  if (here === null) {
+    return [said(ui, FOLDER_COMMAND)]
+  }
+  const pressed = presses[THIS_FOLDER_KEY]
+  if (pressed?.phase === 'writing') {
+    return [said(ui, 'setting the Cockpit folder…', 'quiet')]
+  }
+  if (pressed?.phase === 'waiting') {
+    return [pressLine(ui, [{ key: undoKey(THIS_FOLDER_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoThisFolder() }], 'setting the Cockpit folder')]
+  }
+  const lines: RenderChildren[] = [
+    pressLine(ui, [{ key: THIS_FOLDER_KEY, label: 'this folder', kind: 'accent', onPress: () => void actions.useThisFolder() }], plainLine(here.shown)),
+  ]
+  if (folderRefusal !== null) {
+    lines.push(said(ui, `not set: ${plainLine(folderRefusal)}`, 'trouble'))
+  }
+  return lines
 }
 
 const COCKPIT_TITLE = 'Your Cockpit'
@@ -1289,7 +1529,7 @@ export function radarPane(
   const parts =
     shown.length === 0
       ? [framed({ key: 'radar', title: OPEN, waits: false }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
-      : shown.map(({ list, title }) => framed({ key: `radar:${list}`, title, waits: false }, listBody($, e, look.lists[list], presses, actions, columns)))
+      : shown.map(({ list, title }) => framed({ key: `radar:${list}`, title, waits: false }, listBody($, e, list, look.lists[list], presses, actions, columns)))
   const notRead =
     look.notRead.length === 0
       ? []

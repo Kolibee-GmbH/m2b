@@ -1,7 +1,8 @@
 """A stand-in for the few ``herdr`` commands ``m2b cockpit go`` runs, answering as herdr 0.9.3 does.
 
 The state is ``{"panes": [...], "start": "ok"}``: each pane as ``herdr pane list`` prints it (``pane_id``,
-``workspace_id``, ``cwd``, ``foreground_cwd``, ``agent``). ``workspace create --cwd <folder> --label
+``workspace_id``, ``cwd``, ``foreground_cwd``, ``agent``, and ``agent_session`` where a test names the
+Claude session in it). ``workspace create --cwd <folder> --label
 <label>`` adds a workspace whose root pane runs a shell in that folder; ``agent start <name> --kind
 claude --pane <id>`` makes that pane's agent ``claude``, or, with ``start`` ``agent_not_ready``, fails
 as herdr does while Claude Code asks whether to trust the folder (the pane then names Claude with

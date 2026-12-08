@@ -4,7 +4,7 @@ import { topicFactKey } from '../../hooks/topic'
 import type { CommandRunResult } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 
-import { BACK_TO_THE_TOPIC_KEY, backTabKey, focusKeyAfterTab } from '../../hooks/pane-tabs'
+import { BACK_TO_THE_TOPIC_KEY, backTabKey, focusKeyAfterTab, focusKeyOnOpen } from '../../hooks/pane-tabs'
 import type { Shown, TabId } from '../../hooks/pane-tabs'
 import {
   CURATE_NOW,
@@ -47,7 +47,7 @@ const NOTE_WORDS = 'She starts at Northwind in April.'
 const FACTS = ['distillate', 'topics', '--json']
 
 /** The tabs that stay, in the order drawn. */
-const TABS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
+const TABS: readonly TabId[] = ['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
@@ -251,23 +251,23 @@ async function everyButton(ui: Pane): Promise<string[]> {
   return (await ui.findAll({ type: 'Button' })).map(button => String(button.key))
 }
 
-test('above the view the pane starts in stand Overview, Proposals with the number that wait, Review, Tasks, Facts and Settings, each a button', async ($, on) => {
+test('above the view the pane starts in stand Cockpit, Overview, Proposals with the number that wait, Review, Tasks, Facts and Settings, each a button', async ($, on) => {
   // Covers: B204
   await start($, on, fullFake())
 
   const ui = await mounted($)
 
   expect(await shownTabs(ui)).toEqual([
+    { label: 'Cockpit', key: 'tab:cockpit:in:overview' },
     { label: 'Overview', key: 'tab:overview:in:overview' },
     { label: 'Proposals 3', key: 'tab:proposals:in:overview' },
     { label: 'Review', key: 'tab:review:in:overview' },
     { label: 'Tasks', key: 'tab:tasks:in:overview' },
-    { label: 'Cockpit', key: 'tab:cockpit:in:overview' },
     { label: 'Facts', key: 'tab:facts:in:overview' },
     { label: 'Settings', key: 'tab:settings:in:overview' },
   ])
   // The row is the first thing drawn: the view stands below it.
-  expect((await ui.findAll({ type: 'Button' }))[0]?.key).toBe('tab:overview:in:overview')
+  expect((await ui.findAll({ type: 'Button' }))[0]?.key).toBe('tab:cockpit:in:overview')
   expect(await shownTab(ui)).toBe('overview')
   expect((await texts(ui))[0]).toBe('m2b asks you')
   await ui.unmount()
@@ -391,7 +391,7 @@ test('Proposals counts the proposals that wait, as a button and as the tab shown
   const fake = fullFake()
   const { clock } = await start($, on, fake)
   const ui = await mounted($)
-  const proposals = async (): Promise<string | undefined> => (await shownTabs(ui))[1]?.label
+  const proposals = async (): Promise<string | undefined> => (await shownTabs(ui))[2]?.label
   expect(await proposals()).toBe('Proposals 3')
 
   await pressTab(ui, 'proposals')
@@ -663,6 +663,31 @@ test('for every view left and every tab pressed, the key the focus is asked for 
       await ui.press({ key })
       expect(await shownTab(ui)).toBe(to)
     }
+  }
+  await ui.unmount()
+})
+
+test('after a command opens the pane, the focus is asked for the tab of the view it shows, or Overview beside a view of its own, a button drawn there that does not turn the pane to the Cockpit', async ($, on) => {
+  // Covers: B201
+  const { clock } = await start($, on, fullFake())
+  const ui = await mounted($)
+  const asked: Readonly<Record<string, string>> = {
+    'm2b-pane': 'tab:overview:in:overview',
+    'm2b-proposals': 'tab:proposals:in:proposals',
+    'm2b-review': 'tab:review:in:review',
+    'm2b-settings': 'tab:settings:in:settings',
+    'm2b-search': 'tab:overview:in:aside',
+  }
+
+  for (const [command, expected] of Object.entries(asked)) {
+    await typed($, command, command === 'm2b-search' ? 'tea' : '')
+    await clock.advance(1)
+
+    const key = focusKeyOnOpen(await shownTab(ui))
+    expect(key).toBe(expected)
+    expect((await shownTabs(ui)).map(tab => tab.key)).toContain(key)
+    await ui.press({ key })
+    expect(await shownTab(ui)).not.toBe('cockpit')
   }
   await ui.unmount()
 })

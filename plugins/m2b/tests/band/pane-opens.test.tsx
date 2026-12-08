@@ -314,7 +314,7 @@ test('the view the pane starts in has no way back to itself but its tab: Overvie
   await typed($, 'm2b-pane')
   const ui = await $.ui.mount({ ...pane(PANE), surface: 'terminal' })
 
-  expect((await shownTabs(ui))[0]).toEqual({ label: 'Overview', key: 'tab:overview:in:overview' })
+  expect((await shownTabs(ui))[1]).toEqual({ label: 'Overview', key: 'tab:overview:in:overview' })
   expect(await shownTab(ui)).toBe('overview')
   const keys = (await ui.findAll({ type: 'Button' })).map(button => String(button.key))
   expect(keys.filter(key => key.startsWith('tab:overview'))).toEqual(['tab:overview:in:overview'])

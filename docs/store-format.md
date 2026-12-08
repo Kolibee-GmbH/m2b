@@ -22,6 +22,7 @@ integration needs, generated from `store.json`.
     ├── core/       the run record, the memory candidates, the open "Still current?" and
     │               "Still needed?" questions (lesson-questions.json), the proposals from your
     │               sessions and your answers to them, lessons kept in a session (lessons-kept/),
+    │               lessons you dropped (lessons-dropped/) or asked to rewrite (lessons-rewrite/),
     │               the fixes (fixes/) and how often you corrected Claude on a lesson again,
     │               with the words you typed each time (lesson-counts.json)
     ├── addons/<add-on>/
@@ -178,7 +179,10 @@ Run only the checks the change touches; the whole proof only when the change giv
 
 An action lesson names the words a command holds when it applies, `words: [scripts/check]`, and
 those that keep it silent, `unless: [--quick]`; `ask: true` has Claude Code ask you before the
-call. A lesson you keep in a session waits in `state/core/lessons-kept/` until the next run files it.
+call. A lesson you keep in a session waits in `state/core/lessons-kept/` until the next run files it; a
+drop waits in `state/core/lessons-dropped/` until the next run removes the lesson, and your press on
+`rewrite` is a permit in `state/core/lessons-rewrite/` that lets a lesson kept with `replaces` take
+that lesson's place for two days.
 The run names a new lesson's file from its title, in lower case: `ä`, `ö`, `ü` and `ß` are written
 `ae`, `oe`, `ue` and `ss`, another letter with a mark loses the mark, anything else between
 letters is one hyphen, and a name longer than 40 characters ends at the last whole word before

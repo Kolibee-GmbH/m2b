@@ -102,6 +102,38 @@ test('a status that stays the same keeps its since and is not written again', as
   expect(fileOf(files)?.['folder']).toBeNull()
 })
 
+test('in herdr the file names the pane the session runs in', async ($, on) => {
+  // Covers: B405
+  const files: Files = new Map()
+  const fake = new FakeM2b()
+  const said: { state: State | null } = { state: null }
+  if (!answersInfo($, on, said)) {
+    return
+  }
+  const { clock } = await start($, on, fake, { HERDR_PANE_ID: 'w2-3' }, files)
+  said.state = { status: 'waiting', waitingFor: 'input needed' }
+
+  await clock.advance(LOOK_EVERY_MS)
+
+  expect(fileOf(files)?.['pane']).toBe('w2-3')
+})
+
+test('outside herdr the file has no pane', async ($, on) => {
+  // Covers: B405
+  const files: Files = new Map()
+  const fake = new FakeM2b()
+  const said: { state: State | null } = { state: null }
+  if (!answersInfo($, on, said)) {
+    return
+  }
+  const { clock } = await start($, on, fake, {}, files)
+  said.state = { status: 'waiting', waitingFor: 'input needed' }
+
+  await clock.advance(LOOK_EVERY_MS)
+
+  expect(fileOf(files)).not.toHaveProperty('pane')
+})
+
 test("a subagent's turn writes nothing", async ($, on) => {
   // Covers: B334
   const files: Files = new Map()

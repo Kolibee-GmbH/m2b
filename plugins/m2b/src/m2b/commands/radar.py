@@ -48,6 +48,7 @@ from m2b.radar.sources import (
     Source,
     Sources,
     SourcesError,
+    tools_missing,
 )
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
@@ -211,6 +212,7 @@ def _source_state_json(source: Source, cursor: Cursor | None) -> dict[str, Any]:
         "failed": cursor.failed,
         "off": source.off,
         "refused": source.refused,
+        "tools_missing": tools_missing(source, cursor),
         "gaps": [{"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps],
     }
 
@@ -222,6 +224,9 @@ def _source_state_lines(source: Source, cursor: Cursor | None) -> list[str]:
         return [f"{source.slug}: {TURNED_OFF}"]
     when = _minute(cursor.read_until) if cursor.read_until else "never read"
     lines = [f"{source.slug}: read until {when}" if cursor.read_until else f"{source.slug}: {when}"]
+    missing = tools_missing(source, cursor)
+    if missing is not None:
+        lines.append(f"{source.slug}: {missing}")
     lines += [f"  not read from {_minute(gap.start)} to {_minute(gap.until)}: {gap.reason}" for gap in cursor.gaps]
     return lines
 
@@ -362,6 +367,7 @@ def _session_json(session: sessions.SessionRecord, now: datetime.datetime) -> di
         "since": iso(session.since),
         "minutes": _minutes(session, now),
         "question": session.answer if session.ends_in_question else None,
+        "pane": session.pane,
     }
 
 
@@ -442,7 +448,10 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     for source, cursor in rows:
         outgoing = "" if source.outgoing else ", nothing goes out"
         refused = f"  not read: {source.refused}" if source.refused else ""
-        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}{refused}")
+        missing = tools_missing(source, cursor)
+        needs = f"  {missing}" if missing is not None else ""
+        read_until = iso(cursor.read_until) or "never"
+        print(f"{source.slug}  ({source.name}{outgoing})  read until {read_until}{refused}{needs}")
     print(f"built in: {', '.join(BUILT_IN)}")
     return 0
 
@@ -607,6 +616,7 @@ def _sources_json(
                 "outgoing": source.outgoing,
                 "tools": list(source.tools),
                 "refused": source.refused,
+                "tools_missing": tools_missing(source, cursor),
                 "read_until": iso(cursor.read_until),
                 "outgoing_until": iso(cursor.outgoing_until),
                 "read_from": iso(cursor.read_until or first_look),

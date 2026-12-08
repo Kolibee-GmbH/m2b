@@ -92,6 +92,9 @@ connector's, or a tool whose name writes (sends, replies, drafts, deletes, trash
 moves, shares and the like, also inside a word such as `sendmail`) leaves the source unread, and
 `m2b radar sources` says why. The check errs on the side of refusing: `sharepoint_search` is refused
 for its "share". A source read from files needs no line: Read, Glob and Grep come with every sweep.
+A source without the line whose text names a connector's tool, or whose last reading failed on one,
+says so beside it in `m2b radar`, `m2b radar sources` and the tab `Cockpit`: a sweep on its own
+would read it with files alone, and Claude Code refuses the connector's tools.
 
 `m2b radar sweep --detach` sweeps on its own, without a session: m2b starts fenced runs one after
 another, each with the tools of your `Tools:` lines and nothing that writes, until every source is
@@ -135,7 +138,7 @@ past it; until then it says which were not, as `not checked whether you answered
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
 - The tab `Cockpit` in the m2b pane ([the Cockpit](cockpit.md)), led by `Your Cockpit` with `go` to the session in
   `cockpit.folder` where one is set (inside herdr; `/cockpit` does the same from any session), then the day (events, tasks due, follow-ups due), how
-  far each source was read with `sweep` below, `close` on each entry and a link to each pull
+  far each source was read with `sweep` below, `ask` and `close` on each entry and a link to each pull
   request; pull requests nobody touched for 30 days are one line ([the band](band.md)). It shows
   the last answer at once, `as of` the time it was read, and replaces it when its own read comes;
   while a sweep runs it says `sweeping…` and reads again every 20 seconds. That last answer lies in
@@ -155,7 +158,10 @@ past it; until then it says which were not, as `not checked whether you answered
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It
   answers from the radar with the other side, the day and the words, says how far the sources were
   read, and on your word renames or moves an entry; it closes one only where `radar.add` gives it
-  the tool, and otherwise points you to the tab or a terminal.
+  the tool, and otherwise points you to the tab or a terminal. `ask` on an entry in the tab
+  `Cockpit` puts it in your prompt, after what you typed: its id, who and what, its day, topic and
+  source, and that `m2b radar --json` holds the words it was found in, so you only write the
+  question. Nothing is sent; Escape takes the keys from the pane to the prompt.
 
 ## Closing an entry
 

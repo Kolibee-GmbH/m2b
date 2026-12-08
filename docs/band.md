@@ -208,14 +208,14 @@ pane's input sees it ([SECURITY.md](../SECURITY.md#what-you-type-into-the-pane))
 ([Noting without the model](#noting-without-the-model)) and four parts below that. (`/m2b` alone is not this command: Claude Code runs the skill
 `/m2b:m2b` for it, which asks the model what m2b is.)
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "m2b asks you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Cockpit, Overview, Proposals 3, Review, Tasks, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "m2b asks you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](images/pane.png)
 
 As text, another session:
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [ Overview ] [ Proposals 1 ] [ Review ] [ Tasks ] [ Facts ]  │
-│ [ Settings ]                                                 │
+│ [ Cockpit ] [ Overview ] [ Proposals 1 ] [ Review ]          │
+│ [ Tasks ] [ Facts ] [ Settings ]                             │
 │                                                              │
 │ note: what to keep                                           │
 │ ● no day [ today ] [ tomorrow ] [ in a week ]                │
@@ -324,12 +324,14 @@ what you can press.
   fact file on this machine differs from its fact file and you have not kept it
   ([What m2b knows](#what-m2b-knows)), a line says `1 edited copy not kept yet` in the color of
   what waits, above the line about curation, since `curate now` does nothing for it; it names no
-  file, and you find the copy in its fact file's view. Below it stands each lesson
-  you kept, as its sentence, and below that, dim, the day you kept it and how it does since, as
-  `m2b status` counts it (`kept 20 Nov, not corrected again`); a lesson you corrected Claude on
-  again says `corrected again 2 times: not working` in the color of what waits, and below that,
-  dim and in quotes, what you typed each time, so you can tell whether each correction belongs to
-  this lesson or to one near it.
+  file, and you find the copy in its fact file's view. Below it one line
+  counts your lessons (`Lessons: 2 of 7 corrected lately`), in the color of what waits where you
+  corrected Claude on one within 14 days or at least twice, with `show`. That opens the view of
+  the lessons: each as its sentence, and below that, dim, the day you kept it and how it does since,
+  as `m2b status` counts it (`kept 20 Nov, corrected 2 times, last 5 Dec`), and dim and in quotes
+  what you typed each time, so you can tell whether each correction belongs to this lesson or to
+  one near it. `rewrite` puts a request in your prompt to word it anew with you; `drop`, after five
+  seconds of undo, asks the next curation run to remove it.
 
   On the machine that curates the store, the button `curate now` stands below the line about
   curation. A press writes nothing for five seconds: the row offers `undo` beside
@@ -430,8 +432,8 @@ button that sets it. The top of the view:
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [ Overview ] [ Proposals ] [ Review ] [ Tasks ] [ Facts ]    │
-│ [ Settings ]                                                 │
+│ [ Cockpit ] [ Overview ] [ Proposals ] [ Review ] [ Tasks ]  │
+│ [ Facts ] [ Settings ]                                       │
 │                                                              │
 │ ╭──────────────────────────────────────────────────────────╮ │
 │ │ What m2b shows                                           │ │
@@ -494,7 +496,7 @@ sets nothing, the tab `Overview` above the first setting or the row of `About th
 the last, so Enter pressed once more never sets a value. After a press on that row it is on the
 tab `Settings`. Escape hands the keyboard back to the prompt.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-settings, seventeen Tabs put the focus on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-settings the focus is on the tab "Settings", and thirteen Tabs put it on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-settings`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
@@ -590,11 +592,11 @@ click may not reach it: `open` in the band shows the pane with its buttons.
 
 ### The tabs
 
-One row of tabs stands above every view of the pane, always in this order: `Overview`, the view
-the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Cockpit`; `Facts`; `Settings`. The tab of the
+One row of tabs stands above every view of the pane, always in this order: `Cockpit`; `Overview`,
+the view the pane starts in; `Proposals`, with the number that wait; `Review`; `Tasks`; `Facts`; `Settings`. The tab of the
 view you look at is drawn in the accent, and a press on it reads that view again, the open tasks
 or the facts as they are now; every other turns the pane to its view. While the pane holds the
-keyboard, each of the seven has its first letter as its key: `o`, `p`, `r`, `t`, `c`, `f`, `s`. A letter
+keyboard, each of the seven has its first letter as its key: `c`, `o`, `p`, `r`, `t`, `f`, `s`. A letter
 typed into a field of the pane is typed there and turns nothing; no other tab and no other
 button has a letter. A topic's
 lines, a fact's file, a note a current item rests on, the hits of a search and the settings of
@@ -659,7 +661,7 @@ and `You wait on`. A part with nothing in it is left out, and under `Not read` c
 sources that were not read and why. A pull request nobody touched for 30 days is no row of its
 own: one line below the others says how many there are. Each row is its title
 in bold and below it, indented and in the quiet color, where it comes from. An entry is the person
-and what it is about, with `close`, and below it its day (`due 2030-03-08`, `follow up
+and what it is about, with `ask` and `close`, and below it its day (`due 2030-03-08`, `follow up
 2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull
 request that waits on your review stand under `Waits on you`, your own pull requests under `You
 wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:
@@ -686,9 +688,11 @@ puts a request in your prompt box, after what you had typed, and sends nothing: 
 the mail, chat and code host connectors it has (or that it has none, and where Claude Code adds one),
 proposes a source for each with the tools that only read, asks you what only you know, and writes the
 list only on your yes; then it names each line `Tools:` m2b refused and offers a first sweep and a
-daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. Inside
-herdr the Cockpit folder is a step too, set or with the command that sets it,
-`m2b config set cockpit.folder <folder>`. The part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. The
+Cockpit folder is the last step, set or with `this folder` and the folder of the session you are in,
+which sets `cockpit.folder` to it after five seconds of `[ undo ] setting the Cockpit folder`; where
+the session names no folder, the step names `m2b config set cockpit.folder <folder>`. The settings
+have `this folder` too, below `Your Cockpit's folder`. The part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
 the part says so until you start a new one. A radar with nothing open then shows an example of how
 a promise gets on it.
 
@@ -828,7 +832,8 @@ pressed twice within half a second leads back once and closes nothing. Above the
 stays a dialog, and a later Escape closes the block.
 
 With the keyboard in the pane, the band asks Claude Code to put the focus where a second Enter
-writes nothing: after a press on a tab, on that tab, so the focus is the one mark in the row and
+writes nothing: once a command or `open` opened the pane, on the tab of the view it shows, or on
+`Overview` beside a search, so Enter there never turns the pane to the Cockpit; after a press on a tab, on that tab, so the focus is the one mark in the row and
 Enter pressed again reads the view again, and the view you left is its tab or its letter away;
 after a press on a topic's button on `Overview` above its lines; after a fact's row or a topic's
 button in the tab `Facts` on that tab; after an evidence entry's row on the tab of the fact's
@@ -860,8 +865,8 @@ As text, a review with more findings and a click within its undo:
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [ Overview ] [ Proposals ] [ Review ] [ Tasks ] [ Facts ]    │
-│ [ Settings ]                                                 │
+│ [ Cockpit ] [ Overview ] [ Proposals ] [ Review ] [ Tasks ]  │
+│ [ Facts ] [ Settings ]                                       │
 │                                                              │
 │ ╭──────────────────────────────────────────────────────────╮ │
 │ │ Last curation run                                        │ │
@@ -923,8 +928,8 @@ As text, other proposals, one of them within its undo:
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [ Overview ] [ Proposals 3 ] [ Review ] [ Tasks ] [ Facts ]  │
-│ [ Settings ]                                                 │
+│ [ Cockpit ] [ Overview ] [ Proposals 3 ] [ Review ]          │
+│ [ Tasks ] [ Facts ] [ Settings ]                             │
 │                                                              │
 │ ╭──────────────────────────────────────────────────────────╮ │
 │ │ Proposals from your sessions                           3 │ │
@@ -972,7 +977,7 @@ curate, the line names the machine whose run the answers wait for
 (`1 answer waits for the next curation run on tower-1, which files what you kept`) and there is
 no button.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Seven Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Six Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-answers`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 

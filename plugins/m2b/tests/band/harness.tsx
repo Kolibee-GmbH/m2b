@@ -321,6 +321,8 @@ export class FakeM2b {
   toastFails = false
   /** Whether the prompt box takes no text `prompt.fill` hands it. A hook cannot name the cause: Claude Code strips it. */
   fillTakesNothing = false
+  // What the owner typed in the prompt box before a press fills it; `$.prompt.read` answers it.
+  promptTyped = ''
   /** What a reading of the sessions proposed; null as a core that does not know proposals answers. */
   proposals: FakeProposal[] | null = []
   /** How many proposals sessions handed in wait for a run; null as a core from before the count, which leaves it out. */
@@ -369,10 +371,21 @@ export class FakeM2b {
   readonly radarPendings: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar pending keep` and `drop` fail with this as their message, and nothing changes. */
   radarPendingFails: string | null = null
+  /** What `m2b lesson drop` was handed: its arguments and the variables, one entry per call. */
+  readonly lessonDrops: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b lesson drop` fails with this as its message. */
+  lessonDropFails: string | null = null
+  /** What `m2b lesson rewrite` was handed, one entry per call; and, when set, why it fails. */
+  readonly lessonRewrites: { args: string[]; env: Record<string, string> | undefined }[] = []
+  lessonRewriteFails: string | null = null
   /** What `m2b radar sweep --detach` was handed: its arguments and the variables, one entry per call. */
   readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
   radarSweepFails: string | null = null
+  /** Each `m2b config set` with the variables it was handed; it writes the key into `machineConfigText` as the core would. */
+  configSets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  /** Where set, what `m2b config set` says when it writes nothing. */
+  configSetFails: string | null = null
   /** What `m2b cockpit go --json` answers: how the jump went, in the core's words, the folder and the pane. */
   cockpitGo: Record<string, unknown> = { state: 'focused', message: 'Went to the Cockpit.', folder: '/home/alex/Cockpit', pane: 'w2-1' }
   /** When set, `m2b cockpit go` fails with this as its message. */
@@ -451,6 +464,32 @@ export class FakeM2b {
       proposed.answer ??= verb
     }
     return standing.length === 0 ? ok('') : { ...fail(''), stderr: `${standing.join('\n')}\n` }
+  }
+
+  /** `m2b config set [--] <key> <value>`: the value as JSON where it parses, else as text, under the key's sections. */
+  private configSetAnswer(args: readonly string[], env: Record<string, string> | undefined): ProcessRunResult {
+    this.configSets.push({ args, env })
+    if (this.configSetFails !== null) {
+      return { ...fail(this.configSetFails), exitCode: 2 }
+    }
+    const [key = '', written = ''] = args[0] === '--' ? args.slice(1) : args
+    let value: unknown = written
+    try {
+      value = JSON.parse(written)
+    } catch {
+      // Plain text, as the core takes it.
+    }
+    const config = JSON.parse(this.machineConfigText ?? '{"version": 1}') as Record<string, unknown>
+    const path = key.split('.')
+    let section = config
+    for (const part of path.slice(0, -1)) {
+      const inner = section[part]
+      section[part] = typeof inner === 'object' && inner !== null ? inner : {}
+      section = section[part] as Record<string, unknown>
+    }
+    section[path.at(-1) ?? ''] = value
+    this.machineConfigText = JSON.stringify(config)
+    return ok('')
   }
 
   handle(argv: readonly string[], stdin?: string, cwd?: string, env?: Record<string, string>): ProcessRunResult {
@@ -554,6 +593,23 @@ export class FakeM2b {
       this.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:30:05+00:00' }
       return ok(`a sweep started in the background (process 4242); ${this.home}/.local/state/m2b/radar-sweep.json shows how it goes\n`)
     }
+    if (args[0] === 'lesson' && args[1] === 'rewrite') {
+      this.lessonRewrites.push({ args: [...args], env })
+      return this.lessonRewriteFails === null ? ok(`Rewrite of ${args.at(-1) ?? ''}: for 2 days …\n`) : fail(this.lessonRewriteFails)
+    }
+    if (args[0] === 'lesson' && args[1] === 'drop') {
+      this.lessonDrops.push({ args: [...args], env })
+      if (this.lessonDropFails !== null) {
+        return fail(this.lessonDropFails)
+      }
+      // As the core does: the status names the lesson as waiting for the next run's drop.
+      // A new list of copies: a test's lessons may be constants another test reads too.
+      const lessons = (this.status as { lessons?: { each?: Record<string, unknown>[] } }).lessons
+      if (lessons?.each !== undefined) {
+        lessons.each = lessons.each.map(lesson => (lesson['name'] === args.at(-1) ? { ...lesson, waits: 'drop' } : lesson))
+      }
+      return ok(`Dropped: ${args.at(-1) ?? ''}; the next curation run removes it.\n`)
+    }
     if (args[0] === 'cockpit' && args[1] === 'go') {
       return this.cockpitGoFails === null ? ok(`${JSON.stringify(this.cockpitGo)}\n`) : fail(this.cockpitGoFails)
     }
@@ -588,6 +644,9 @@ export class FakeM2b {
     }
     if (args[0] === 'todos') {
       return this.todosAnswer()
+    }
+    if (args[0] === 'config' && args[1] === 'set') {
+      return this.configSetAnswer(args.slice(2), env)
     }
     if (this.failure !== null) {
       return fail(this.failure)
@@ -1260,6 +1319,7 @@ export async function start(
   const toasts: string[] = []
   const fills: string[] = []
   const fillModes: (string | undefined)[] = []
+  on('prompt.read', () => ({ value: { text: fake.promptTyped, cursor: fake.promptTyped.length } }))
   on('prompt.fill', (_, e) => {
     if (fake.fillTakesNothing) {
       return { isFilled: false }
@@ -1497,7 +1557,7 @@ export async function answerKeys(ui: { findAll: (q: { type: string }) => Promise
 
 /** The key of the box that holds the pane's row of tabs. */
 const TABS = 'tabs'
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
 
 /**
  * A tab of the pane's row as drawn: its label, and the key of its button; `key` is null for the
@@ -1644,6 +1704,7 @@ export function isTheOverview(lines: readonly string[]): boolean {
  */
 export type PartKey =
   | keyof typeof PARTS
+  | 'lessons'
   | 'proposals'
   | 'run'
   | 'search'

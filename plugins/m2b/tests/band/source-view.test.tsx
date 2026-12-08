@@ -189,7 +189,7 @@ const TITLE = { color: 'remember', weight: 'bold' }
 const BOLD = { weight: 'bold' }
 
 /** The six tabs that stay, as drawn above a view beside them: each a button. */
-const SIX_ASIDE: readonly ShownTab[] = (['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings'] as const).map(id => ({
+const SIX_ASIDE: readonly ShownTab[] = (['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings'] as const).map(id => ({
   label: id.charAt(0).toUpperCase() + id.slice(1),
   key: `tab:${id}:in:aside`,
 }))

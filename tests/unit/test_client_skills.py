@@ -528,3 +528,14 @@ class SetupAsksForTheDailySweepTest(unittest.TestCase):
         self.assertIn("Sweep your sources each day?", text)
         self.assertIn("m2b settings set radar.sweep daily", text)
         self.assertIn("The default is `off`", text)
+
+
+class SetupOffersACockpitFolderTest(unittest.TestCase):
+    def test_setup_says_what_the_cockpit_is_offers_a_folder_and_sets_it_on_a_yes(self) -> None:
+        """Covers: B416"""
+        text = one_line(skill_text("setup"))
+        self.assertIn("A Cockpit folder?", text)
+        self.assertIn("the session the owner manages the day from", text)
+        self.assertIn("Offer `~/Cockpit`", text)
+        self.assertIn("`mkdir -p <folder>` and `m2b config set cockpit.folder <folder>`", text)
+        self.assertIn("The default is none", text)

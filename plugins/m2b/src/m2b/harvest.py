@@ -78,6 +78,8 @@ class HarvestReport:
     fixes: list[str] = field(default_factory=list)
     # The lessons a kept lesson took the place of, by name.
     replaced: list[str] = field(default_factory=list)
+    # The lessons the owner dropped, by name.
+    lessons_dropped: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -116,6 +118,8 @@ def harvest(
     filed = kept_lessons.file_kept(store)
     report.lessons += filed.lessons
     report.problems += filed.problems
+    report.replaced += filed.replaced
+    report.lessons_dropped += filed.dropped
     try:
         _harvest_candidates(store, tasks, prefix, now, report)
     except Exception:
@@ -273,6 +277,8 @@ def _settle_proposals(
         filed = kept_lessons.file_kept(store)
         report.lessons += filed.lessons
         report.problems += [problem for problem in filed.problems if problem not in report.problems]
+        report.replaced += filed.replaced
+        report.lessons_dropped += filed.dropped
 
 
 def _pointer_to(at_source: AtSource) -> str:

@@ -26,7 +26,7 @@ import type { BandModel } from './band'
 import { tabRow } from './look'
 import { launcherPath, m2bHome, machineConfigPath, runM2b } from './m2b'
 import { timeOrDay } from './moment'
-import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, isCockpitNameFree } from './cockpit'
+import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, goToSession, isCockpitNameFree } from './cockpit'
 import { NOTE_COMMAND, note, writeNote } from './note'
 import {
   NOTE_FIELD,
@@ -74,7 +74,7 @@ import {
   showPane,
 } from './pane'
 import { CLOSED_BY_HAND, closeAnswer, docksFor, startsHere, staysBesideChat } from './pane-seat'
-import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, paneTabs } from './pane-tabs'
+import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, focusKeyOnOpen, paneTabs, shownOf } from './pane-tabs'
 import type { TabId } from './pane-tabs'
 import { plainLine, wholePath } from './plain-text'
 import {
@@ -139,6 +139,7 @@ import {
   SETTINGS_UNDO,
   askSettings,
   beginChange,
+  beginFolderChange,
   beginSettings,
   dropWaitingChange,
   endChange,
@@ -208,6 +209,9 @@ import {
   pendingKey,
   pendingLine,
   noteSourcesAsked,
+  noteEntryAsked,
+  askText,
+  entryAsked,
   noteTurnOnRefusal,
   openClosing,
   OUTCOME_FIELD,
@@ -221,6 +225,10 @@ import {
   TURN_ON_KEY,
   MACHINE_PRESS_KEYS,
   SWEEP_DAILY_KEY,
+  THIS_FOLDER_KEY,
+  noteFolderRefusal,
+  placeCockpit,
+  drawnHere,
   noteSweepRefusal,
   beginRead,
   failedOver,
@@ -232,9 +240,13 @@ import {
   SWEEP_KEY,
   TAB_PRESS_KEYS,
   beginGo,
+  beginGoToSession,
   noteGone,
+  noteGoneToSession,
 } from './radar-tab'
-import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
+import type { PendingRow, RadarActions, RadarRow, PromptFillOutcome } from './radar-tab'
+import { forgetLessonsUnless, isLessonPressKey, lessonPressKey, lessonsPane, noteDropRefusal, noteRewriteAsked, rewriteAsked, rewriteText } from './lessons-view'
+import type { LessonActions } from './lessons-view'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -254,7 +266,6 @@ import {
   ONLY_THE_MAIN_CONVERSATION_ADDS,
   NOT_DONE_ON_THE_RADAR,
   cockpitPlace,
-  foldedFolder,
   isRadarAddOn,
   isRadarSweepRun,
   radarTool,
@@ -269,6 +280,7 @@ import {
   searchTool,
   verdictFor,
 } from './tools'
+import type { Folder } from './tools'
 
 const snapshotAtom = atom({ plugin: 'm2b', key: 'bandSnapshot' } as const, null)
 const noticeAtom = atom({ plugin: 'm2b', key: 'bandNotice' } as const, null)
@@ -889,6 +901,10 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
     }
   }
   forgetRadarUnless(view)
+  if (view?.kind !== 'lessons') {
+    await takeBackLessonDrops($)
+  }
+  forgetLessonsUnless(view)
   forgetFactsUnless(view)
   forgetSourceUnless(view)
   await update($, paneViewAtom, () => view)
@@ -1049,7 +1065,7 @@ async function showRadar($: EngineInterface, focusKey: string | null, isDialog =
 /** Turns the pane to the tab `Cockpit` with the answer the core kept last; the opening it names, for the read that follows. */
 async function turnToRadar($: EngineInterface, isDialog: boolean): Promise<string> {
   const opening = await newPressToken($)
-  beginRadar(opening, await cockpitPlace($))
+  beginRadar(opening, await cockpitPlace($), await sessionIdOf($))
   const kept = await readKeptRadar($)
   if (kept !== null) {
     fillRadar(opening, kept)
@@ -1189,6 +1205,24 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       await undo($, SWEEP_DAILY_KEY)
       await drawRadar($, opening)
     },
+    useThisFolder: async () => {
+      // One change of the machine config at a time from this pane, as for `on` and `daily`.
+      const pressed = await read($, pressesAtom)
+      if (holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      // The folder drawn beside the button, not one read again at the press: a shell `cd` moves the session's.
+      const here = drawnHere(opening)
+      if (here === null) {
+        return
+      }
+      noteFolderRefusal(opening, null)
+      await press($, THIS_FOLDER_KEY, 'set the folder', cockpitFolderOf($, opening, here.path), undoKey(THIS_FOLDER_KEY))
+    },
+    undoThisFolder: async () => {
+      await undo($, THIS_FOLDER_KEY)
+      await drawRadar($, opening)
+    },
     sweep: async () => {
       noteSweepStartRefusal(opening, null)
       await press($, SWEEP_KEY, 'sweep', radarSweepOf($, opening), undoKey(SWEEP_KEY))
@@ -1205,18 +1239,43 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       noteGone(opening, await goToCockpit($, 'tab'))
       await drawRadar($, opening)
     },
-    setUpSources: async () => {
-      let asked: SourcesAsked
-      try {
-        // After what the owner may have typed in the box, which `replace` would throw away unseen.
-        const filled = await $.prompt.fill({ text: SOURCES_REQUEST, mode: 'append' })
-        asked = sourcesAsked(filled.isFilled, filled.refusal)
-      } catch {
-        asked = sourcesAsked(false, undefined)
+    goToSession: async session => {
+      if (!beginGoToSession(opening, session)) {
+        return
       }
-      noteSourcesAsked(opening, asked)
+      await drawRadar($, opening)
+      noteGoneToSession(opening, session, await goToSession($, session))
       await drawRadar($, opening)
     },
+    ask: async (row, list) => {
+      noteEntryAsked(opening, row.id, await fillAfterTyped($, askText(row, list), entryAsked))
+      await drawRadar($, opening)
+    },
+    setUpSources: async () => {
+      noteSourcesAsked(opening, await fillAfterTyped($, SOURCES_REQUEST, sourcesAsked))
+      await drawRadar($, opening)
+    },
+  }
+}
+
+/**
+ * Puts `text` in the prompt box after what the owner typed, which `replace` would throw away unseen,
+ * on a line of its own where the box holds text that does not end in a blank, so the two do not run
+ * together; `outcome` says what became of it.
+ */
+async function fillAfterTyped(
+  $: EngineInterface,
+  text: string,
+  outcome: (isFilled: boolean, refusal: string | undefined) => PromptFillOutcome,
+): Promise<PromptFillOutcome> {
+  try {
+    const typed = (await $.prompt.read()).text
+    const gap = typed === '' || /\s$/.test(typed) ? '' : '\n'
+    const filled = await $.prompt.fill({ text: `${gap}${text}`, mode: 'append' })
+    return outcome(filled.isFilled, filled.refusal)
+  } catch {
+    // A refused call says nothing of the box: the text may have landed all the same.
+    return outcome(false, 'unanswered')
   }
 }
 
@@ -1263,6 +1322,31 @@ function radarSweepDailyOf($: EngineInterface, opening: string): PressWrite {
       return false
     }
     await readRadarFor($, opening)
+    return true
+  }
+}
+
+/**
+ * The write of a press on `this folder`: `m2b config set cockpit.folder <folder>`, the session's own
+ * folder as it was when pressed, as a session's call. Then where the Cockpit is is read again for the
+ * tab, which draws the folder as set; refused, the tab says why below the button.
+ */
+function cockpitFolderOf($: EngineInterface, opening: string, folder: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['config', 'set', '--', 'cockpit.folder', folder], WRITE_TIMEOUT_MS, undefined, FROM_A_SESSION)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteFolderRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    placeCockpit(opening, await cockpitPlace($))
+    await drawRadar($, opening)
     return true
   }
 }
@@ -1554,7 +1638,7 @@ async function loadSettings($: EngineInterface, press: string): Promise<void> {
  */
 async function showSettings($: EngineInterface, focusKey: string | null): Promise<void> {
   const press = await newPressToken($)
-  beginSettings(press)
+  beginSettings(press, await thisFolderOf($))
   await asDialog($, { kind: 'settings', press, aside: null, drawn: 0 })
   // The read does not wait for the focus.
   const focusMoved = focusInPane($, focusKey)
@@ -1598,7 +1682,9 @@ async function settleSetting($: EngineInterface, token: string): Promise<void> {
     focusMoved = focusOffTheValues($)
     // `--`: a key and a value are handed on as the core named them, whatever they begin with.
     const from = write.isTurningSessionSwitchOn ? BY_THE_PERSONS_PRESS : FROM_A_SESSION
-    const outcome = await runM2b($, ['settings', 'set', '--', write.key, write.argument], WRITE_TIMEOUT_MS, undefined, from)
+    // The Cockpit folder is no switch, which `m2b settings set` refuses: `m2b config set` writes it.
+    const command = write.isFolder ? ['config', 'set'] : ['settings', 'set']
+    const outcome = await runM2b($, [...command, '--', write.key, write.argument], WRITE_TIMEOUT_MS, undefined, from)
     refused = outcome.ok ? null : outcome.error
   } catch (error) {
     refused = plainLine(String(error))
@@ -1697,6 +1783,22 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
         await focusInPane($, SETTINGS_UNDO)
       }
     },
+    useThisFolder: async at => {
+      // A press in the tab `Cockpit` writes the same file: one change at a time.
+      const pressed = await read($, pressesAtom)
+      if (MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      const token = await newPressToken($)
+      if (beginFolderChange(press, at, token)) {
+        $.clock.after(
+          UNDO_WINDOW_MS,
+          inBackground($, () => settleSetting($, token)),
+        )
+        await drawSettings($, press)
+        await focusInPane($, SETTINGS_UNDO)
+      }
+    },
     undo: async () => {
       if (undoChange(press)) {
         await drawSettings($, press)
@@ -1751,6 +1853,11 @@ async function viewOfPane(
     }
     case 'source':
       return sourcePane($, e, view.press, sourceActions($, view.press), bodyColumns)
+    case 'lessons': {
+      const model = await sessionModel($)
+      const lessons = { lessons: model.health?.lessons ?? [], words: model.lessonWords, nowMs: model.nowMs }
+      return lessonsPane($, e, lessons, presses, lessonActions($), bodyColumns)
+    }
     case 'review': {
       const model = {
         snapshot: await read($, snapshotAtom),
@@ -1788,7 +1895,8 @@ async function seatsAfterClose($: EngineInterface): Promise<void> {
  * Shows the pane as `showPane` does, and sees to a pane it could not show. `showPane` closes that
  * pane itself, and Claude Code leaves a plugin's hooks out of a close the plugin's own code made:
  * what the close hook does for the person's close is done here for the mod's own. The pane starts
- * in its start view when it opens next, and its seats go.
+ * in its start view when it opens next, and its seats go. A pane it could show gets the focus on
+ * the tab of its view (`focusKeyOnOpen`).
  */
 async function showInPane(
   $: EngineInterface,
@@ -1800,7 +1908,11 @@ async function showInPane(
   if (answer !== placedLine) {
     await turnTo($, null)
     await seatsAfterClose($)
+    return answer
   }
+  // Behind the answer: the command's text does not wait for the tab to be drawn.
+  const shown = shownOf(await read($, paneViewAtom))
+  $.clock.after(0, inBackground($, () => focusInPane($, focusKeyOnOpen(shown))))
   return answer
 }
 
@@ -1893,21 +2005,22 @@ async function openByItself($: EngineInterface): Promise<void> {
 }
 
 /**
+ * The folder `this folder` in the settings offers: this session's own, where it is not the Cockpit
+ * folder already; null where Claude Code names none.
+ */
+async function thisFolderOf($: EngineInterface): Promise<Folder | null> {
+  const { folder, here } = await cockpitPlace($)
+  return here !== null && here.path !== folder?.path ? here : null
+}
+
+/**
  * Whether this session runs in `cockpit.folder`, that folder itself: a folder below it is another
  * project. Both are read as the core reads a folder, without a slash at the end; one reached through
  * a link counts as another, and its pane opens on the Overview.
  */
 async function isInCockpitFolder($: EngineInterface): Promise<boolean> {
-  const { folder } = await cockpitPlace($)
-  if (folder === null) {
-    return false
-  }
-  try {
-    const cwd: unknown = await $.session.cwd()
-    return typeof cwd === 'string' && cwd.startsWith('/') && foldedFolder(cwd) === folder.path
-  } catch {
-    return false
-  }
+  const { folder, here } = await cockpitPlace($)
+  return folder !== null && here !== null && here.path === folder.path
 }
 
 function sessionActions($: EngineInterface): SessionActions {
@@ -1925,6 +2038,69 @@ function sessionActions($: EngineInterface): SessionActions {
     showCockpit: () => {
       turnByTab($, 'cockpit').catch(() => undefined)
     },
+    showLessons: () => {
+      asDialog($, { kind: 'lessons', drawn: 0 }).catch(() => undefined)
+    },
+  }
+}
+
+/** A drop that waits in its undo window, taken back as the pane turns away: nobody could take it back then. */
+async function takeBackLessonDrops($: EngineInterface): Promise<void> {
+  for (const key of Object.keys(await read($, pressesAtom)).filter(isLessonPressKey)) {
+    await takeBack($, key)
+  }
+}
+
+async function drawLessons($: EngineInterface): Promise<void> {
+  await update($, paneViewAtom, view => (view !== null && view.kind === 'lessons' ? { ...view, drawn: view.drawn + 1 } : view))
+}
+
+/**
+ * The presses in the view of the lessons: `rewrite` puts a request in the prompt box, writing
+ * nothing; `drop` waits five seconds for `undo`, then runs `m2b lesson drop <name>` as the owner's
+ * own press, and the band reads again, so the lesson says it waits for the next run.
+ */
+function lessonActions($: EngineInterface): LessonActions {
+  return {
+    rewrite: async lesson => {
+      // The owner's press is what lets a kept lesson replace this one: the core refuses `replaces` without it.
+      const permitted = await runM2b($, ['lesson', 'rewrite', '--', lesson.name], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      if (!permitted.ok) {
+        noteRewriteAsked(lesson.name, { line: `m2b could not ask for a rewrite: ${plainLine(permitted.error)}`, isFilled: false })
+        await drawLessons($)
+        return
+      }
+      const model = await sessionModel($)
+      noteRewriteAsked(lesson.name, await fillAfterTyped($, rewriteText(lesson, model.lessonWords), rewriteAsked))
+      await drawLessons($)
+    },
+    drop: async name => {
+      noteDropRefusal(name, null)
+      await press($, lessonPressKey(name), 'drop lesson', lessonDropOf($, name), undoKey(lessonPressKey(name)))
+    },
+    undo: async name => {
+      await undo($, lessonPressKey(name))
+      await drawLessons($)
+    },
+  }
+}
+
+function lessonDropOf($: EngineInterface, name: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      // `--`: a lesson is handed on as it is named, whatever it begins with.
+      const done = await runM2b($, ['lesson', 'drop', '--', name], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteDropRefusal(name, refused)
+      await drawLessons($)
+      return false
+    }
+    return true
   }
 }
 
@@ -2920,7 +3096,7 @@ export const register: Register = on => {
       return { text: notReady }
     }
     const press = await newPressToken($)
-    beginSettings(press)
+    beginSettings(press, await thisFolderOf($))
     await turnTo($, { kind: 'settings', press, aside: null, drawn: 0 })
     const [answer] = (await showInPane($, SETTINGS_PLACED, () => [])).split('\n')
     if (answer !== SETTINGS_PLACED) {
@@ -3078,6 +3254,8 @@ export const register: Register = on => {
       await takeBack($, key)
     }
     forgetRadarUnless(null)
+    await takeBackLessonDrops($)
+    forgetLessonsUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)
     paneSeats.clear()

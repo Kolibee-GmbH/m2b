@@ -49,6 +49,12 @@ refuses ``sharepoint_search`` for its "share", and ``list_drafts``, since a swee
 a draft that was never sent. A refusal only leaves a source unread and names the word; a writing tool
 let through would act in the owner's name. A writing tool with a harmless name is beyond any list,
 which is why every tool is named and none comes by a pattern.
+
+A source with no line ``Tools:`` is read with Read, Glob and Grep alone. Where its text names a
+connector's tool, or its last reading failed on one, it says so in m2b's words (``tools_missing``): a
+sweep that runs unattended is refused every other tool, and Claude Code's refusal names the tool and
+not the line that would let it in. A failure that names no connector's tool, such as a folder that
+cannot be opened, is no sign of a missing line and says nothing of tools.
 """
 
 from __future__ import annotations
@@ -184,6 +190,23 @@ def tools_refusal(tools: tuple[str, ...]) -> str | None:
         if word is not None:
             return f"Tools: names {tool!r}, a tool that writes ({word!r}); a sweep only reads"
     return None
+
+
+TOOLS_MISSING = (
+    "names no tools: a sweep that runs on its own reads it with Read, Glob and Grep alone; "
+    f"add a line Tools: to {SOURCES_FILE} with the tools of the connector it is read with"
+)
+# A connector's tool named anywhere in a source's text, as the sessions that write the list name them.
+_CONNECTOR_NAMED = re.compile(r"\bmcp__[A-Za-z0-9_.-]+?__[A-Za-z0-9_.-]+")
+
+
+def tools_missing(source: Source, cursor: Cursor | None) -> str | None:
+    """Why a source that names no tools may not be read by an unattended sweep, or None: its text
+    names a connector's tool, or its last reading failed on one, as Claude Code's refusal names it."""
+    if source.tools or source.refused is not None:
+        return None
+    failed_on_tool = cursor is not None and cursor.failed is not None and _CONNECTOR_NAMED.search(cursor.failed)
+    return TOOLS_MISSING if failed_on_tool or _CONNECTOR_NAMED.search(source.text) else None
 
 
 def _tools_named(lines: list[str]) -> tuple[str, ...]:

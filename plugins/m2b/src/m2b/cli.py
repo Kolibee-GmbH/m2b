@@ -384,6 +384,20 @@ def _parser() -> argparse.ArgumentParser:
         "keep a lesson, read as JSON from standard input",
     )
     lesson_add.add_argument("input", nargs="?", choices=("-",), default="-", help="-: read standard input")
+    lesson_drop = _command(
+        lesson_group,
+        lesson_commands.DROP,
+        lesson_commands.lesson_drop_command,
+        "drop a lesson that does not work: the next curation run removes it",
+    )
+    lesson_drop.add_argument("name", help="the lesson's file name, such as proof.md, as m2b status names it")
+    lesson_rewrite = _command(
+        lesson_group,
+        lesson_commands.REWRITE,
+        lesson_commands.lesson_rewrite_command,
+        "let a lesson kept with replaces take this one's place, for two days",
+    )
+    lesson_rewrite.add_argument("name", help="the lesson's file name, such as proof.md, as m2b status names it")
 
     refresh_group = _group(commands, "refresh", "memory lines past their day or gone quiet")
     refresh_due = _command(refresh_group, "due", refresh_commands.refresh_due, "what is due, for the refresh", True)
@@ -427,11 +441,16 @@ def _parser() -> argparse.ArgumentParser:
         "go to the Cockpit through herdr, starting it",
         json_flag=True,
     )
-    cockpit_go.add_argument(
+    # A jump to a session is not counted, so what asked for it means nothing there.
+    cockpit_target = cockpit_go.add_mutually_exclusive_group()
+    cockpit_target.add_argument(
         "--via",
         choices=("tab", "command", "terminal"),
         default="terminal",
         help="what asked for the jump, for the counts m2b status shows",
+    )
+    cockpit_target.add_argument(
+        "--session", help="go instead to this session that waits on you, by its id, in the pane it runs in"
     )
 
     # Named alone, `m2b radar` shows the radar rather than its help: what it is for.

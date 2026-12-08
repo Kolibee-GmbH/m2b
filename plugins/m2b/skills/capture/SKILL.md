@@ -132,6 +132,12 @@ m2b lesson add - <<'LESSON'
 LESSON
 ```
 
+Where the user asked in the m2b pane to word a lesson anew (`rewrite`, which puts that request in the
+prompt and names the lesson's file), keep the new wording with `"replaces": "<that file>"` and the
+lesson's `kind`, `words`, `unless` and `for` as the request names them, unless the user changes them:
+the next run files it in place of the old one. Never give `replaces` otherwise; m2b refuses it unless
+the user pressed `rewrite` on that lesson in the last two days.
+
 A line that begins `Kept` means it was kept; the next curation run files it, and from then on an
 action lesson stops the first call of its command in a session, a knowledge lesson comes at every
 session start.

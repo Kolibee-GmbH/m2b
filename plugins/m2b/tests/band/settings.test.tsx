@@ -813,7 +813,7 @@ test('a list that cannot be read again after a change stays as it was read, with
   expect(await viewButtons(ui)).toEqual(BUTTONS)
   expect((await shownParts(ui)).map(part => part.key)).toEqual(['shows', 'reads', 'curation', 'about'])
   // The tabs above it lead on.
-  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Overview', 'Proposals', 'Review', 'Tasks', 'Cockpit', 'Facts', 'Settings'])
+  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Cockpit', 'Overview', 'Proposals', 'Review', 'Tasks', 'Facts', 'Settings'])
   // Read again, the trouble is over and the view shows what is true.
   settings.listFails = null
   await typed($, 'm2b-settings')
@@ -1360,7 +1360,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
   expect(beginChange('open', PROPOSE, 0, 't-0', 'watch')).toBe(false)
   expect(heldSettings('open').change).toBeNull()
   expect(beginChange('open', PROPOSE, 0, 't-1', 'desktop')).toBe(true)
-  expect(startWriting('t-1')).toEqual({ key: 'sessions.propose', argument: 'true', isTurningSessionSwitchOn: true })
+  expect(startWriting('t-1')).toEqual({ key: 'sessions.propose', argument: 'true', isTurningSessionSwitchOn: true, isFolder: false })
   endChange('t-1', null)
 
   // Any other switch, pressed in the terminal or in the mobile app, is written as a session's change.
@@ -1369,7 +1369,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
     ['t-3', 'mobile'],
   ] as const) {
     expect(beginChange('open', PAUSED, 0, token, surface)).toBe(true)
-    expect(startWriting(token)).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
+    expect(startWriting(token)).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false, isFolder: false })
     endChange(token, null)
   }
 
@@ -1378,7 +1378,7 @@ test('a press is marked as the one that turns handing in on when it is made, by 
   Object.assign(turnedOn[PROPOSE] ?? {}, { value: true, shows: 'on' })
   fill('open', readLook(turnedOn))
   expect(beginChange('open', PROPOSE, 1, 't-4', 'terminal')).toBe(true)
-  expect(startWriting('t-4')).toEqual({ key: 'sessions.propose', argument: 'false', isTurningSessionSwitchOn: false })
+  expect(startWriting('t-4')).toEqual({ key: 'sessions.propose', argument: 'false', isTurningSessionSwitchOn: false, isFolder: false })
   endChange('t-4', null)
 
   // The list read again meanwhile no longer names it for this machine: the press is dropped, not written.
@@ -1416,7 +1416,7 @@ test('a press is noted only where the view offers it, one at a time, and written
   expect(undoChange('other')).toBe(false)
   // The list was read again meanwhile, in another order: the press still names its setting.
   fill('open', readLook([...catalog()].reverse()))
-  expect(startWriting('t-1')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
+  expect(startWriting('t-1')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false, isFolder: false })
   expect(startWriting('t-1')).toBeNull()
   // Being written, it is no longer taken back, by undo or by leaving.
   expect(undoChange('open')).toBe(false)
@@ -1468,7 +1468,7 @@ test('a press is not written when the list no longer offers its value, or the vi
   const twice = [fakeSetting('curation.paused', 'Paused elsewhere', 'about', 7, OF_OWNER), ...catalog()]
   fill('later', readLook(twice))
   expect(beginChange('later', PAUSED + 1, 0, 't-4', 'terminal')).toBe(true)
-  expect(startWriting('t-4')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false })
+  expect(startWriting('t-4')).toEqual({ key: 'curation.paused', argument: 'true', isTurningSessionSwitchOn: false, isFolder: false })
   endChange('t-4', null)
   forgetSettingsUnless(null)
 })
@@ -1762,6 +1762,7 @@ test('each button hands its action what it names: a value the place of its setti
     choose: async (at: number, place: number, surface: string) => void handed.push(`choose ${at} ${place} on ${surface}`),
     undo: async () => void handed.push('undo'),
     showGroup: async (group: string) => void handed.push(`show the group ${group}`),
+    useThisFolder: async (at: number) => void handed.push(`this folder ${at}`),
   }
   on('ui.render', { component: 'Pane', requestId: PROBE }, ($, e) => {
     const view = { kind: 'settings', press: 'open', aside: null, drawn: 0 } as const
@@ -1833,5 +1834,82 @@ test('the group Radar sources holds the pull requests and each source of the lis
   expect(fake.calls.filter(call => call[0] === 'settings' && call[1] === 'set')).toEqual([['settings', 'set', '--', 'radar.sources.mail', 'false']])
   expect(settings.changedWith).toEqual([INSIDE_A_SESSION])
   expect(await valuesLine(ui, mail)).toBe('[on] ● off')
+  await ui.unmount()
+})
+
+// The Cockpit folder, a setting changed by a command, in the group of what m2b shows.
+const COCKPIT_FOLDER_AT = settingsCatalog().length
+const THIS_FOLDER = 'settings:this-folder'
+const SESSION_FOLDER = '/home/alex/Cockpit'
+const UNDO_MS = 5_000
+
+function withCockpitFolder(value: string | null): FakeSetting[] {
+  const folder = fakeSetting('cockpit.folder', "Your Cockpit's folder", 'shows', 2, {
+    value,
+    shows: value ?? 'not set',
+    change: 'm2b config set cockpit.folder <folder>',
+  })
+  return [...settingsCatalog(), folder]
+}
+
+test('below the Cockpit folder this folder offers the session\'s own folder; a press sets cockpit.folder with m2b config set after the undo window, as a session\'s call, and undo writes nothing', async ($, on) => {
+  // Covers: B415
+  on('session.cwd', () => ({ value: `${SESSION_FOLDER}/` }))
+  const { fake } = world(withCockpitFolder(null))
+  const { clock } = await start($, on, fake)
+  const ui = await openView($, clock)
+
+  expect((await settingLines(ui, COCKPIT_FOLDER_AT))?.slice(-2)).toEqual(['change: m2b config set cockpit.folder <folder>', '[this folder] ~/Cockpit'])
+  await ui.press({ key: THIS_FOLDER })
+  expect(await settingLines(ui, COCKPIT_FOLDER_AT)).toContain(`[undo] changing to ${SESSION_FOLDER}`)
+  expect(await viewButtons(ui)).not.toContain(THIS_FOLDER)
+  await ui.press({ key: SETTINGS_UNDO })
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.configSets).toEqual([])
+
+  await ui.press({ key: THIS_FOLDER })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.configSets).toEqual([{ args: ['--', 'cockpit.folder', SESSION_FOLDER], env: INSIDE_A_SESSION }])
+  await ui.unmount()
+})
+
+test('this folder stands only below the Cockpit folder, and not where it is that folder already or the session names none', async ($, on) => {
+  // Covers: B415
+  let cwd = SESSION_FOLDER
+  on('session.cwd', () => ({ value: cwd }))
+  const { fake, settings } = world(withCockpitFolder(SESSION_FOLDER))
+  const { clock } = await start($, on, fake)
+
+  let ui = await openView($, clock)
+  expect(await viewButtons(ui)).not.toContain(THIS_FOLDER)
+  await ui.unmount()
+
+  settings.entries = withCockpitFolder(null)
+  // Not absolute: no folder this session can name.
+  cwd = 'not a folder'
+  ui = await openView($, clock)
+  expect(await viewButtons(ui)).not.toContain(THIS_FOLDER)
+  await ui.unmount()
+
+  cwd = SESSION_FOLDER
+  ui = await openView($, clock)
+  expect((await viewButtons(ui)).filter(key => key === THIS_FOLDER)).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('a Cockpit folder the core refuses says why below the setting, and this folder stays', async ($, on) => {
+  // Covers: B415
+  on('session.cwd', () => ({ value: SESSION_FOLDER }))
+  const { fake } = world(withCockpitFolder(null))
+  fake.configSetFails = 'the machine config is not writable'
+  const { clock } = await start($, on, fake)
+  const ui = await openView($, clock)
+
+  await ui.press({ key: THIS_FOLDER })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(await refusals(ui)).toEqual(['not changed: the machine config is not writable'])
+  expect(await viewButtons(ui)).toContain(THIS_FOLDER)
   await ui.unmount()
 })

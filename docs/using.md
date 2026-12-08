@@ -87,12 +87,14 @@ silent where the command holds a word you named to keep it quiet (`--quick`). Sa
 lesson" in a session and Claude Code asks you before it is kept; the next curation run files it. A lesson can ask you before every call
 instead.
 
-`m2b status` and the overview's part "m2b" say how each lesson does since you kept it: how often you corrected Claude on it
-again, which the curation run counts where it reads your sessions, and for a lesson about a command
-how often it fired on this machine and in how many Bash calls. A lesson you corrected again is
-named `not working`, and below it stand the words you typed each time it was counted, so you can
-see whether each correction is about this lesson; whether you word it anew, have it ask instead of
-remind, or drop it is yours.
+`m2b status` and the view of the lessons in the pane (`show` beside the line of the lessons in the
+overview's part "m2b") say how each lesson does since you kept it: how often you corrected Claude
+on it again and when last, which the curation run counts where it reads your sessions, and for a
+lesson about a command how often it fired on this machine and in how many Bash calls. A lesson you
+corrected within 14 days or at least twice is marked, and below it stand the words you typed each
+time it was counted, so you can see whether each correction is about this lesson. `rewrite` puts a
+request in your prompt to word it anew with you, kept with `replaces` on your yes; `drop` asks the
+next curation run to remove it.
 
 A lesson about a command that did not fire for 30 days becomes a question in your task list, as a
 current item that went quiet does: `Still needed? <the lesson>`. Tick it, and the lesson stays and
