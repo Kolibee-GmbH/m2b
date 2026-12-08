@@ -5,6 +5,66 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.20.0] - 2026-12-08
+
+### Added
+
+- The radar keeps itself true: `m2b radar sweep --run` starts one sweep with `claude -p` from a
+  folder of m2b's own, with none of your settings, six built-in tools and only the tools each source
+  names on its line `Tools:` in `radar/sources.md`. A line that names a tool that sends, drafts or
+  changes anything is refused, and the sweep's own writing commands are locked. `--chain` runs
+  sweeps until every source is read to its moment (at most 6 runs or 15 minutes), `--detach` starts
+  that in the background, and `radar.sweep` `daily` starts it at a session start once the last one
+  is more than 8 hours old. A run that ended well removes its transcript, which holds the mails and
+  chats it read (`radar.keep_sweep_transcripts` keeps them)
+  ([docs/radar.md](docs/radar.md), [#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- What a sweep could not file waits for your yes: words that stood only in Claude's answer, an entry
+  past the limit, an item the sweep was unsure of. `m2b radar pending keep|drop` answers it, and so
+  does the tab under `A sweep asks you`. One with what looks like a credential near it keeps only
+  where and when, and can only be dropped ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- Each source shows the time it was read to, what is left and each window a reading could not read,
+  in `m2b radar` and in the tab. A source marked `Off: yes`, or turned off in the pane's settings
+  under `Radar sources`, is kept and not read; `radar.sessions` turns the waiting sessions off. A
+  source never read is read 30 days back ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- Go to the Cockpit: `m2b config set cockpit.folder ~/Cockpit` names the folder you manage your day
+  from. Inside herdr, `go` at the top of the tab and the new command `/cockpit` (from any session,
+  also while Claude works) focus the Claude Code session there, or make a workspace `Cockpit` and
+  start Claude in it, never two; where Claude asks whether to trust the folder or waits for an
+  answer, it says so. `/cockpit` is left to a command of yours or another plugin's of that name
+  ([docs/cockpit.md](docs/cockpit.md), [#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- In the Cockpit folder the tab `Cockpit` is the view the pane starts in: `/m2b-pane`, `open` in the
+  band and Escape lead to it, and it begins with the field `note`, `m2b asks you` (m2b's own
+  questions with their buttons) and `A sweep asks you`. The tab `Overview` is still there
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- `m2b status` shows the last 14 days of the Cockpit's use, counted on this machine only and sent
+  nowhere: each time you turn to the tab, each jump with how it went, each run of a sweep
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+
+### Changed
+
+- The tab `Radar` is now the tab `Cockpit` (key `c`). It opens on the day: events, tasks due and
+  follow-ups due, then the sources with `sweep`, what a sweep asks you and the three lists. It draws
+  the last answer at once, `as of` its time, until its own read comes, and follows a sweep while it
+  runs. Pull requests nobody touched for 30 days are one line
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- `How the radar fills` names `daily` and, in herdr, the Cockpit folder as steps too, and
+  `set up sources` asks for the list from the connectors the session has
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- The Overview's first part is called `m2b asks you` (it was `Waits for you`), and below m2b's
+  questions one line says what others wait for, such as
+  `Others: 2 wait on you, 1 promise due, 1 found by a sweep`: counts, never names, with `Cockpit`.
+  `m2b band --json` counts them from the store's radar files alone, without network
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+- A commitment with no other person, something you will do yourself, is a capture, not a promise
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+
+### Fixed
+
+- A read that fails for a moment keeps what was read: where `gh` failed, the waiting sessions could
+  not be checked or the task list or calendar failed, the tab shows that part as it was read last,
+  with `shown as read at` and the time beside why it could not be read now
+  ([#85](https://github.com/Kolibee-GmbH/m2b/pull/85)).
+
 ## [0.19.0] - 2026-12-06
 
 ### Added
