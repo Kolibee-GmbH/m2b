@@ -1,7 +1,7 @@
 import type { EngineEventOf, EngineInterface, EngineResultOf, ToolSpec } from 'claude-code'
 
 import { CAPTURED_BUT_TASK_UNCONFIRMED, notices, parseCapture } from './capture'
-import { machineConfigPath, runM2b } from './m2b'
+import { m2bHome, machineConfigPath, runM2b } from './m2b'
 import { plainLine, withoutHidden } from './plain-text'
 
 /*
@@ -245,6 +245,7 @@ export const RADAR_TOOL: ToolSpec = {
       evidence: { type: 'string', description: 'For a close: the words that show it, copied as they stand.' },
       source: { type: 'string', description: 'In a sweep: the source the words were read in, as m2b radar sources names it.' },
       at: { type: 'string', description: 'With source: when the words were written there, YYYY-MM-DDTHH:MM:SS with its offset.' },
+      unsure: { type: 'boolean', description: "In a sweep only: true where you are unsure it is an entry; it waits for the owner's yes." },
     },
     required: ['action'],
     additionalProperties: false,
@@ -555,27 +556,95 @@ export async function isHandingInOn($: EngineInterface): Promise<boolean> {
   return isMachineSwitchOn($, 'sessions', 'propose')
 }
 
+/** Whether `radar.sweep` in the machine config is `daily`, a sweep at a session start once a day; anything else is off. */
+export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
+  return (await machineValue($, 'radar', 'sweep')) === 'daily'
+}
+
+/**
+ * Where the owner's Cockpit is, and whether this session can jump there: `folder` is `cockpit.folder`
+ * of the machine config as the core resolves it (`~` the machine's home, no slash at the end), with
+ * `shown`, the same with the person's home written `~`; null where none is set, or one the core
+ * refuses (neither absolute nor under `~`). `isInHerdr`: herdr named this session's pane
+ * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump.
+ */
+export type CockpitPlace = { folder: { path: string; shown: string } | null; isInHerdr: boolean }
+
+export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
+  const [written, machineHome, personsHome, pane] = await Promise.all([
+    machineValue($, 'cockpit', 'folder'),
+    m2bHome($),
+    $.env.get('HOME').catch(() => undefined),
+    $.env.get('HERDR_PANE_ID').catch(() => undefined),
+  ])
+  const path = typeof written === 'string' ? resolvedFolder(written, machineHome) : null
+  const home = personsHome?.replace(/\/+$/, '')
+  const shown = path === null || !home ? path : path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return { folder: path === null || shown === null ? null : { path, shown }, isInHerdr: typeof pane === 'string' && pane !== '' }
+}
+
+/**
+ * A folder as the core reads the machine config's, a Python `Path`: `~` is `home`, `~/<rest>` is
+ * `<rest>` under it (an absolute rest stands for itself, as `Path` joins it), else absolute or none;
+ * `//` and `/./` fold to one slash, and none stands at the end.
+ */
+function resolvedFolder(written: string, home: string | undefined): string | null {
+  const rest = written.startsWith('~/') ? written.slice(2) : null
+  const expanded =
+    written === '~' ? (home ?? null) : rest === null ? written : rest.startsWith('/') ? rest : home === undefined ? null : `${home}/${rest}`
+  return expanded === null || !expanded.startsWith('/') ? null : foldedFolder(expanded)
+}
+
+/** An absolute folder as a Python `Path` writes it: `//` and `/./` folded to one slash, none at the end. */
+export function foldedFolder(path: string): string {
+  return (
+    `${path}/`
+      .replace(/\/(\.\/)+/g, '/')
+      .replace(/\/{2,}/g, '/')
+      .replace(/\/+$/, '') || '/'
+  )
+}
+
 /**
  * Whether a switch of the machine config is `true` and nothing else. A config that is missing,
  * cannot be read or is no JSON object counts as off, as the core reads it.
  */
 async function isMachineSwitchOn($: EngineInterface, section: string, key: string): Promise<boolean> {
+  return (await machineValue($, section, key)) === true
+}
+
+/** A value of the machine config; undefined where the config is missing, cannot be read or holds none there. */
+async function machineValue($: EngineInterface, section: string, key: string): Promise<unknown> {
   try {
     const path = await machineConfigPath($)
     if (path === undefined) {
-      return false
+      return undefined
     }
     const config: unknown = JSON.parse(await $.fs.read(path))
     const settings = isObject(config) ? config[section] : undefined
-    return isObject(settings) && settings[key] === true
+    return isObject(settings) ? settings[key] : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 
 /** Whether the owner turned `radar.add` on for this machine: `true` and nothing else, as for handing in. */
 export async function isRadarAddOn($: EngineInterface): Promise<boolean> {
   return isMachineSwitchOn($, 'radar', 'add')
+}
+
+/**
+ * Whether this session is a sweep run m2b started, which is given the radar tool whatever `radar.add`
+ * says: filling the radar is what it is for. Claude Code's environment is set when it starts, so no
+ * session can give itself this; `m2b radar from-session` checks besides that the session worked only
+ * in m2b's own folder for sweeps.
+ */
+export async function isRadarSweepRun($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.env.get('M2B_RADAR_SWEEP_RUN')) === '1'
+  } catch {
+    return false
+  }
 }
 
 export const NOT_HANDED_IN = 'nothing handed in'
@@ -650,6 +719,7 @@ const RADAR_FIELDS = [
   'evidence',
   'source',
   'at',
+  'unsure',
 ] as const
 // What the command is told of where the call comes from: not a session's shell, whatever the mod
 // inherited. The yes in a call is the person's: Claude Code asked them before the call ran.

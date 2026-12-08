@@ -813,7 +813,7 @@ test('a list that cannot be read again after a change stays as it was read, with
   expect(await viewButtons(ui)).toEqual(BUTTONS)
   expect((await shownParts(ui)).map(part => part.key)).toEqual(['shows', 'reads', 'curation', 'about'])
   // The tabs above it lead on.
-  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Overview', 'Proposals', 'Review', 'Tasks', 'Radar', 'Facts', 'Settings'])
+  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Overview', 'Proposals', 'Review', 'Tasks', 'Cockpit', 'Facts', 'Settings'])
   // Read again, the trouble is over and the view shows what is true.
   settings.listFails = null
   await typed($, 'm2b-settings')
@@ -1805,4 +1805,33 @@ test('each button hands its action what it names: a value the place of its setti
     ])
   }
   forgetSettingsUnless(null)
+})
+
+test('the group Radar sources holds the pull requests and each source of the list with on and off; a press turns the source off as a session\'s call', async ($, on) => {
+  // Covers: B375
+  const { fake, settings } = world()
+  settings.groups?.splice(2, 0, { name: 'radar-sources', title: 'Radar sources', folded: false })
+  const inList = { file: 'radar/sources.md', scope: 'store', default: true, changed_by: 'command' }
+  settings.entries.push(
+    fakeSetting('radar.github', 'Pull requests in the radar', 'radar-sources', 1, onOff('radar.github', true)),
+    fakeSetting('radar.sources.mail', 'Mail', 'radar-sources', 2, { ...onOff('radar.sources.mail', true), ...inList, does: 'A sweep reads it.' }),
+    fakeSetting('radar.sources.chat', 'Chat', 'radar-sources', 3, { ...onOff('radar.sources.chat', false), ...inList, does: 'A sweep reads it.' }),
+  )
+  const [github, mail, chat] = [settings.entries.length - 3, settings.entries.length - 2, settings.entries.length - 1]
+  const { clock } = await start($, on, fake)
+  const ui = await openView($, clock)
+
+  expect((await shownParts(ui)).map(part => part.title)).toEqual(['What m2b shows', 'What m2b reads', 'Radar sources', 'Curation', 'About this setup'])
+  expect(await settingLines(ui, mail)).toEqual(['Mail', 'A sweep reads it.', '● on [off]'])
+  expect(await valuesLine(ui, chat)).toBe('[on] ● off')
+  expect(await valuesLine(ui, github)).toBe('● on [off]')
+
+  await ui.press({ key: `set:${mail}:1` })
+  await clock.advance(5_001)
+  await clock.advance(1)
+
+  expect(fake.calls.filter(call => call[0] === 'settings' && call[1] === 'set')).toEqual([['settings', 'set', '--', 'radar.sources.mail', 'false']])
+  expect(settings.changedWith).toEqual([INSIDE_A_SESSION])
+  expect(await valuesLine(ui, mail)).toBe('[on] ● off')
+  await ui.unmount()
 })

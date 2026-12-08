@@ -46,7 +46,9 @@ What m2b adds to Claude Code's own memory, the notes Claude keeps for itself for
 - tasks from the same sentence: "remind me to call the plumber on Friday" lands in your task list;
 - facts that end on a known day, rewritten once the day has passed;
 - a radar of what you promised, what waits on you and what you wait on, each entry with the words
-  it stands on, closed with what became of it ([The radar](docs/radar.md)).
+  it stands on, closed with what became of it, kept true by a sweep of the mail and chat you set up
+  as its sources, fenced and only reading, which you start with a press or turn on for once a day
+  ([The radar](docs/radar.md)).
 
 m2b keeps what you know about people, agreements and your own life. It is no linked knowledge
 base: the only links lead from a fact to the notes and documents it rests on, and from a note to
@@ -189,7 +191,7 @@ the model's step, m2b is plain code: standard library Python, no database.
 
 ## The band
 
-![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "Waits for you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](docs/images/review.png)
+![The pane after /m2b-review, under the tab Review: the part "Last curation run" reads "succeeded" with its time, then the fact about Sam with the old day struck through in red and the new one in green, and where the facts from before the run lie; the part "m2b asks you" begins below it. Under the pane the band is one row, "m2b 5 wait for you" with the button "open", and one task due today and one overdue below it](docs/images/review.png)
 
 The band says in one row how many things wait for an answer from you, and its one button,
 `open`, shows the m2b pane. There you answer them: a "Still current?" question for a
@@ -219,9 +221,14 @@ note without a model turn, with the day of its task, then what waits for you, wh
 due today, what m2b gave this session and how m2b itself stands, with the button `curate now`
 on the machine that curates, which starts a curation run in the background. A row of tabs above
 every view leads to the others: `Proposals`, `Review`, `Tasks` with every open task of yours and
-a mark `○` to tick one, `Radar` with what you promised, what waits on you and what you wait on,
+a mark `○` to tick one, `Cockpit` with your day, what you promised, what waits on you and what
+you wait on, what a sweep found and waits for your yes, and how far each source was read, and
+`go` to the Claude Code session in the folder you manage your day from (`cockpit.folder`), which
+needs herdr and which `/cockpit` reaches from any session; in that folder the pane starts on the
+Cockpit, with the field `note` and what m2b and a sweep ask you at its top, and everywhere else the
+overview counts in one line what others wait for ([The Cockpit](docs/cockpit.md)),
 `Facts` with what every session starts with and every topic, and `Settings`; each tab has its
-first letter as its key, `Radar` its `a`. In `Facts`, a field `search` searches the
+first letter as its key. In `Facts`, a field `search` searches the
 store, a press on a fact shows its file with the notes and documents it rests on,
 a press on one of those shows it, a current item leads to the note it rests on, and `open the file` a PDF or a picture in the
 system's viewer. A fact's file has `correct`, for how the fact should read, and `edit`, for a
@@ -233,13 +240,18 @@ pane sits beside the conversation, where it opens by itself in a wide terminal, 
 with its values to press
 ([This session, what waits and today, in the pane](docs/band.md#this-session-what-waits-and-today-in-the-pane)).
 
-![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Radar, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "Waits for you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](docs/images/pane.png)
+![A Claude Code session in the fullscreen layout after /m2b-pane: the m2b pane sits beside the chat, under the tabs Overview, Proposals 3, Review, Tasks, Cockpit, Facts and Settings. Below them stands the field "note" with "what to keep" in it and the day of a task for the note, "no day" marked, then today, tomorrow and in a week. The part "m2b asks you", framed in the warning color, counts 5: 3 proposals from your sessions, in the tab Proposals; a "Still current?" question with keep and drop; the review of the last curation run with ok and "1 fact changed: Sam". The part "Today" names one task due today and one overdue, and the part "This session" begins below it. Left of the pane the band above the prompt is one row, "m2b 5 wait for you" with the button "open", and the two tasks below it](docs/images/pane.png)
 
-![A Claude Code session in the fullscreen layout with the m2b pane beside the chat, under the tabs Overview, Proposals, Review, Tasks, Radar, Facts and Settings and an eighth tab, "dana", which reads the file again. The part "Dana" has the buttons correct and edit under its title and holds the fact file's lines: my sister, birthday on 3 March, would love a good fountain pen, treasurer of the harbour rowing club, its fee 240 a year, due 31 January. The part "What it rests on" lists two entries, each a row you press, ending in ›: a note of 2026-10-12, "Dana's birthday is on 3 March. She would love a good fountain pen.", and a document of 2026-11-09, harbour-rowing-club-handbook.pdf, "p. 1: the harbour rowing club, handbook 2026". Left of the pane the band above the prompt is one row, "m2b 1 waits for you" with the button "open", and one task due today and one overdue below it](docs/images/fact.png)
+![A Claude Code session in the fullscreen layout with the m2b pane beside the chat, under the tabs Overview, Proposals, Review, Tasks, Cockpit, Facts and Settings and an eighth tab, "dana", which reads the file again. The part "Dana" has the buttons correct and edit under its title and holds the fact file's lines: my sister, birthday on 3 March, would love a good fountain pen, treasurer of the harbour rowing club, its fee 240 a year, due 31 January. The part "What it rests on" lists two entries, each a row you press, ending in ›: a note of 2026-10-12, "Dana's birthday is on 3 March. She would love a good fountain pen.", and a document of 2026-11-09, harbour-rowing-club-handbook.pdf, "p. 1: the harbour rowing club, handbook 2026". Left of the pane the band above the prompt is one row, "m2b 1 waits for you" with the button "open", and one task due today and one overdue below it](docs/images/fact.png)
 
 <sub>A fact's file, one press below the tab `Facts`: its lines, and the note and the document it
 rests on, each a row you press, and `correct` and `edit` under the title. All names and notes
 are invented.</sub>
+
+![A Claude Code session in the fullscreen layout after /m2b-pane and the key c: the m2b pane sits beside the chat on the tab Cockpit. The part "Your Cockpit" names the demo machine's Cockpit folder and says the jump to it needs herdr. The part "How the radar fills" marks two steps as set, sessions add to the radar and a sweep reads the 1 source radar/sources.md names, and offers the button daily. The part "Today" names a task overdue, a task due today and a follow-up due today: Sam, the invoice for the marine plywood. The part "Sources" says Mail (home) was read until two hours earlier, with the button sweep. Below it the three lists, each entry with close: You promised, Dana: send Dana the photos of the shed, due in two days; Waits on you, Kim Lee: look over the rowing club's budget draft; You wait on, Sam: the invoice for the marine plywood. Last, "Not read" names sessions and github as turned off](docs/images/cockpit.png)
+
+<sub>The tab `Cockpit` outside herdr: the folder you manage your day from, how the radar fills,
+the day, how far each source was read and the three lists. All names and entries are invented.</sub>
 
 **Proposals from your sessions.** A curation run can also read what you typed and pasted in Claude
 Code and propose what you said in passing, without "remember this", each proposal with the words
@@ -406,6 +418,7 @@ and settings can still change before 1.0, and the [changelog](CHANGELOG.md) says
 | [The curation run](docs/curation.md) | its steps, taking a run back, pausing, a schedule, reading your sessions |
 | [The band](docs/band.md) | its row, the pane, its commands and the tools of the model: note, search and, where you turn it on, handing in a proposal |
 | [The radar](docs/radar.md) | what you promised, what waits on you and what you wait on: how it gets there, its sources, closing an entry |
+| [The Cockpit](docs/cockpit.md) | the tab with your day and your radar, `go` and `/cockpit` to the session you manage your day from, and what m2b counts of it |
 | [Commands](docs/commands.md) | every command, and what to say instead of typing most |
 | [Configuration](docs/configuration.md) | the three files m2b keeps its settings in, and every key |
 | [Store format](docs/store-format.md) | the folder, the file names and the frontmatter |

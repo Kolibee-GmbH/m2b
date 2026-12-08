@@ -8,13 +8,15 @@ recording and replaying follows the live check of prismantis (MIT). A shot with 
 real model turn on the user's Claude login; a shot that types a command of the band, which opens
 its pane at once, is none.
 
-Two demo stores stand behind the shots. The everyday one holds memory, tasks and two notes waiting.
+Three demo stores stand behind the shots. The everyday one holds memory, tasks and two notes waiting.
 The other is the first after a curation run that changed a fact and left proposals from the
 person's sessions waiting; a scripted model plays that run, the stub the end-to-end scenarios use,
 over invented sessions in a Claude Code folder of the demo's own, so the user's sessions are never
 read and its pictures show the same fact and proposals on every recording, under the day's
 dates. That store also holds one topic, a customer the demo project's folder names, so a session
-there is given its facts.
+there is given its facts. The third is the everyday one with a radar: three entries a sweep of an
+invented mail source found, that source read two hours ago, and a Cockpit folder; the radar reads
+neither the user's pull requests nor their waiting sessions.
 
 The demo machine lives under ``/tmp/sb-test-m2b-demo``, its owner is the invented Alex, and its
 machine id is invented too. Claude Code itself still keeps its own records of these sessions in the
@@ -66,6 +68,7 @@ TAB = "\t"
 
 EVERYDAY = "everyday"
 AFTER_A_RUN = "after-a-run"
+WITH_A_RADAR = "with-a-radar"
 WEEKDAY = "{weekday}"
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 REMINDER_DAYS_AHEAD = 3
@@ -100,7 +103,8 @@ class Shot:
 # so recording one alone leaves the pictures before it as they are. The last asks nothing: it shows
 # the band at the end of the hint line below the prompt, in a terminal wide enough for every count.
 # Before it, the way from a fact to its file: the pane beside the chat, the letter of the tab
-# `Facts`, then three Tabs from that tab, past `Settings` and the field `search`, to the first fact's row.
+# `Facts`, then three Tabs from that tab, past `Settings` and the field `search`, to the first fact's row;
+# and the tab `Cockpit`, its letter pressed once the pane opened on its overview.
 SHOTS = (
     Shot("session-start", 34, 30, "When does Sam bring the plywood, and where is the spare key for the shed?", True),
     Shot(
@@ -126,6 +130,7 @@ SHOTS = (
         True,
         keys=(("f", 4), (TAB * 3, 1), (ENTER, 5)),
     ),
+    Shot("cockpit", 54, 6, "/m2b-pane", True, WITH_A_RADAR, WIDE, True, keys=(("c", 8),)),
     Shot("band-below", 12, 6, "", True, EVERYDAY, WIDE, settings=(("band.place", "below"),)),
 )
 
@@ -286,6 +291,38 @@ CSV export from their ticket system.
 
 - [[20261026T093000Z-claude-5a1f.md]]
 """
+# The radar of the third store: one source as a person writes it in radar/sources.md, by its name as
+# `m2b radar sources` derives it, and (kind, who, what, the words, the days from the recording back to
+# when they were written, a due day or a day to follow up as days from the recording). The promise is
+# due in two days and the wait is followed up today, so the tab's day names it.
+RADAR_SOURCES = """# Sources
+
+## Mail (home)
+
+Read the folder mail/ with Read and Glob; what you sent is under mail/sent/.
+Noise: newsletters, receipts.
+"""
+RADAR_SOURCE = "mail-home"
+RADAR_ENTRIES = (
+    ("promise", "Dana", "Send Dana the photos of the shed", "I'll send you the photos of the shed this week", 1, 2),
+    (
+        "ask",
+        "Kim Lee",
+        "Look over the rowing club's budget draft",
+        "Could you look over the budget draft before Thursday's meeting?",
+        1,
+        None,
+    ),
+    (
+        "wait",
+        "Sam",
+        "The invoice for the marine plywood",
+        "I'll send you the invoice for the plywood",
+        3,
+        0,
+    ),
+)
+RADAR_READ_HOURS_AGO = 2
 MODEL_STUB = REPO_ROOT / "tests" / "unit" / "fakes" / "fake_claude.py"
 
 
@@ -350,9 +387,35 @@ def build_demo_after_a_run(environ: Mapping[str, str]) -> None:
     _make_demo_project(environ)
 
 
+def build_demo_with_a_radar(environ: Mapping[str, str]) -> None:
+    """The everyday demo machine with a radar: entries a sweep of one invented source found, that
+    source read a while ago, entries added by sessions turned on, and a Cockpit folder. Pull requests
+    and waiting sessions are off, as they would name the user's own; the daily sweep stays off, so no
+    session start begins one."""
+    build_demo(environ)
+    store = DEMO / "notes"
+    _write(store / "radar" / "sources.md", RADAR_SOURCES)
+    now = datetime.datetime.now().astimezone().replace(second=0, microsecond=0)
+    for kind, who, text, quote, days_ago, days_ahead in RADAR_ENTRIES:
+        written = (now - datetime.timedelta(days=days_ago)).isoformat()
+        entry = ["--kind", kind, "--who", who, "--text", text, "--quote", quote, "--source", RADAR_SOURCE]
+        if days_ahead is not None:
+            day = (now.date() + datetime.timedelta(days=days_ahead)).isoformat()
+            entry += ["--due" if kind == "promise" else "--follow-up", day]
+        _m2b(environ, "radar", "add", *entry, "--at", written)
+    read = (now - datetime.timedelta(hours=RADAR_READ_HOURS_AGO)).isoformat()
+    _m2b(environ, "radar", "checked", RADAR_SOURCE, "--until", read, "--outgoing-until", read, "--more", "0")
+    for key, value in (("radar.add", "true"), ("radar.github", "false"), ("radar.sessions", "false")):
+        _m2b(environ, "settings", "set", key, value)
+    cockpit = DEMO / "home" / "Cockpit"
+    cockpit.mkdir(parents=True, exist_ok=True)
+    _m2b(environ, "config", "set", "cockpit.folder", str(cockpit))
+
+
 STORES: Mapping[str, Callable[[Mapping[str, str]], None]] = {
     EVERYDAY: build_demo,
     AFTER_A_RUN: build_demo_after_a_run,
+    WITH_A_RADAR: build_demo_with_a_radar,
 }
 
 

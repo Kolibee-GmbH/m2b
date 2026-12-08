@@ -3,6 +3,7 @@ import type { CommandSpec, EngineInterface, ResolveInput } from 'claude-code'
 import type {
   BandDueTask,
   BandHealth,
+  BandOthers,
   BandPress,
   BandProposals,
   BandSession,
@@ -97,6 +98,7 @@ const PRINTED = new Map([
 export const FOLDER_PRESS = 'distillate:folder'
 /** The key of `undo` on the folder's row, drawn only while that press waits. */
 export const UNDO_FOLDER = 'undo:folder'
+export const OTHERS_COCKPIT = 'others:cockpit'
 /**
  * Everything the overview draws from. `notes` are the notes this session wrote through the mod.
  * `rowNotice` is what m2b said to the last press on a candidate, a question or the review that
@@ -119,6 +121,8 @@ export type SessionModel = {
   curatingMachine: string | null
   versionLine: string | null
   lessonWords: ReadonlyMap<string, LessonWords>
+  /** What others wait for, as counts, from the band's answer; null where it held none. */
+  others: OthersCount | null
   /** The day chosen below the field `note`. */
   noteDay: NoteDay
   nowMs: number
@@ -129,8 +133,28 @@ export type SessionModel = {
  * that topic's lines; m2b off or on for a folder, with its undo; a curation run now, with its
  * undo; and the field `note` above the parts, with its undo and its day.
  */
+/** The radar's counts in the band's answer: what others wait for, never who. */
+export type OthersCount = BandOthers
+
+/** The Overview's line of what others wait for, null where nothing does. */
+export function othersLine(others: OthersCount | null): string | null {
+  if (others === null) {
+    return null
+  }
+  const counted = (count: number, one: string, many: string) => (count === 0 ? null : `${count} ${count === 1 ? one : many}`)
+  const said = [
+    counted(others.asks, 'waits on you', 'wait on you'),
+    counted(others.promisesDue, 'promise due', 'promises due'),
+    counted(others.followUpsDue, 'follow-up due', 'follow-ups due'),
+    counted(others.pending, 'found by a sweep', 'found by a sweep'),
+  ].filter(present)
+  return said.length === 0 ? null : `Others: ${said.join(', ')}`
+}
+
 export type SessionActions = RowActions &
   CurateActions & {
+    /** Turns the pane to the tab `Cockpit`, as its tab does. */
+    showCockpit: () => void
     showTopic: (name: string) => Promise<void>
     switchFolder: (change: FolderSwitch, folder: string) => Promise<void>
     undoFolder: () => Promise<void>
@@ -322,7 +346,7 @@ function lessonLines(model: SessionModel): { title: Line; standing: Line; correc
  * said nothing to a press there, which stands in "Waits for you" where it was pressed.
  */
 function isQuiet(model: SessionModel): boolean {
-  return waitsNothing(model) && model.rowNotice === null && hasToday(model.snapshot) && noDueLine(model.snapshot) === NOTHING_DUE
+  return waitsNothing(model) && othersLine(model.others) === null && model.rowNotice === null && hasToday(model.snapshot) && noDueLine(model.snapshot) === NOTHING_DUE
 }
 
 function present<T>(value: T | null | false): value is T {
@@ -343,6 +367,7 @@ export function sessionLines(model: SessionModel): string[] {
     ...(snapshot?.candidates ?? []).map(candidate => plainLine(candidate.title)),
     ...(snapshot?.review ? [`${[REVIEW, changesSummary(snapshot.review)].filter(present).join(', ')}: /m2b-review`] : []),
     ...(waitsNothing(model) ? [NOTHING_WAITS] : []),
+    ...[othersLine(model.others)].filter(present),
   ]
   const instead = hasToday(snapshot) ? noDueLine(snapshot) : null
   const today = !hasToday(snapshot) ? null : instead === null ? dueFirst(snapshot.due ?? []).map(dueLine) : [instead]
@@ -446,6 +471,13 @@ function waitsPart($: EngineInterface, e: ResolveInput, model: SessionModel, act
     review !== null && reviewRow($, e, review, presses[review.id], actions),
     review !== null && said(ui, WHOLE_REVIEW, 'quiet'),
     waitsNothing(model) && said(ui, NOTHING_WAITS, 'quiet'),
+    // What others wait for, counts without a name: the tab Cockpit shows who.
+    othersLine(model.others) !== null &&
+      row(ui, {
+        key: 'row:others',
+        text: othersLine(model.others) ?? '',
+        buttons: [{ key: OTHERS_COCKPIT, label: 'Cockpit', kind: 'default', onPress: () => actions.showCockpit() }],
+      }),
   ])
 }
 
@@ -585,6 +617,20 @@ function healthPart($: EngineInterface, e: ResolveInput, model: SessionModel, ac
     ]),
   ].filter(present)
   return body.length === 0 ? null : part(ui, { key: 'm2b', title: M2B_ITSELF, waits: false, columns }, body)
+}
+
+/**
+ * The field `note` and what m2b asks the owner, as the Overview draws them: the top of the tab
+ * `Cockpit` in the Cockpit folder, so the session the day is managed from answers everything there.
+ */
+export function asksPart($: EngineInterface, e: ResolveInput, model: SessionModel, actions: SessionActions, columns: number) {
+  const { Box } = $.ui.resolve(e)
+  return (
+    <Box key="asks" flexDirection="column">
+      {noteField($, e, model.noteDay, model.presses[NOTE_PRESS], actions.note, columns)}
+      {waitsPart($, e, { ...model, others: null }, actions, columns)}
+    </Box>
+  )
 }
 
 /** The overview's drawing. `columns` is the width of the pane's body: docked beside the chat it can be 24. */

@@ -19,12 +19,14 @@ import type {
   EditCopy,
   FolderSwitch,
   PaneView,
+  RadarPending,
 } from '../types'
 import { bandLine, bandRow, belowPrompt, hintRow, standsBelow, topicsGiven } from './band'
 import type { BandModel } from './band'
 import { tabRow } from './look'
 import { launcherPath, m2bHome, machineConfigPath, runM2b } from './m2b'
 import { timeOrDay } from './moment'
+import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, isCockpitNameFree } from './cockpit'
 import { NOTE_COMMAND, note, writeNote } from './note'
 import {
   NOTE_FIELD,
@@ -71,7 +73,7 @@ import {
   searchSummary,
   showPane,
 } from './pane'
-import { CLOSED_BY_HAND, closeAnswer, docksFor, staysBesideChat } from './pane-seat'
+import { CLOSED_BY_HAND, closeAnswer, docksFor, startsHere, staysBesideChat } from './pane-seat'
 import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, paneTabs } from './pane-tabs'
 import type { TabId } from './pane-tabs'
 import { plainLine, wholePath } from './plain-text'
@@ -95,9 +97,10 @@ import {
   SESSION_PLACED,
   glancePane,
   sessionLines,
+  asksPart,
   sessionPane,
 } from './session-view'
-import type { SessionActions, SessionModel } from './session-view'
+import type { OthersCount, SessionActions, SessionModel } from './session-view'
 import {
   KEEP_ALL,
   PROPOSALS_COMMAND,
@@ -199,8 +202,11 @@ import {
   heldRadar,
   isOpenOn,
   noteDoing as noteRadarDoing,
+  notePendingRefusal,
   noteRadarTool,
   noteRefusal as noteRadarRefusal,
+  pendingKey,
+  pendingLine,
   noteSourcesAsked,
   noteTurnOnRefusal,
   openClosing,
@@ -213,8 +219,22 @@ import {
   sourcesAsked,
   takeOutcome,
   TURN_ON_KEY,
+  MACHINE_PRESS_KEYS,
+  SWEEP_DAILY_KEY,
+  noteSweepRefusal,
+  beginRead,
+  failedOver,
+  isRadarOpen,
+  isSweeping,
+  noteSweepStarted,
+  noteSweepStartRefusal,
+  readKeptRadar,
+  SWEEP_KEY,
+  TAB_PRESS_KEYS,
+  beginGo,
+  noteGone,
 } from './radar-tab'
-import type { RadarActions, RadarRow, SourcesAsked } from './radar-tab'
+import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -233,7 +253,10 @@ import {
   RADAR_TOOL_NAME,
   ONLY_THE_MAIN_CONVERSATION_ADDS,
   NOT_DONE_ON_THE_RADAR,
+  cockpitPlace,
+  foldedFolder,
   isRadarAddOn,
+  isRadarSweepRun,
   radarTool,
   radarVerdictFor,
   SEARCH_TOOL,
@@ -251,6 +274,7 @@ const snapshotAtom = atom({ plugin: 'm2b', key: 'bandSnapshot' } as const, null)
 const noticeAtom = atom({ plugin: 'm2b', key: 'bandNotice' } as const, null)
 const rowNoticeAtom = atom({ plugin: 'm2b', key: 'rowNotice' } as const, null)
 const healthAtom = atom({ plugin: 'm2b', key: 'bandHealth' } as const, null)
+const othersAtom = atom({ plugin: 'm2b', key: 'bandOthers' } as const, null)
 const pressesAtom = atom({ plugin: 'm2b', key: 'bandPresses' } as const, {})
 const versionNoticeAtom = atom({ plugin: 'm2b', key: 'bandVersionNotice' } as const, null)
 const runAtom = atom({ plugin: 'm2b', key: 'bandRun' } as const, null)
@@ -327,6 +351,8 @@ type BandView = {
   health?: BandHealth
   /** The machine that curates the store; absent or null where the answer names none. */
   curatingMachine?: string | null
+  /** What others wait for, as counts; null where the core could not count them, absent where it gave none. */
+  others?: OthersCount | null
 }
 
 // The machine that curates the store, from the last answer. A setting's value: it is drawn, and
@@ -376,7 +402,31 @@ async function loadView($: EngineInterface, answer: readonly string[] = BAND_ANS
     proposals: parseProposals(fields['proposals']),
     health: { ...healthOf(fields['status'], await $.clock.now()), ...editsNotKeptOf(fields['edits_not_kept']) },
     curatingMachine: curatingMachineOf(fields['status']),
+    ...othersOf(fields['radar']),
   }
+}
+
+/**
+ * The radar's counts of the band's answer: nothing where it holds none, as from a core before them,
+ * so the counts drawn stay; null where it names an error or another shape, so no stale count stays.
+ */
+function othersOf(value: unknown): { others?: OthersCount | null } {
+  if (value === undefined) {
+    return {}
+  }
+  if (!isObject(value)) {
+    return { others: null }
+  }
+  const counts = [value['asks'], value['promises_due'], value['follow_ups_due'], value['pending']]
+  if (!counts.every(count => typeof count === 'number' && Number.isInteger(count) && count >= 0)) {
+    return { others: null }
+  }
+  const [asks, promisesDue, followUpsDue, pending] = counts as number[]
+  return { others: { asks: asks ?? 0, promisesDue: promisesDue ?? 0, followUpsDue: followUpsDue ?? 0, pending: pending ?? 0 } }
+}
+
+function isOthers(value: unknown): value is OthersCount {
+  return isObject(value) && ['asks', 'promisesDue', 'followUpsDue', 'pending'].every(key => Number.isInteger(value[key]))
 }
 
 /** The count of editing copies that differ and are not kept; nothing where none is, as from a core before the copies, so the answer the sessions share keeps its shape. */
@@ -451,6 +501,7 @@ async function loadNow($: EngineInterface, isForced: boolean): Promise<void> {
   await update($, proposalsAtom, current => view.proposals ?? current)
   const wasCurating = (await read($, healthAtom))?.isCurating === true
   await update($, healthAtom, current => view.health ?? current)
+  await update($, othersAtom, current => (view.others === undefined ? current : view.others))
   curatingMachine = view.health === undefined ? curatingMachine : (view.curatingMachine ?? null)
   // A run that ended may have applied the corrections a fact file's view names as waiting.
   if (wasCurating && view.health !== undefined && !view.health.isCurating) {
@@ -553,6 +604,7 @@ function isView(value: unknown): value is BandView {
     (value['run'] === undefined || value['run'] === null || isRun(value['run'])) &&
     (value['proposals'] === undefined || isProposals(value['proposals'])) &&
     (value['health'] === undefined || isHealth(value['health'])) &&
+    (value['others'] === undefined || value['others'] === null || isOthers(value['others'])) &&
     (value['curatingMachine'] === undefined || value['curatingMachine'] === null || typeof value['curatingMachine'] === 'string')
   )
 }
@@ -640,6 +692,7 @@ async function clearBand($: EngineInterface): Promise<void> {
   await update($, rowNoticeAtom, () => null)
   await update($, versionNoticeAtom, () => null)
   await update($, healthAtom, () => null)
+  await update($, othersAtom, () => null)
   curatingMachine = null
   lessonWords = new Map()
   readWords = null
@@ -757,6 +810,7 @@ async function sessionModel($: EngineInterface): Promise<SessionModel> {
     folderNotice: await read($, sessionNoticeAtom),
     curateNotice: curateNoticeOf(await read($, curateNoticeAtom)),
     health: await read($, healthAtom),
+    others: await read($, othersAtom),
     curatingMachine,
     lessonWords,
     noteDay: (await read($, noteDayAtom)) ?? 'none',
@@ -778,7 +832,7 @@ async function sessionModel($: EngineInterface): Promise<SessionModel> {
 async function turnByTab($: EngineInterface, to: TabId): Promise<void> {
   const focusKey = focusKeyAfterTab(to)
   if (to === 'overview') {
-    await backToStart($)
+    await backToStart($, true)
     await focusInPane($, focusKey)
     return
   }
@@ -790,7 +844,7 @@ async function turnByTab($: EngineInterface, to: TabId): Promise<void> {
     await showTasks($, focusKey)
     return
   }
-  if (to === 'radar') {
+  if (to === 'cockpit') {
     await showRadar($, focusKey)
     return
   }
@@ -828,9 +882,11 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTopicUnless(view, topicBehind(view))
   forgetSettingsUnless(view)
   forgetTasksUnless(view)
-  if (view?.kind !== 'radar') {
+  if (view?.kind !== 'cockpit') {
     // As the settings take back a press on a value: away from the tab, nobody could take it back.
-    await takeBack($, TURN_ON_KEY)
+    for (const key of TAB_PRESS_KEYS) {
+      await takeBack($, key)
+    }
   }
   forgetRadarUnless(view)
   forgetFactsUnless(view)
@@ -976,28 +1032,99 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
 }
 
 /**
- * Turns the pane to the tab `Radar` and reads the radar as the store holds it now. As a task's
- * title, who and what are kept by the module that draws them, for this opening alone.
+ * Turns the pane to the tab `Cockpit` and reads the radar as the store holds it now. The first lines
+ * are the answer the core kept last, with when it was read, and the fresh read replaces them: it
+ * waits on `gh`, the task list and the calendar. As a task's title, who and what are kept by the
+ * module that draws them, for this opening alone.
  */
-async function showRadar($: EngineInterface, focusKey: string | null): Promise<void> {
-  const opening = await newPressToken($)
-  beginRadar(opening)
-  await asDialog($, { kind: 'radar', press: opening, drawn: 0 })
+async function showRadar($: EngineInterface, focusKey: string | null, isDialog = true): Promise<void> {
+  const opening = await turnToRadar($, isDialog)
   const focusMoved = focusInPane($, focusKey)
-  await readRadarFor($, opening)
+  // Counted as opened only where the owner turned to the tab: a pane that opened by itself on it
+  // in the Cockpit folder is no visit.
+  await readRadarFor($, opening, isDialog)
   await focusMoved
 }
 
-/** Reads the radar for the opening `opening` names and draws the tab again; an answer for a tab that was left is dropped. */
-async function readRadarFor($: EngineInterface, opening: string): Promise<void> {
-  if (fillRadar(opening, await readRadar($))) {
-    await drawRadar($, opening)
+/** Turns the pane to the tab `Cockpit` with the answer the core kept last; the opening it names, for the read that follows. */
+async function turnToRadar($: EngineInterface, isDialog: boolean): Promise<string> {
+  const opening = await newPressToken($)
+  beginRadar(opening, await cockpitPlace($))
+  const kept = await readKeptRadar($)
+  if (kept !== null) {
+    fillRadar(opening, kept)
   }
+  const view = { kind: 'cockpit', press: opening, drawn: 0 } as const
+  await (isDialog ? asDialog($, view) : turnTo($, view))
+  return opening
+}
+
+/**
+ * The view the pane starts in: in the Cockpit folder, the owner's management session, the tab
+ * `Cockpit`, where everything that waits for an answer stands; anywhere else the Overview. The
+ * radar is read behind the pane, so neither Escape nor a command waits on `gh` or the calendar,
+ * and no visit is counted: the owner did not turn to the tab.
+ */
+async function turnToStart($: EngineInterface): Promise<void> {
+  if (!(await isInCockpitFolder($))) {
+    await turnTo($, null)
+    return
+  }
+  const opening = await turnToRadar($, false)
+  $.clock.after(0, inBackground($, () => readRadarFor($, opening)))
+}
+
+/** Whether `view` is the view the pane starts in (`turnToStart`) in this session's folder. */
+async function isStartView($: EngineInterface, view: PaneView | null): Promise<boolean> {
+  return startsHere(view, await isInCockpitFolder($))
+}
+
+/**
+ * Reads the radar for the opening `opening` names and draws the tab again; an answer for a tab that
+ * was left is dropped. A read that fails leaves the kept answer drawn, with why. While a sweep runs,
+ * the tab reads again until it ends, so the sources' times move as it reads them.
+ */
+async function readRadarFor($: EngineInterface, opening: string, isOpening = false): Promise<void> {
+  const read = beginRead()
+  const fresh = await readRadar($, isOpening)
+  const shown = heldRadar(opening)
+  const look = fresh.state === 'failed' ? failedOver(shown, fresh.error) : fresh
+  if (fillRadar(opening, look, read)) {
+    await drawRadar($, opening)
+    // A read that failed says nothing of the sweep and keeps what was drawn: one that was being followed still is.
+    if (look.state === 'read' && isSweeping(look)) {
+      followSweep($, opening)
+    }
+  }
+}
+
+// How long the tab waits between two reads while a sweep runs: a run of it takes about a minute.
+const SWEEP_LOOK_MS = 20_000
+// The opening whose next read during a sweep is set: one at a time, and none once the tab turned away.
+let sweepFollowedFor: string | null = null
+
+/** Reads the radar once more after `SWEEP_LOOK_MS` for the opening `opening` names, while the tab stays turned to it. */
+function followSweep($: EngineInterface, opening: string): void {
+  if (sweepFollowedFor === opening) {
+    return
+  }
+  sweepFollowedFor = opening
+  $.clock.after(
+    SWEEP_LOOK_MS,
+    inBackground($, async () => {
+      if (sweepFollowedFor === opening) {
+        sweepFollowedFor = null
+      }
+      if (isRadarOpen(opening)) {
+        await readRadarFor($, opening)
+      }
+    }),
+  )
 }
 
 async function drawRadar($: EngineInterface, opening: string): Promise<void> {
   await update($, paneViewAtom, view =>
-    view !== null && view.kind === 'radar' && view.press === opening ? { ...view, drawn: view.drawn + 1 } : view,
+    view !== null && view.kind === 'cockpit' && view.press === opening ? { ...view, drawn: view.drawn + 1 } : view,
   )
 }
 
@@ -1032,11 +1159,14 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       noteRadarDoing(id, null)
       await drawRadar($, opening)
     },
+    keep: async row => answerPending($, opening, row, 'keep'),
+    drop: async row => answerPending($, opening, row, 'drop'),
     turnOn: async surface => {
       // Asked again of the press itself: the view can be drawn on several surfaces at once.
       // One change of the machine config at a time from this pane: a press on a value in the
       // settings that waits or is being written holds this one off, as it holds off another there.
-      if (!pressTurnsSessionSwitchOn(RADAR_ADD, true, surface) || holdsChange()) {
+      const pressed = await read($, pressesAtom)
+      if (!pressTurnsSessionSwitchOn(RADAR_ADD, true, surface) || holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
         return
       }
       noteTurnOnRefusal(opening, null)
@@ -1044,6 +1174,35 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
     },
     undoTurnOn: async () => {
       await undo($, TURN_ON_KEY)
+      await drawRadar($, opening)
+    },
+    sweepDaily: async () => {
+      // One change of the machine config at a time from this pane, as for `on`.
+      const pressed = await read($, pressesAtom)
+      if (holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      noteSweepRefusal(opening, null)
+      await press($, SWEEP_DAILY_KEY, 'set daily', radarSweepDailyOf($, opening), undoKey(SWEEP_DAILY_KEY))
+    },
+    undoSweepDaily: async () => {
+      await undo($, SWEEP_DAILY_KEY)
+      await drawRadar($, opening)
+    },
+    sweep: async () => {
+      noteSweepStartRefusal(opening, null)
+      await press($, SWEEP_KEY, 'sweep', radarSweepOf($, opening), undoKey(SWEEP_KEY))
+    },
+    undoSweep: async () => {
+      await undo($, SWEEP_KEY)
+      await drawRadar($, opening)
+    },
+    go: async () => {
+      if (!beginGo(opening)) {
+        return
+      }
+      await drawRadar($, opening)
+      noteGone(opening, await goToCockpit($, 'tab'))
       await drawRadar($, opening)
     },
     setUpSources: async () => {
@@ -1082,6 +1241,85 @@ function radarTurnOnOf($: EngineInterface, opening: string): PressWrite {
     await readRadarFor($, opening)
     return true
   }
+}
+
+/**
+ * The write of a press on `daily` in the tab: `radar.sweep` set to `daily` as a session's call, as a
+ * press in the settings writes any switch that lets no session write by itself; written, the tab
+ * reads the radar again and the line goes, refused, it says why.
+ */
+function radarSweepDailyOf($: EngineInterface, opening: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['settings', 'set', '--', 'radar.sweep', 'daily'], WRITE_TIMEOUT_MS, undefined, FROM_A_SESSION)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteSweepRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    await readRadarFor($, opening)
+    return true
+  }
+}
+
+/**
+ * The write of a press on `sweep`: `m2b radar sweep --detach`, which starts the sweep in the
+ * background and returns at once, or says one runs already. Started, the part says `sweeping` and the
+ * tab reads again after a while, and so on until the sweep ends; refused, it says why.
+ */
+function radarSweepOf($: EngineInterface, opening: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['radar', 'sweep', '--detach'], WRITE_TIMEOUT_MS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteSweepStartRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    noteSweepStarted(opening)
+    await drawRadar($, opening)
+    followSweep($, opening)
+    return true
+  }
+}
+
+/**
+ * A press on `keep` or `drop` of an item a sweep could not file: five seconds of undo, then
+ * `m2b radar pending keep|drop <id>` as the owner's own press. Written, the tab reads the radar
+ * again; refused, the row stays and says why.
+ */
+async function answerPending($: EngineInterface, opening: string, row: PendingRow, verb: RadarPending): Promise<void> {
+  const key = pendingKey(row.id)
+  notePendingRefusal(opening, row.id, verb, null)
+  noteRadarDoing(key, { words: verb === 'keep' ? 'keeping' : 'dropping', line: pendingLine(row) })
+  const write: PressWrite = async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['radar', 'pending', verb, row.id], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    noteRadarDoing(key, null)
+    if (refused !== null) {
+      notePendingRefusal(opening, row.id, verb, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    await readRadarFor($, opening)
+    return true
+  }
+  await press($, radarPressKey(key), verb, write, undoKey(key))
 }
 
 /** The write of a close: the entry is looked up again first, since another session may have closed it meanwhile. */
@@ -1442,8 +1680,9 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
       await focusInPane($, backTabKey('settings'))
     },
     choose: async (at, place, surface) => {
-      // A press on `on` in the tab `Radar` writes the same file: one change at a time.
-      if ((await read($, pressesAtom))[TURN_ON_KEY] !== undefined) {
+      // A press on `on` or `daily` in the tab `Cockpit` writes the same file: one change at a time.
+      const pressed = await read($, pressesAtom)
+      if (MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
         return
       }
       const token = await newPressToken($)
@@ -1493,8 +1732,12 @@ async function viewOfPane(
       return searchPane($, e, view.search, bodyColumns)
     case 'tasks':
       return tasksPane($, e, heldTasks(view.press), presses, taskActions($, view.press), bodyColumns)
-    case 'radar':
-      return radarPane($, e, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns)
+    case 'cockpit': {
+      // In the Cockpit folder the tab is the start view: what m2b asks stands on top of it.
+      const isStart = await isInCockpitFolder($)
+      const radar = radarPane($, e, view.press, heldRadar(view.press), presses, radarActions($, view.press), bodyColumns, isStart)
+      return isStart ? [asksPart($, e, await sessionModel($), sessionActions($), bodyColumns), ...radar] : radar
+    }
     case 'facts':
       return factsPane($, e, factsOf(view.press), factsActions($, view.press), bodyColumns, await $.clock.now())
     case 'fact': {
@@ -1585,7 +1828,7 @@ const SAME_KEY_TWICE_MS = 500
  * turned, so a close that arrives meanwhile still meets the other view and leads back as well.
  * Above the prompt the pane stays the dialog it was, so the next Escape closes the block.
  */
-async function backToStart($: EngineInterface): Promise<void> {
+async function backToStart($: EngineInterface, isOverview = false): Promise<void> {
   if (staysBesideChat(paneSeats.values())) {
     try {
       await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
@@ -1593,7 +1836,8 @@ async function backToStart($: EngineInterface): Promise<void> {
       // The pane shows its start view all the same.
     }
   }
-  await turnTo($, null)
+  // The tab Overview leads to the Overview also where the pane starts on the Cockpit.
+  await (isOverview ? turnTo($, null) : turnToStart($))
   lookLater($, 0)
   $.clock.after(0, inBackground($, () => refresh($, true)))
 }
@@ -1604,6 +1848,8 @@ async function backToStart($: EngineInterface): Promise<void> {
 // the mod starts the module anew and tries once more, which opens nothing while the pane is open
 // or was closed by hand.
 let isOpeningDue = true
+// Whether this session's start registered `/cockpit`: where another command holds the name, it did not.
+let isCockpitServed = false
 // A terminal's drawing said it runs under the fullscreen layout, which is fixed for a session.
 let isTerminalFullscreen = false
 
@@ -1639,6 +1885,29 @@ async function openByItself($: EngineInterface): Promise<void> {
   // A pane that closed left its start view behind, so there is no view to turn here. A command
   // that opens the pane in this very moment is retitled without its Escape; its tabs still lead out.
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
+  // The session in the Cockpit folder is the owner's management session: its pane opens on the
+  // Cockpit, with the manners of a pane that opened by itself and without the keyboard.
+  if (await isInCockpitFolder($)) {
+    await showRadar($, null, false)
+  }
+}
+
+/**
+ * Whether this session runs in `cockpit.folder`, that folder itself: a folder below it is another
+ * project. Both are read as the core reads a folder, without a slash at the end; one reached through
+ * a link counts as another, and its pane opens on the Overview.
+ */
+async function isInCockpitFolder($: EngineInterface): Promise<boolean> {
+  const { folder } = await cockpitPlace($)
+  if (folder === null) {
+    return false
+  }
+  try {
+    const cwd: unknown = await $.session.cwd()
+    return typeof cwd === 'string' && cwd.startsWith('/') && foldedFolder(cwd) === folder.path
+  } catch {
+    return false
+  }
 }
 
 function sessionActions($: EngineInterface): SessionActions {
@@ -1653,6 +1922,9 @@ function sessionActions($: EngineInterface): SessionActions {
     },
     undoFolder: () => undo($, FOLDER_PRESS),
     note: noteFieldActions($),
+    showCockpit: () => {
+      turnByTab($, 'cockpit').catch(() => undefined)
+    },
   }
 }
 
@@ -2447,7 +2719,7 @@ async function showProposals($: EngineInterface): Promise<string> {
  * command that answers with them.
  */
 async function openFromBand($: EngineInterface, staysOpen: boolean): Promise<void> {
-  await turnTo($, null)
+  await turnToStart($)
   $.clock.after(0, inBackground($, () => refresh($, true)))
   lookLater($, 0)
   const answer = await placedOrWhyNot($, staysOpen)
@@ -2499,19 +2771,22 @@ export const register: Register = on => {
     await carryPressesOver($)
     // A reload of the mod took the lines of a topic, the values of the settings, the open tasks, the
     // radar and the facts with the old module: the pane starts over.
-    if (['topic', 'settings', 'tasks', 'radar', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
+    if (['topic', 'settings', 'tasks', 'cockpit', 'facts', 'fact', 'source'].includes((await read($, paneViewAtom))?.kind ?? '')) {
       await turnTo($, null)
     }
     loadedVersion = await readLoadedVersion($)
     askCoreAgain()
-    for (const command of [SESSION_COMMAND, NOTE_COMMAND, REVIEW_COMMAND, SEARCH_COMMAND, PROPOSALS_COMMAND, SETTINGS_COMMAND]) {
+    isCockpitServed = false
+    const cockpitCommand = (await isCockpitNameFree($)) ? [COCKPIT_COMMAND] : []
+    for (const command of [SESSION_COMMAND, NOTE_COMMAND, REVIEW_COMMAND, SEARCH_COMMAND, PROPOSALS_COMMAND, SETTINGS_COMMAND, ...cockpitCommand]) {
       try {
         await $.command.register(command)
+        isCockpitServed ||= command === COCKPIT_COMMAND
       } catch {
         // Without the command the band still runs; the skills note and search the same way.
       }
     }
-    const radarOn = await isRadarAddOn($)
+    const radarOn = (await isRadarAddOn($)) || (await isRadarSweepRun($))
     const propose = radarOn ? PROPOSE_TOOL_BESIDE_THE_RADAR : PROPOSE_TOOL
     const tools = [NOTE_TOOL, SEARCH_TOOL, ...((await isHandingInOn($)) ? [propose] : []), ...(radarOn ? [RADAR_TOOL] : [])]
     let isRadarOffered = false
@@ -2573,7 +2848,7 @@ export const register: Register = on => {
     if (notReady !== null) {
       return { text: notReady }
     }
-    await turnTo($, null)
+    await turnToStart($)
     // Opens with what the band holds and reads it again behind the pane. What the session was
     // given is asked first: where no pane can be shown, the lines go into the conversation.
     $.clock.after(0, inBackground($, () => refresh($, true)))
@@ -2598,6 +2873,15 @@ export const register: Register = on => {
       $.clock.after(0, inBackground($, () => refresh($, true)))
     }
     return { text: outcome.line }
+  })
+
+  // A run fires for whichever command bears the name: one of the person's own or another plugin's,
+  // which m2b left the name to, runs on as theirs. Nothing in a curation run, which no one types in.
+  on('command.run', { command: COCKPIT_COMMAND.name }, async ($, e, next) => {
+    if (!isCockpitServed || (await isCurationRun($))) {
+      return next(e)
+    }
+    return { text: cockpitCommandText(await goToCockpit($, 'command'), e.args) }
   })
 
   on('command.run', { command: REVIEW_COMMAND.name }, async ($, e, next) => {
@@ -2754,7 +3038,7 @@ export const register: Register = on => {
     }
     const nowMs = await $.clock.now()
     const view = await read($, paneViewAtom)
-    const isOnStartView = view === null
+    const isOnStartView = await isStartView($, view)
     const isRightAfterBack = wentBackAtMs !== null && nowMs - wentBackAtMs < SAME_KEY_TWICE_MS
     const answer = closeAnswer(e.origin.kind, isOnStartView, staysBesideChat(paneSeats.values()), isRightAfterBack)
     if (answer === 'back') {
@@ -2790,7 +3074,9 @@ export const register: Register = on => {
     forgetTopicUnless(null)
     forgetSettingsUnless(null)
     forgetTasksUnless(null)
-    await takeBack($, TURN_ON_KEY)
+    for (const key of TAB_PRESS_KEYS) {
+      await takeBack($, key)
+    }
     forgetRadarUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)

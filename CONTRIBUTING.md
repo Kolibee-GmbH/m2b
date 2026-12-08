@@ -698,7 +698,7 @@ The screenshots in `docs/images/` come from real Claude Code sessions against a 
 invented data. After a change the README pictures show, record them again:
 
 ```bash
-scripts/readme-images                # all nine
+scripts/readme-images                # all ten
 scripts/readme-images --only todos   # one, with the one its store depends on
 ```
 
@@ -723,7 +723,11 @@ their dates and times. `pane` and `settings` each build that store themselves, s
 one of them alone. The eighth, `fact`, shows a fact's file: on the everyday store, with the pane
 beside the chat, it types `/m2b-pane` and presses its way to the tab `Facts`, past its field
 `search`, to the row of the first fact, whose file rests on a note and on a document of the demo
-store. The ninth,
+store. The ninth, `cockpit`, shows the tab `Cockpit`: on the everyday store with a radar (three
+invented entries from a mail source read two hours earlier, entries added by sessions on, a Cockpit
+folder in the demo's home; pull requests and waiting sessions off, as they would name yours) it
+types `/m2b-pane` and presses `c`. The recording runs outside herdr, so the tab names the folder in
+place of `go`. It builds its store itself. The tenth,
 `band-below`, types nothing: on the everyday store with
 `band.place` set to `below`, on the main screen in a terminal of 130 columns, it shows the band
 at the end of the hint line below the prompt with every count. It builds its store itself.

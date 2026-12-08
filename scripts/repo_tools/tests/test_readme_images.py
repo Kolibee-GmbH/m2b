@@ -156,6 +156,23 @@ class BuildDemoTest(unittest.TestCase):
         )
         return "one invoice a month" in start.stdout
 
+    def test_the_store_with_a_radar_holds_three_entries_one_read_source_and_names_nothing_of_the_user(self) -> None:
+        environ = readme_images.demo_environment({"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"})
+
+        readme_images.build_demo_with_a_radar(environ)
+
+        radar = self.demo / "notes" / "radar"
+        entries = sorted(path.name.split("-")[0] for path in radar.glob("*-*.md"))
+        self.assertEqual(entries, ["ask", "promise", "wait"])
+        self.assertIn("## Mail (home)", (radar / "sources.md").read_text(encoding="utf-8"))
+        self.assertTrue((radar / "checked" / f"{readme_images.RADAR_SOURCE}.json").is_file())
+        config = json.loads((self.demo / "home" / ".config" / "m2b" / "config.json").read_text(encoding="utf-8"))
+        # Pull requests and waiting sessions would be the user's own; a daily sweep would start a run.
+        self.assertEqual(config["radar"], {"add": True, "github": False, "sessions": False})
+        folder = Path(config["cockpit"]["folder"])
+        self.assertEqual(folder, self.demo / "home" / "Cockpit")
+        self.assertTrue(folder.is_dir())
+
     def test_the_everyday_store_has_no_topic(self) -> None:
         environ = readme_images.demo_environment({"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"})
 
@@ -252,7 +269,13 @@ class ShotsTest(unittest.TestCase):
         docked = {shot.name: shot.columns for shot in readme_images.SHOTS if shot.full_screen}
 
         self.assertEqual(
-            docked, {"pane": readme_images.WIDE, "settings": readme_images.WIDE, "fact": readme_images.WIDE}
+            docked,
+            {
+                "pane": readme_images.WIDE,
+                "settings": readme_images.WIDE,
+                "fact": readme_images.WIDE,
+                "cockpit": readme_images.WIDE,
+            },
         )
         self.assertGreaterEqual(readme_images.WIDE, 110)
         on_the_main_screen = {shot.name: shot.columns for shot in readme_images.SHOTS if not shot.full_screen}
@@ -280,9 +303,10 @@ class ShotsTest(unittest.TestCase):
         self.assertEqual([shot.name for shot in readme_images.shots_for("pane")], ["pane"])
         self.assertEqual([shot.name for shot in readme_images.shots_for("settings")], ["settings"])
         self.assertEqual([shot.name for shot in readme_images.shots_for("fact")], ["fact"])
+        self.assertEqual([shot.name for shot in readme_images.shots_for("cockpit")], ["cockpit"])
 
     def test_the_shot_of_a_facts_file_presses_past_the_search_field_to_the_first_fact(self) -> None:
-        (fact,) = [shot for shot in readme_images.SHOTS if shot.keys]
+        (fact,) = [shot for shot in readme_images.SHOTS if shot.name == "fact"]
 
         steps = readme_images.steps_for(fact)
 
@@ -291,6 +315,14 @@ class ShotsTest(unittest.TestCase):
         self.assertEqual([keys for _, keys in steps[-4:]], ["f", readme_images.TAB * 3, readme_images.ENTER, ""])
         self.assertEqual(steps[-4][0], fact.answer_seconds)
         self.assertEqual(steps[-1][0], 5)
+
+    def test_the_shot_of_the_cockpit_opens_the_pane_and_presses_the_letter_of_its_tab(self) -> None:
+        (cockpit,) = [shot for shot in readme_images.SHOTS if shot.name == "cockpit"]
+
+        steps = readme_images.steps_for(cockpit)
+
+        self.assertEqual((cockpit.prompt, cockpit.store), ("/m2b-pane", readme_images.WITH_A_RADAR))
+        self.assertEqual([keys for _, keys in steps[-2:]], ["c", ""])
 
 
 class ToolsTest(unittest.TestCase):

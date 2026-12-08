@@ -54,6 +54,9 @@ export type BandSnapshot = {
  * `isCurating` while a run is under way. The name of the machine that curates is a setting's
  * value and is not held here: this is kept in the session's state, which every plugin can read.
  */
+/** What others wait for, from the radar in the store, as counts and never who. */
+export type BandOthers = { asks: number; promisesDue: number; followUpsDue: number; pending: number }
+
 export type BandHealth = {
   curation: string | null
   troubles: string[]
@@ -103,11 +106,20 @@ export type EditCopy = 'keep the edit' | 'discard'
 /** A press in the tab `Tasks` that changes a task of the owner's: a new title, or a new day. */
 export type TaskChange = 'rename' | 'redate'
 
-/** A press in the tab `Radar` that closes an entry with the words typed in its field `outcome`. The words are never in a press. */
+/** A press in the tab `Cockpit` that closes an entry with the words typed in its field `outcome`. The words are never in a press. */
 export type RadarClose = 'close'
 
-/** A press in the tab `Radar` that turns `radar.add` on for this machine, as a press on its value in the settings does. */
+/** A press in the tab `Cockpit` that turns `radar.add` on for this machine, as a press on its value in the settings does. */
 export type RadarTurnOn = 'turn on'
+
+/** A press in the tab `Cockpit` that sets `radar.sweep` to `daily` for this machine, as a press on its value in the settings does. */
+export type RadarSweepDaily = 'set daily'
+
+/** A press in the tab `Cockpit` that starts a sweep of the owner's sources in the background, as `m2b radar sweep --detach` does. */
+export type RadarSweep = 'sweep'
+
+/** A press in the tab `Cockpit` that keeps or drops an item a sweep could not file. Who, what and its words are never in a press. */
+export type RadarPending = 'keep' | 'drop'
 
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
 export type NoteDay = 'none' | 'today' | 'tomorrow' | 'week'
@@ -126,7 +138,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarSweepDaily | RadarSweep | RadarPending
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number
@@ -222,7 +234,7 @@ export type PaneView =
   | { kind: 'proposals' }
   | { kind: 'topic'; press: string; isRead: boolean }
   | { kind: 'tasks'; press: string; drawn: number }
-  | { kind: 'radar'; press: string; drawn: number }
+  | { kind: 'cockpit'; press: string; drawn: number }
   | { kind: 'facts'; press: string; drawn: number }
   | { kind: 'fact'; press: string; drawn: number }
   | { kind: 'source'; press: string; from: string | null; drawn: number }
@@ -294,6 +306,8 @@ declare module 'claude-code' {
       rowNotice: string | null
       /** How m2b itself stands, from the same answer as the band; null until it is read. */
       bandHealth: BandHealth | null
+      /** What others wait for, from the same answer as the band; null until it is read. */
+      bandOthers: BandOthers | null
       /** The rows pressed in this session, by task id. */
       bandPresses: Record<string, BandPress>
       /** Set while this session runs the band of another m2b version than the one installed. */

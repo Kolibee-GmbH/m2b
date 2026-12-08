@@ -15,24 +15,24 @@ import { topicNameOf } from './topic'
  */
 
 /** A tab that stays, named like the view it turns the pane to. */
-export type TabId = 'overview' | 'proposals' | 'review' | 'tasks' | 'radar' | 'facts' | 'settings'
+export type TabId = 'overview' | 'proposals' | 'review' | 'tasks' | 'cockpit' | 'facts' | 'settings'
 
 /** What the pane shows, as its row of tabs has it: one of the seven, or one beside them. */
 export type Shown = TabId | 'aside'
 
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
   review: 'Review',
   tasks: 'Tasks',
-  radar: 'Radar',
+  cockpit: 'Cockpit',
   facts: 'Facts',
   settings: 'Settings',
 }
 const SEARCH = 'Search'
-// The letter of each tab that stays: its first, all different; Radar's second, as Review has the r.
-const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', radar: 'a', facts: 'f', settings: 's' }
+// The letter of each tab that stays: its first, all different.
+const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', cockpit: 'c', facts: 'f', settings: 's' }
 
 export function shownOf(view: PaneView | null): Shown {
   if (view === null) {

@@ -91,15 +91,15 @@ function busyFake(): FakeM2b {
   return fake
 }
 
-test('no command of the band is named m2b, like the skill: each begins with m2b-, the one that opens the pane is m2b-pane', async ($, on) => {
-  // Covers: B185
+test('no command of the band is named m2b, like the skill: each begins with m2b-, but /cockpit; the one that opens the pane is m2b-pane', async ($, on) => {
+  // Covers: B185, B393
   // Claude Code gives the skill m2b of the plugin m2b the short name /m2b: it does not list a command of
   // the mod named so, and the name typed starts the skill with the model. The kit loads no skill, so no
   // test of a press or a command shows that; the names are held here, by the pattern the docs are checked with.
   const { commands } = await start($, on, busyFake())
   const names = commands.map(command => command.name)
 
-  expect(names.filter(name => !/^m2b-[a-z-]+$/.test(name))).toEqual([])
+  expect(names.filter(name => !/^m2b-[a-z-]+$/.test(name))).toEqual(['cockpit'])
   expect(names).toContain('m2b-pane')
 })
 
@@ -117,7 +117,7 @@ test('/m2b-pane opens the pane on what waits, what is due today, what this sessi
   expect(await shownParts(ui)).toEqual([
     {
       key: 'waits',
-      title: 'Waits for you',
+      title: 'm2b asks you',
       count: '4',
       lines: [
         '1 proposal from your sessions',
@@ -662,7 +662,7 @@ test('a task list that cannot be read is one error line in the part that waits, 
   expect(await given(ui)).toContain('[Northwind] 3 facts, 1 current')
   const shown = await texts(ui)
   expect(shown.filter(line => line.includes('could not'))).toEqual([unread])
-  expect(shown).not.toContain('Nothing waits for you.')
+  expect(shown).not.toContain('m2b asks you nothing.')
   expect(shown).not.toContain('Nothing due today.')
   await ui.unmount()
 })
@@ -731,7 +731,7 @@ test('where the pane cannot be shown, /m2b-pane answers with the same parts in t
 
   expect(answer.split('\n')).toEqual([
     'the m2b pane cannot be shown here: no surface attached places panes',
-    'Waits for you',
+    'm2b asks you',
     '  1 proposal from your sessions: /m2b-proposals',
     '  Remember? Dana prefers tea',
     '  Still current? Planning the trip to Porto',

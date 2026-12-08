@@ -19,7 +19,7 @@ KNOWN_CONFIG_VERSION = 1
 
 STORE_BACKENDS = ("folder", "icloud")
 CALENDAR_BACKENDS = ("none", "apple-calendar")
-EXECUTABLES = ("python3", "claude", "reminders", "osascript", "gh")
+EXECUTABLES = ("python3", "claude", "reminders", "osascript", "gh", "herdr")
 
 DEFAULT_BACKEND_TIMEOUT_SECONDS = 20
 DEFAULT_MODEL_TIMEOUT_MINUTES = 15
@@ -45,6 +45,7 @@ KEYS = (
     "band",
     "sessions",
     "radar",
+    "cockpit",
     "addons",
 )
 STORE_KEYS = ("backend", "path")
@@ -80,7 +81,11 @@ DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST = "off", "count", "list"
 DUE_TASKS_CHOICES = (DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST)
 DEFAULT_DUE_TASKS = DUE_TASKS_COUNT
 SESSIONS_KEYS = ("propose",)
-RADAR_KEYS = ("github", "add")
+RADAR_KEYS = ("github", "add", "keep_sweep_transcripts", "sweep", "sessions")
+COCKPIT_KEYS = ("folder",)
+# When a sweep of the owner's sources starts on its own: never, or at a session start once a day.
+SWEEP_OFF, SWEEP_DAILY = "off", "daily"
+SWEEP_CHOICES = (SWEEP_OFF, SWEEP_DAILY)
 # The sections whose keys are each a setting of its own. ``executables`` is one setting, the
 # programs it names, and ``addons`` holds one per add-on.
 SECTION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -93,6 +98,7 @@ SECTION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "band": BAND_KEYS,
         "sessions": SESSIONS_KEYS,
         "radar": RADAR_KEYS,
+        "cockpit": COCKPIT_KEYS,
     }
 )
 ADDONS_KEY = "addons"
@@ -197,6 +203,19 @@ class RadarSettings:
     # Whether a session on this machine may add to the radar and close its entries through its tool.
     # Off until the owner turns it on: an entry is filed at once and comes into every session of its topic.
     add: bool = False
+    # Whether a sweep's driver leaves the runs' transcripts, which hold the mails and chats they read.
+    keep_sweep_transcripts: bool = False
+    # Whether a session start sweeps the sources in the background once the last sweep is old.
+    sweep: str = SWEEP_OFF
+    # Whether m2b radar lists the sessions that wait on the owner, from the band's files.
+    sessions: bool = True
+
+
+@dataclass(frozen=True)
+class CockpitSettings:
+    # The owner's management folder, where the session runs that `go` in the tab Cockpit and
+    # `/cockpit` lead to; None where none is set.
+    folder: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -212,6 +231,7 @@ class MachineConfig:
     band: BandSettings = field(default_factory=BandSettings)
     sessions: SessionsSettings = field(default_factory=SessionsSettings)
     radar: RadarSettings = field(default_factory=RadarSettings)
+    cockpit: CockpitSettings = field(default_factory=CockpitSettings)
     # Each add-on's settings as written, ``on`` included; ``m2b.addons.is_on`` reads them.
     addons: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
@@ -235,6 +255,7 @@ def parse_machine_config(raw: object, home: Path) -> MachineConfig:
         band=_band(fields.section("band", required=False)),
         sessions=_sessions(fields.section("sessions", required=False)),
         radar=_radar(fields.section("radar", required=False)),
+        cockpit=_cockpit(fields.section("cockpit", required=False), home),
         addons=_addons(fields.section("addons", required=False)),
     )
 
@@ -338,7 +359,24 @@ def _sessions(fields: Fields) -> SessionsSettings:
 
 def _radar(fields: Fields) -> RadarSettings:
     fields.reject_unknown(SECTION_KEYS["radar"])
-    return RadarSettings(github=fields.boolean("github", default=True), add=fields.boolean("add", default=False))
+    return RadarSettings(
+        github=fields.boolean("github", default=True),
+        add=fields.boolean("add", default=False),
+        keep_sweep_transcripts=fields.boolean("keep_sweep_transcripts", default=False),
+        sweep=fields.choice("sweep", SWEEP_CHOICES, default=SWEEP_OFF),
+        sessions=fields.boolean("sessions", default=True),
+    )
+
+
+def _cockpit(fields: Fields, home: Path) -> CockpitSettings:
+    fields.reject_unknown(SECTION_KEYS["cockpit"])
+    if not fields.has("folder"):
+        return CockpitSettings()
+    written = fields.string("folder")
+    folder = expand(written, home)
+    if not folder.is_absolute():
+        raise fields.error("folder", f"must be absolute or start with ~/, got {written!r}")
+    return CockpitSettings(folder=folder)
 
 
 def _addons(fields: Fields) -> Mapping[str, Mapping[str, Any]]:

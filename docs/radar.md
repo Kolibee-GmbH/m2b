@@ -42,7 +42,7 @@ comes into the sessions of that topic. The file format is in
 - **You add it** in a terminal: `m2b radar add --kind promise --who "Kim Lee" --text "The
   workshop slides" --quote "I'll have the slides to you by the 12th" --source chat --at
   2026-12-05T10:00:00+01:00 --due 2026-12-12` ([commands](commands.md#the-radar)).
-- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Radar`, in the settings
+- **A session adds it**, once you turn on `radar.add` (with `on` in the tab `Cockpit`, in the settings
   or in [configuration](configuration.md)): a session that starts after that gets the tool
   `mcp__m2b__radar`, the one you are in does not, and Claude adds an entry
   on words that stand in the session, what you typed or pasted or what a tool read, never on
@@ -60,15 +60,21 @@ comes into the sessions of that topic. The file format is in
   Current ([curation](curation.md)).
 - **A proposal you keep.** Where the machine that curates has `radar.add` on, a commitment the
   reading of your sessions proposed and you kept becomes a promise, with the person its words name
-  as the other side, else `someone` (`m2b radar edit <id> --who` names them). What an open promise
-  on the radar holds already is not proposed again.
+  as the other side. One whose words name nobody ("I go to the kickoff on Thursday") is a plan of
+  your own, not a promise to someone: it is filed as a note, with its task where it has a day, and
+  stays off the radar, unless an open promise holds its words. What an open promise on the radar
+  holds already is not proposed again.
 
 ## Sources
 
 `radar/sources.md` is yours to write: one `## ` heading per source, and below it in plain words
 how a session reads it with its own tools, where your sent messages are, and what is noise. A
-session writes it with you: `set up sources` in the tab `Radar` puts the request in your prompt, and
-`m2b radar sources --json` names the file under `file`.
+session writes it with you: `set up sources` in the tab `Cockpit` puts the request in your prompt, and
+`m2b radar sources --json` names the file under `file`. The session names the connectors it has for
+mail, chat and code hosts, proposes a source for each, shows you the list and writes it on your yes,
+then offers a first sweep (`m2b radar sweep --detach`) and a daily one (`radar.sweep` `daily`, also
+`daily` in the tab). Without a connector it says so and where Claude Code adds one; the radar then
+still holds your tasks, the waiting sessions and your pull requests.
 
 ```markdown
 # Sources
@@ -79,8 +85,45 @@ Read the folder mail/ with Read and Glob; what you sent is under mail/sent/.
 Noise: build notices, newsletters.
 ```
 
+A source read with a connector names its tools on a line `Tools:`, every tool by its full name,
+such as `Tools: mcp__acme_mail__list_messages, mcp__acme_mail__get_message`. A sweep that runs on its
+own gets these tools and no others, so m2b checks the line first: a wildcard, a tool that is not a
+connector's, or a tool whose name writes (sends, replies, drafts, deletes, trashes, labels, marks,
+moves, shares and the like, also inside a word such as `sendmail`) leaves the source unread, and
+`m2b radar sources` says why. The check errs on the side of refusing: `sharepoint_search` is refused
+for its "share". A source read from files needs no line: Read, Glob and Grep come with every sweep.
+
+`m2b radar sweep --detach` sweeps on its own, without a session: m2b starts fenced runs one after
+another, each with the tools of your `Tools:` lines and nothing that writes, until every source is
+read to the moment, at most 6 runs or 15 minutes. A source that cannot be read stops with why, and
+the others go on. How it goes stands in `radar-sweep.json` in m2b's state folder
+(`~/.local/state/m2b/`); a second start while one runs starts nothing and says so. With
+`radar.sweep` set to `daily` (`m2b settings set radar.sweep daily`, or in the pane's settings), a
+session start does the same in the background once the last sweep started more than 8 hours ago;
+the session does not wait on it.
+
+Each run is a Claude Code session of its own, in m2b's folder for sweeps
+(`~/.local/state/m2b/radar-sweep`), and Claude Code keeps what it read, your mails and chats among
+it, in its transcript: under `~/.claude/projects/`, in the folder named after that path with every
+character but a letter or a digit made a hyphen (`-Users-alex--local-state-m2b-radar-sweep`), as
+`<session>.jsonl` with a folder `<session>/` beside it for results too long for the conversation.
+m2b removes both once a run ended well, and a failed run's at the first start seven days later or
+more, so you can look at what went wrong. `radar.keep_sweep_transcripts` keeps them all. The runs
+never show as sessions: the radar's `Waits on you`, the reading of sessions and the worklog leave
+them out.
+
 m2b keeps how far each source was read and never moves that back, so a sweep reads only what is
-new. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
+new. A source never read is read from 30 days back; where that is more than one run reads, the
+runs that follow catch up, and the tab `Cockpit` shows how far each source is (`read until …, 12 more to
+read`). A long mail is read in its new part, above its quoted history, at most 20,000 characters, and
+the sweep says which message it cut. `m2b radar` names each source with that time, and below it each window a sweep could not read
+(a search that returned fewer messages than there were), with why, until a later sweep reads it or
+you dismiss it with `m2b radar checked <source> --gap-done <from> <until>`. A line `Off: yes` under a
+source turns it off: it is kept, not read, and named `turned off`. `m2b settings set
+radar.sources.<source> false` writes that line and `true` removes it, and the pane's settings have
+each source with on and off under **Radar sources**; `radar.sessions` and `radar.github` turn the
+built-in waiting sessions and pull requests off. The tab `Cockpit` shows each source with its time
+and its windows not read. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
 named under the lists, with why.
 
@@ -90,8 +133,23 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Radar` in the m2b pane, with `close` on each entry and a link to each pull request
+- The tab `Cockpit` in the m2b pane ([the Cockpit](cockpit.md)), led by `Your Cockpit` with `go` to the session in
+  `cockpit.folder` where one is set (inside herdr; `/cockpit` does the same from any session), then the day (events, tasks due, follow-ups due), how
+  far each source was read with `sweep` below, `close` on each entry and a link to each pull
+  request; pull requests nobody touched for 30 days are one line ([the band](band.md)). It shows
+  the last answer at once, `as of` the time it was read, and replaces it when its own read comes;
+  while a sweep runs it says `sweeping…` and reads again every 20 seconds. That last answer lies in
+  `~/.local/state/m2b/radar-day.json`, which only you can read.
+- The Overview of every other session, in one line under `m2b asks you`: how many wait on you, the
+  promises and follow-ups due and what a sweep found, as counts and never who, with `Cockpit`
   ([the band](band.md)).
+- `m2b radar pending`: what a sweep found and could not file, waiting for your yes, with who, what,
+  the source, when and the words, and why it waits: the words stood only in Claude's answer, the
+  sweep was unsure, or it had added the 10 entries a session adds. One with what looks like a
+  credential near it keeps only its source and time, so you can look at the message there.
+  `m2b radar pending keep <id>` files it as a `confirmed` entry with its words, `drop <id>` removes
+  it; either way the same item found again does not come back. `m2b radar` counts them below the
+  lists, and the tab `Cockpit` shows them under `A sweep asks you` with `keep` and `drop`.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It

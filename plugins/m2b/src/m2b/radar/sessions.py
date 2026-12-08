@@ -9,16 +9,22 @@ prompt, a question in a dialog) and while it is ``idle`` after an answer that en
 A session that ended leaves its file: Claude Code's own list, ``claude agents --json``, says which
 still run, and a file of one it does not list is removed at once, so a crashed session does not
 wait for days. Where that list cannot be had, every file is shown as it is, and that is said.
+
+A run of a sweep is a session too, headless and unattended, and its last answer may end in a
+question: a session that worked in m2b's folder for sweeps is never listed.
 """
 
 from __future__ import annotations
 
 import datetime
 import json
+import os
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+from m2b.radar.sweep_run import SWEEP_FOLDER
 
 FOLDER = "sessions"
 AGENTS_TIMEOUT_SECONDS = 15
@@ -54,17 +60,22 @@ def waiting_sessions(state_dir: Path, claude: Sequence[str]) -> WaitingSessions:
     records, unreadable = _read(folder)
     if not records and not unreadable:
         return WaitingSessions([], True, [])
+    # A run's file is removed with the others once the run ended, and never shown.
+    shown = [record for record in records if record.waits_on_owner and not _is_a_sweep_run(record, state_dir)]
     running = _running(claude)
     if running is None:
-        return WaitingSessions(
-            [record for record in records if record.waits_on_owner], False, list(unreadable.values())
-        )
+        return WaitingSessions(shown, False, list(unreadable.values()))
     # A file the band left half written for a session that ended since is removed with the others.
     for session in [record.session for record in records] + list(unreadable):
         if session not in running:
             (folder / f"{session}.json").unlink(missing_ok=True)
-    kept = [record for record in records if record.session in running and record.waits_on_owner]
+    kept = [record for record in shown if record.session in running]
     return WaitingSessions(kept, True, [problem for session, problem in unreadable.items() if session in running])
+
+
+def _is_a_sweep_run(record: SessionRecord, state_dir: Path) -> bool:
+    own = state_dir / SWEEP_FOLDER
+    return record.folder is not None and os.path.realpath(record.folder) == os.path.realpath(own)
 
 
 def _read(folder: Path) -> tuple[list[SessionRecord], dict[str, str]]:

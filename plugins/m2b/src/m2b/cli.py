@@ -28,6 +28,7 @@ from m2b.commands import band as band_commands
 from m2b.commands import calendar as calendar_commands
 from m2b.commands import candidates as candidate_commands
 from m2b.commands import capture as capture_commands
+from m2b.commands import cockpit as cockpit_commands
 from m2b.commands import curate as curate_commands
 from m2b.commands import distillate as distillate_commands
 from m2b.commands import doctor as doctor_command
@@ -418,12 +419,33 @@ def _parser() -> argparse.ArgumentParser:
     tasks_due.add_argument("id")
     tasks_due.add_argument("due", help="YYYY-MM-DD, YYYY-MM-DD HH:MM in local time, or none")
 
+    cockpit = _group(commands, "cockpit", "the session in your Cockpit folder")
+    cockpit_go = _command(
+        cockpit,
+        "go",
+        cockpit_commands.cockpit_go_command,
+        "go to the Cockpit through herdr, starting it",
+        json_flag=True,
+    )
+    cockpit_go.add_argument(
+        "--via",
+        choices=("tab", "command", "terminal"),
+        default="terminal",
+        help="what asked for the jump, for the counts m2b status shows",
+    )
+
     # Named alone, `m2b radar` shows the radar rather than its help: what it is for.
     radar = commands.add_parser("radar", help="what you promised, what waits on you and what you wait on")
     radar.set_defaults(handler=radar_commands.radar_view, curator=False)
     radar.add_argument("--json", action="store_true")
     radar.add_argument("--topic", help="one topic of the distillate alone")
     radar.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
+    radar.add_argument(
+        "--day", action="store_true", help="with --json: the tasks due, the day's events and the follow-ups due"
+    )
+    radar.add_argument(
+        "--opened", action="store_true", help="with --json --day: count the Cockpit tab opened, for m2b status"
+    )
     radar_group = radar.add_subparsers(dest="action")
     radar_list = _command(radar_group, "list", radar_commands.radar_list, "the open entries", json_flag=True)
     radar_list.add_argument("--include-closed", action="store_true")
@@ -469,16 +491,34 @@ def _parser() -> argparse.ArgumentParser:
         "the sources the list names and how far each was read",
         json_flag=True,
     )
-    _command(
+    radar_sweep = _command(
         radar_group,
         "sweep",
         radar_commands.radar_sweep,
         "what a sweep starts from, as JSON: the time, the sources with how far each was read, the waits to hold",
     )
+    radar_sweep.add_argument(
+        "--run", action="store_true", help="start one fenced sweep run in the foreground and say how it ended"
+    )
+    radar_sweep.add_argument(
+        "--chain", action="store_true", help="fenced runs one after another until every source is read, at most 6"
+    )
+    radar_sweep.add_argument(
+        "--detach", action="store_true", help="start the chain in the background, or name the one that runs"
+    )
     radar_from = _command(
         radar_group, "from-session", radar_commands.radar_from_session, "add or close an entry for a session's tool"
     )
     radar_from.add_argument("input", choices=("-",), help="- : one JSON object on standard input")
+    radar_pending = _command(
+        radar_group,
+        "pending",
+        radar_commands.radar_pending,
+        "what a sweep found and could not file, waiting for your yes; keep or drop one",
+        json_flag=True,
+    )
+    radar_pending.add_argument("answer", nargs="?", choices=("keep", "drop"), help="keep files it, drop removes it")
+    radar_pending.add_argument("id", nargs="?", help="the item's id as m2b radar pending gives it")
     radar_held = _command(
         radar_group, "held", radar_commands.radar_held, "note that an open wait was held against its source"
     )
@@ -486,11 +526,20 @@ def _parser() -> argparse.ArgumentParser:
     radar_held.add_argument("--at", help="when it was held, with offset; now without it")
     radar_checked = _command(radar_group, "checked", radar_commands.radar_checked, "move a source's cursor forward")
     radar_checked.add_argument("source", nargs="+", help="one or more sources' names as `m2b radar sources` gives them")
-    radar_checked.add_argument(
-        "--until", required=True, help="the time up to which the source was read, with offset, or now"
-    )
+    radar_checked.add_argument("--until", help="the time up to which the source was read, with offset, or now")
     radar_checked.add_argument(
         "--outgoing-until", help="the time up to which your own messages in it were read, with offset, or now"
+    )
+    radar_checked.add_argument(
+        "--more", type=int, default=0, help="how many items this reading left for the next one (0: read to its time)"
+    )
+    radar_checked.add_argument("--failed", help="why the source could not be read; its times stay")
+    radar_checked.add_argument(
+        "--gap", nargs=2, metavar=("FROM", "UNTIL"), help="a window the reading could not read, with offsets"
+    )
+    radar_checked.add_argument("--reason", help="with --gap: why the window could not be read")
+    radar_checked.add_argument(
+        "--gap-done", nargs=2, metavar=("FROM", "UNTIL"), help="that window was read again, or you dismiss it"
     )
     radar_checked.add_argument("--show", action="store_true", help="then show the radar, as m2b radar does")
 

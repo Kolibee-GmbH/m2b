@@ -104,7 +104,7 @@ class SettingsListTest(SettingsFixture):
         scopes = [entry["scope"] for entry in answer["settings"]]
         self.assertEqual(sorted(scopes, key=["machine", "store", "owner"].index), scopes)
         self.assertEqual(answer["settings"][0]["key"], "version")
-        self.assertEqual(len(scopes), 37)
+        self.assertEqual(len(scopes), 41)
 
     def test_as_json_every_setting_names_its_group_and_its_place_and_the_groups_come_in_their_order(self) -> None:
         """Covers: B210"""
@@ -115,6 +115,7 @@ class SettingsListTest(SettingsFixture):
             [
                 {"name": "shows", "title": "What m2b shows", "folded": False},
                 {"name": "reads", "title": "What m2b reads", "folded": False},
+                {"name": "radar-sources", "title": "Radar sources", "folded": False},
                 {"name": "curation", "title": "Curation", "folded": False},
                 {"name": "about", "title": "About this setup", "folded": True},
             ],
@@ -142,7 +143,7 @@ class SettingsListTest(SettingsFixture):
             (machine_that_curates["read"], machine_that_curates["group"], machine_that_curates["place"]),
             (False, "curation", 2),
         )
-        self.assertEqual(len(answer["groups"]), 4)
+        self.assertEqual(len(answer["groups"]), 5)
 
     def test_a_switch_comes_with_its_value_its_default_and_its_few_values(self) -> None:
         """Covers: B194"""
@@ -567,7 +568,7 @@ class RulesOfAChangeTest(SettingsFixture):
 class WhatAnotherDeviceWroteTest(SettingsFixture):
     """The store's files can be written from other devices; nothing in them forges a line or leaks a name."""
 
-    LINES = 37 * 3 + 3 + 2
+    LINES = 41 * 3 + 3 + 2
 
     def write_raw(self, name: str, raw: dict[str, Any]) -> None:
         (self.store_root / name).write_text(json.dumps(raw), encoding="utf-8")

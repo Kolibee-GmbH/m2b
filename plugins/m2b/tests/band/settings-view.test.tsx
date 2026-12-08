@@ -69,7 +69,7 @@ const TABS_ABOVE_ABOUT = [
   { label: 'Proposals', key: 'tab:proposals:in:aside' },
   { label: 'Review', key: 'tab:review:in:aside' },
   { label: 'Tasks', key: 'tab:tasks:in:aside' },
-  { label: 'Radar', key: 'tab:radar:in:aside' },
+  { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
   { label: 'Facts', key: 'tab:facts:in:aside' },
   { label: 'Settings', key: BACK_TO_THE_CHOICES },
   { label: 'About this setup', key: null },

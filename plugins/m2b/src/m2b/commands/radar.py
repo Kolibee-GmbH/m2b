@@ -3,31 +3,57 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import json
 import sys
+import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePath
 from typing import Any
 
+from m2b import cockpit_counts, launcher, proposals
+from m2b.calendar.base import CalendarError, CalendarNotConfigured, local_midnight
 from m2b.commands import Context, ProblemError, UsageError
-from m2b.commands.backends import configured_store, configured_tasks
+from m2b.commands.backends import (
+    TASKS_BUDGET_SECONDS,
+    configured_calendar,
+    configured_store,
+    configured_tasks,
+    short_calendar,
+)
+from m2b.commands.calendar import event_json
 from m2b.commands.output import iso, print_json
 from m2b.commands.settings import CLAUDE_CODE_VARIABLE
 from m2b.commands.times import parse_day
 from m2b.config.errors import ConfigError
-from m2b.config.machine import load_machine_config
+from m2b.config.machine import MachineConfig, load_machine_config
 from m2b.config.store_settings import require_store_writable
+from m2b.curate.model import MODEL_RUNNER_VARIABLE
+from m2b.glean import COMMITMENT
 from m2b.handed_in import form_problem
-from m2b.notes.frontmatter import KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
+from m2b.notes.characters import with_unseen_written_out
+from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
-from m2b.radar import entries, from_session, pulls, sessions, task_link, view
-from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar
-from m2b.radar.sources import BUILT_IN, SOURCES_FILE, Cursor, Source, Sources, SourcesError
+from m2b.proposals import ProposalsError
+from m2b.radar import cockpit, entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
+from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
+from m2b.radar.sources import (
+    BUILT_IN,
+    FIRST_LOOK_DAYS,
+    SOURCES_FILE,
+    TURNED_OFF,
+    Cursor,
+    Source,
+    Sources,
+    SourcesError,
+)
 from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
 from m2b.store.base import Store, StoreError
 from m2b.tasks.base import Tasks, TasksError
+from m2b.todos import due_by_today
 from m2b.topic_match import names_topic_in_path, project_place
 
 NONE = "none"
@@ -71,13 +97,20 @@ LIST_TITLES = ((PROMISE, "You promised"), (ASK, "Waits on you"), (WAIT, "You wai
 
 
 def radar_view(arguments: argparse.Namespace, context: Context) -> int:
-    """The open entries in three lists per topic, then the sources not read and why."""
+    """The open entries in three lists per topic, then the sources not read and why; with ``--day`` the
+    JSON holds the day too (``_day_json``), which the Cockpit draws on top."""
+    if arguments.day and not arguments.json:
+        raise UsageError("--day goes with --json")
     config = load_machine_config(context.machine)
     store = configured_store(config, context.machine)
     _settle(store, context)
     radar = Radar(store)
     today = parse_day(arguments.today, "--today") if arguments.today else datetime.date.today()
-    waiting = sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
+    waiting = (
+        sessions.waiting_sessions(context.machine.state_dir, [config.executables.get("claude", "claude")])
+        if config.radar.sessions
+        else sessions.WaitingSessions([], True, [])
+    )
     try:
         sources = Sources(store)
         listed = sources.listed()
@@ -98,37 +131,52 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     shown = view.build(
         radar.entries(), listed, cursors, today, topic=arguments.topic, sessions=placed, pulls=placed_pulls
     )
-    if not waiting.checked:
+    if not config.radar.sessions:
+        shown.not_read.append(view.NotRead("sessions", TURNED_OFF))
+    elif not waiting.checked:
         shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
     if found.not_read is not None:
         shown.not_read.append(view.NotRead("github", found.not_read))
     _name_unreadable(radar)
     _name_problems(problems + waiting.unreadable)
+    held = _pending_or_named(store)
     now = datetime.datetime.now(datetime.timezone.utc)
     if arguments.json:
-        print_json(
-            {
-                "topics": [
-                    {
-                        "topic": topic.topic,
-                        **{
-                            kind: [
-                                {**entry_json(one.entry), "not_checked": list(one.not_checked)}
-                                for one in topic.lists[kind]
-                            ]
-                            for kind, _ in LIST_TITLES
-                        },
-                        "sessions": [_session_json(session, now) for session in topic.sessions],
-                        "pull_requests": {
-                            "review_requested": [_pull_json(pull) for pull in topic.review_requested],
-                            "authored": [_pull_json(pull) for pull in topic.authored],
-                        },
-                    }
-                    for topic in shown.topics
-                ],
-                "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
-            }
-        )
+        answer = {
+            "topics": [
+                {
+                    "topic": topic.topic,
+                    **{
+                        kind: [
+                            {**entry_json(one.entry), "not_checked": list(one.not_checked)} for one in topic.lists[kind]
+                        ]
+                        for kind, _ in LIST_TITLES
+                    },
+                    "sessions": [_session_json(session, now) for session in topic.sessions],
+                    "pull_requests": {
+                        "review_requested": [_pull_json(pull, today) for pull in topic.review_requested],
+                        "authored": [_pull_json(pull, today) for pull in topic.authored],
+                    },
+                }
+                for topic in shown.topics
+            ],
+            "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
+            "pending": [item.as_json() for item in held],
+            "sources": [_source_state_json(source, cursors.get(source.slug)) for source in listed or []],
+            **({"day": _day_json(config, context, today, radar.entries())} if arguments.day else {}),
+        }
+        # Last, after the day's task list and calendar: as close to the moment the answer is read as it can be.
+        answer["sweep"] = sweep_chain.sweep_state(context.machine)
+        if arguments.day and not arguments.topic:
+            answer = cockpit.with_last_good(
+                answer, cockpit.read_kept(context.machine), datetime.datetime.now().astimezone()
+            )
+        print_json(answer)
+        if arguments.day and not arguments.topic:
+            cockpit.keep(context.machine, answer, datetime.datetime.now(datetime.timezone.utc))
+            # The tab asks with --opened once an opening, not for the reads that follow while it stays.
+            if arguments.opened:
+                cockpit_counts.write_event(context.machine, cockpit_counts.OPENED, datetime.datetime.now())
         return 0
     if not shown.topics:
         print("Nothing open on the radar.")
@@ -144,7 +192,51 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                     print(f"    {line}")
     if shown.not_read:
         print(f"Sources not read: {_not_read_text(shown.not_read)}")
+    for source in listed or []:
+        for line in _source_state_lines(source, cursors.get(source.slug)):
+            print(line)
+    if held:
+        waits = "waits" if len(held) == 1 else "wait"
+        print(f"{len(held)} found by a sweep {waits} for your yes: m2b radar pending")
     return 0
+
+
+def _source_state_json(source: Source, cursor: Cursor | None) -> dict[str, Any]:
+    cursor = cursor or Cursor()
+    return {
+        "slug": source.slug,
+        "name": source.name,
+        "read_until": iso(cursor.read_until),
+        "more": cursor.more,
+        "failed": cursor.failed,
+        "off": source.off,
+        "refused": source.refused,
+        "gaps": [{"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps],
+    }
+
+
+def _source_state_lines(source: Source, cursor: Cursor | None) -> list[str]:
+    """A source with how far it was read, then each window it could not read; nothing more for one read whole."""
+    cursor = cursor or Cursor()
+    if source.off:
+        return [f"{source.slug}: {TURNED_OFF}"]
+    when = _minute(cursor.read_until) if cursor.read_until else "never read"
+    lines = [f"{source.slug}: read until {when}" if cursor.read_until else f"{source.slug}: {when}"]
+    lines += [f"  not read from {_minute(gap.start)} to {_minute(gap.until)}: {gap.reason}" for gap in cursor.gaps]
+    return lines
+
+
+def _minute(value: datetime.datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M")
+
+
+def _pending_or_named(store: Store) -> list[pending.Item]:
+    """The pending items; where the list cannot be read, none, and why on standard error."""
+    try:
+        return pending.Pending(store).items()
+    except pending.PendingError as error:
+        print(f"m2b: {error}", file=sys.stderr)
+        return []
 
 
 def _line(one: view.Shown) -> str:
@@ -179,8 +271,67 @@ def _pull_line(pull: pulls.PullRequest, what: str) -> str:
     return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
 
 
-def _pull_json(pull: pulls.PullRequest) -> dict[str, Any]:
+NO_CALENDAR = cockpit.NO_CALENDAR
+
+
+def _day_json(
+    config: MachineConfig, context: Context, today: datetime.date, open_entries: list[Entry]
+) -> dict[str, Any]:
+    """The day as the Cockpit shows it: the owner's tasks due by it, the earliest first, each with whether
+    it is overdue; its events; the open waits whose follow-up day came. A task list or a calendar that
+    cannot be read gives none and why, and leaves the rest standing: "could not look" is never "nothing"."""
+    now = datetime.datetime.now().astimezone()
+    moment = now if today == now.date() else local_midnight(today)
+    try:
+        # Within a budget, as the calendar below: the Cockpit waits for this answer.
+        tasks = configured_tasks(config, context.machine, TASKS_BUDGET_SECONDS)
+        tasks.check_reachable()
+        due = [
+            {"id": task.id, "title": task.title, "due": iso(task.due), "overdue": overdue}
+            for task, overdue in due_by_today(tasks.items(), moment)
+        ]
+        tasks_not_read = None
+    except (TasksError, ConfigError, StoreError) as error:
+        due, tasks_not_read = [], with_unseen_written_out(str(error))
+    try:
+        events = [
+            event_json(event) for event in configured_calendar(short_calendar(config)).events_on_days(today, today)
+        ]
+        events_not_read = None
+    except CalendarNotConfigured:
+        events, events_not_read = [], NO_CALENDAR
+    except CalendarError as error:
+        events, events_not_read = [], with_unseen_written_out(str(error))
+    follow_ups = sorted(
+        (
+            entry
+            for entry in open_entries
+            if entry.kind == WAIT and entry.follow_up is not None and entry.follow_up <= today
+        ),
+        key=lambda entry: (entry.follow_up or today, entry.id),
+    )
     return {
+        "date": today.isoformat(),
+        "tasks": due,
+        "tasks_not_read": tasks_not_read,
+        "events": events,
+        "events_not_read": events_not_read,
+        "follow_ups": [
+            {
+                "id": entry.id,
+                "who": entry.who,
+                "text": entry.text,
+                "follow_up": iso(entry.follow_up),
+                "topic": entry.topic,
+            }
+            for entry in follow_ups
+        ],
+    }
+
+
+def _pull_json(pull: pulls.PullRequest, today: datetime.date) -> dict[str, Any]:
+    return {
+        "older": pulls.is_older(pull, today),
         "repository": pull.repository,
         "number": pull.number,
         "title": pull.title,
@@ -284,13 +435,14 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
     if arguments.json:
-        print_json(_sources_json(store, listed, rows))
+        print_json(_sources_json(store, listed, rows, _now()))
         return 0
     if not listed:
         print(f"no source is set up: {SOURCES_FILE} names none")
     for source, cursor in rows:
         outgoing = "" if source.outgoing else ", nothing goes out"
-        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}")
+        refused = f"  not read: {source.refused}" if source.refused else ""
+        print(f"{source.slug}  ({source.name}{outgoing})  read until {iso(cursor.read_until) or 'never'}{refused}")
     print(f"built in: {', '.join(BUILT_IN)}")
     return 0
 
@@ -298,16 +450,129 @@ def radar_sources(arguments: argparse.Namespace, context: Context) -> int:
 def radar_sweep(arguments: argparse.Namespace, context: Context) -> int:
     """What a sweep starts from, in one answer: the time now, the sources with their cursors and the
     waits to hold against their source. The skill loads it with its text, so a sweep with nothing new
-    spends no model request on asking for it."""
+    spends no model request on asking for it. With ``--run`` it starts one fenced sweep run instead."""
+    if sum((arguments.run, arguments.chain, arguments.detach)) > 1:
+        raise UsageError("--run, --chain and --detach each start a sweep; give one")
+    if arguments.detach:
+        _refuse_in_a_sweep_run(context, "starting a sweep")
+        start = sweep_chain.start_detached(context.machine, context.environ)
+        print(start.message)
+        return 0
+    if arguments.run:
+        return _run_a_sweep(context)
+    if arguments.chain:
+        return _run_a_chain(context)
     store = _store(context)
     listed, rows = _sources_and_cursors(Sources(store))
+    listed = _stopped_in_this_chain(context, listed)
+    by_slug = {source.slug: source for source in listed or []}
+    rows = [(by_slug.get(source.slug, source), cursor) for source, cursor in rows]
     _settle(store, context)
     radar = Radar(store)
     found = radar.due(datetime.date.today())
     _name_unreadable(radar)
-    now = datetime.datetime.now().astimezone().replace(microsecond=0)
-    print_json({"now": iso(now), **_sources_json(store, listed, rows), "due": [entry_json(entry) for entry in found]})
+    now = _now()
+    print_json(
+        {"now": iso(now), **_sources_json(store, listed, rows, now), "due": [entry_json(entry) for entry in found]}
+    )
     return 0
+
+
+def _refuse_in_a_sweep_run(context: Context, what: str) -> None:
+    """A sweep run's skill may run every ``m2b radar`` command; one that writes is refused there, so
+    the run adds only through its tool, with the check of the words and the limit per session."""
+    if context.environ.get(sweep_run.SWEEP_RUN_VARIABLE) == "1":
+        raise ProblemError(f"{what} is refused in a sweep run; a sweep adds and closes through the radar tool")
+
+
+def _run_a_sweep(context: Context) -> int:
+    """One fenced sweep run in the foreground, and one line on how it ended."""
+    _refuse_in_a_sweep_run(context, "starting a sweep run")
+    config = load_machine_config(context.machine)
+    try:
+        listed = Sources(configured_store(config, context.machine)).listed() or []
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    executable = context.environ.get(MODEL_RUNNER_VARIABLE) or config.executables.get("claude", "claude")
+    command = sweep_run.sweep_command(
+        executable, launcher.PLUGIN_ROOT, listed, sweep_run.MODEL, sweep_run.MAX_TURNS, sweep_run.MAX_BUDGET_USD
+    )
+    keep = config.radar.keep_sweep_transcripts
+    if not keep:
+        sweep_run.remove_old_transcripts(context.machine, context.environ, datetime.datetime.now().astimezone())
+    run = sweep_run.run_sweep(command, context.machine, context.environ)
+    if run.error is None and run.session is not None and not keep:
+        sweep_run.remove_transcript(context.machine, context.environ, run.session)
+    if run.error:
+        raise ProblemError(_run_line(run))
+    print(_run_line(run))
+    return 0
+
+
+def _stopped_in_this_chain(context: Context, listed: list[Source] | None) -> list[Source] | None:
+    """In a run of a sweep's chain, the sources the driver stopped, refused with its reason."""
+    if listed is None or context.environ.get(sweep_run.SWEEP_RUN_VARIABLE) != "1":
+        return listed
+    try:
+        stopped = json.loads(context.environ.get(sweep_chain.STOPPED_VARIABLE) or "{}")
+    except ValueError:
+        stopped = {}
+    if not isinstance(stopped, dict):
+        return listed
+    return [
+        dataclasses.replace(source, refused=f"stopped in this sweep: {stopped[source.slug]}")
+        if source.refused is None and isinstance(stopped.get(source.slug), str)
+        else source
+        for source in listed
+    ]
+
+
+def _run_a_chain(context: Context) -> int:
+    """Fenced runs one after another until every source is read to its moment, a line for how it ended."""
+    _refuse_in_a_sweep_run(context, "starting a sweep's chain")
+    config = load_machine_config(context.machine)
+    store = configured_store(config, context.machine)
+    executable = context.environ.get(MODEL_RUNNER_VARIABLE) or config.executables.get("claude", "claude")
+
+    def run_one(
+        command: Sequence[str], environ: Mapping[str, str], timeout: float, pass_fds: Sequence[int]
+    ) -> sweep_run.SweepRun:
+        run = sweep_run.run_sweep(command, context.machine, environ, timeout, pass_fds)
+        print(_run_line(run), flush=True)
+        return run
+
+    def now() -> datetime.datetime:
+        return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+    try:
+        end = sweep_chain.run_chain(
+            store,
+            context.machine,
+            context.environ,
+            executable,
+            run_one,
+            time.monotonic,
+            now,
+            keep_transcripts=config.radar.keep_sweep_transcripts,
+        )
+    except sweep_chain.ChainRunningError as error:
+        raise ProblemError(f"{error}; {sweep_chain.progress_file(context.machine)} shows how it goes") from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    stopped = "".join(f"; {slug} stopped: {why}" for slug, why in end.stopped.items())
+    line = f"sweep {end.state} after {end.runs} run{'s' if end.runs != 1 else ''}{stopped}"
+    if end.state == sweep_chain.FAILED:
+        raise ProblemError(f"{line}: {end.reason}")
+    print(line + (f": {end.reason}" if end.reason else ""))
+    return 0
+
+
+def _run_line(run: sweep_run.SweepRun) -> str:
+    turns = f", {run.turns} turns" if run.turns is not None else ""
+    cost = f", {run.cost_usd:.2f} USD at the API price" if run.cost_usd is not None else ""
+    denied = f"; denied: {', '.join(run.denials)}" if run.denials else ""
+    outcome = f"failed: {run.error}" if run.error else "swept"
+    return f"{outcome} in {run.seconds:.0f} s{turns}{cost}{denied}"
 
 
 def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tuple[Source, Cursor]]]:
@@ -321,9 +586,17 @@ def _sources_and_cursors(sources: Sources) -> tuple[list[Source] | None, list[tu
     return listed, rows
 
 
-def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[Source, Cursor]]) -> dict[str, Any]:
+def _now() -> datetime.datetime:
+    return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+
+def _sources_json(
+    store: Store, listed: list[Source] | None, rows: list[tuple[Source, Cursor]], now: datetime.datetime
+) -> dict[str, Any]:
     """The sources as JSON, with ``file``, where the owner's list is or is to be written, so a session
-    that writes it with the owner needs no other way to find the store."""
+    that writes it with the owner needs no other way to find the store. Each source says where a sweep
+    starts reading it, ``read_from`` and ``outgoing_from``: its cursors, or ``FIRST_LOOK_DAYS`` back."""
+    first_look = now - datetime.timedelta(days=FIRST_LOOK_DAYS)
     return {
         "file": str(store.path(SOURCES_FILE)),
         "sources": [
@@ -332,8 +605,17 @@ def _sources_json(store: Store, listed: list[Source] | None, rows: list[tuple[So
                 "name": source.name,
                 "text": source.text,
                 "outgoing": source.outgoing,
+                "tools": list(source.tools),
+                "refused": source.refused,
                 "read_until": iso(cursor.read_until),
                 "outgoing_until": iso(cursor.outgoing_until),
+                "read_from": iso(cursor.read_until or first_look),
+                # Never later than the source's own start: an answer the owner sent after the oldest item
+                # read must be read, however long the source rested.
+                "outgoing_from": iso(cursor.outgoing_until or min(first_look, cursor.read_until or first_look)),
+                "gaps": [
+                    {"from": iso(gap.start), "until": iso(gap.until), "reason": gap.reason} for gap in cursor.gaps
+                ],
             }
             for source, cursor in rows
         ],
@@ -346,6 +628,18 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     """Moves the cursors of one or more sources forward to the same times; a time earlier than the one
     a cursor holds leaves it where it is. A source the list does not name moves none of them. With
     ``--show`` the radar follows, so a sweep ends in one call that cannot show the sources unread."""
+    if arguments.gap is not None or arguments.gap_done is not None:
+        return _source_gap(arguments, context)
+    if arguments.reason is not None:
+        raise UsageError("--reason goes with --gap")
+    if arguments.failed is not None:
+        if arguments.until is not None or arguments.outgoing_until is not None or arguments.more:
+            raise UsageError("--failed goes alone: a source that could not be read moves no time")
+        return _source_failed(arguments, context)
+    if arguments.until is None:
+        raise UsageError("--until is needed: the time up to which the source was read, or --failed")
+    if arguments.more < 0:
+        raise UsageError("--more is how many items wait for the next reading, 0 or more")
     store = _store(context)
     require_store_writable(store)
     until = _time_or_now(arguments.until, "--until")
@@ -353,7 +647,7 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
         _time_or_now(arguments.outgoing_until, "--outgoing-until") if arguments.outgoing_until is not None else None
     )
     try:
-        moved = Sources(store).check_all(arguments.source, until, outgoing)
+        moved = Sources(store).check_all(arguments.source, until, outgoing, arguments.more)
     except ValueError as error:
         raise UsageError(str(error)) from error
     except SourcesError as error:
@@ -361,6 +655,54 @@ def radar_checked(arguments: argparse.Namespace, context: Context) -> int:
     for name, stayed in moved:
         for line in stayed:
             print(f"m2b: {name}: {line}, later than the time given; a cursor only moves forward", file=sys.stderr)
+    if arguments.show:
+        return radar_view(arguments, context)
+    return 0
+
+
+def _source_gap(arguments: argparse.Namespace, context: Context) -> int:
+    """Keeps a window a reading could not read beside a source's cursor, or removes the one read again."""
+    others = (arguments.until, arguments.outgoing_until, arguments.failed)
+    if any(value is not None for value in others) or arguments.more or (arguments.gap and arguments.gap_done):
+        raise UsageError("--gap and --gap-done each go alone, for one source: a window moves no time")
+    if len(arguments.source) != 1:
+        raise UsageError("--gap and --gap-done name one source")
+    window = arguments.gap or arguments.gap_done
+    option = "--gap" if arguments.gap is not None else "--gap-done"
+    start, until = (_time(value, option) for value in window)
+    store = _store(context)
+    require_store_writable(store)
+    sources = Sources(store)
+    try:
+        if arguments.gap is not None:
+            sources.gap(arguments.source[0], start, until, arguments.reason or "")
+        else:
+            sources.gap_done(arguments.source[0], start, until)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
+    if arguments.show:
+        return radar_view(arguments, context)
+    return 0
+
+
+def _source_failed(arguments: argparse.Namespace, context: Context) -> int:
+    store = _store(context)
+    require_store_writable(store)
+    sources = Sources(store)
+    names = list(dict.fromkeys(arguments.source))
+    try:
+        # Every name first, as a reading does: a name the list lacks writes none of them.
+        for name in names:
+            sources.require_listed(name)
+            sources.cursor(name)
+        for name in names:
+            sources.fail(name, arguments.failed)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    except SourcesError as error:
+        raise ProblemError(str(error)) from error
     if arguments.show:
         return radar_view(arguments, context)
     return 0
@@ -391,6 +733,8 @@ def radar_from_session(arguments: argparse.Namespace, context: Context) -> int:
         raise ProblemError(str(error)) from error
     if action == "close":
         print(f"closed {done.entry_id}")
+    elif done.pending is not None:
+        print(f"{done.pending} {done.entry_id}")
     else:
         print(f"added {done.entry_id}" if done.is_new else f"exists as {done.entry_id}; nothing added")
     return 0
@@ -412,6 +756,7 @@ def radar_list(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_add(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "adding an entry with a command")
     if arguments.confirmed:
         _refuse_inside_claude_code(context, "an entry with your yes (--confirmed)")
     if arguments.quote is None and not arguments.confirmed:
@@ -491,6 +836,11 @@ def _from_capture(store: Store, name: str, arguments: argparse.Namespace) -> tup
         raise UsageError(f"{relative} has no frontmatter; it is no capture")
     if fields.get(KIND) == KIND_WORKLOG:
         raise UsageError("a worklog note gives no entry: a program wrote it, the owner said none of it")
+    if _is_a_kept_commitment(store, fields.get(FROM_PROPOSAL)):
+        raise UsageError(
+            "a capture of a kept commitment gives no entry: harvest put on the radar the commitments that"
+            " name another side, and this one names nobody; file it as without the radar"
+        )
     if entries.normalized(arguments.quote) not in entries.normalized(note.body):
         raise UsageError(f"the quote does not stand in {name}; copy the words as the capture holds them")
     created = read_created(fields)
@@ -499,7 +849,22 @@ def _from_capture(store: Store, name: str, arguments: argparse.Namespace) -> tup
     return CAPTURE_SOURCE, created.value
 
 
+def _is_a_kept_commitment(store: Store, proposal: str | None) -> bool:
+    """Whether a capture's ``from_proposal`` names a kept commitment. Harvest files a kept commitment
+    that names another side on the radar itself and writes one that names nobody as a capture, the
+    owner's own plan as often as a promise: filed again it would be a promise to "someone" after all.
+    A kept agreement or fact is no such capture, and its who-owes-whom the filing may put on the radar."""
+    if not proposal:
+        return False
+    try:
+        kept = proposals.load(store).entries.get(proposal)
+    except (StoreError, ConfigError, ProposalsError) as error:
+        raise ProblemError(f"{proposals.PROPOSALS_FILE} cannot be read: {error}") from error
+    return kept is not None and kept.kind == COMMITMENT
+
+
 def radar_close(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "closing an entry with a command")
     _refuse_inside_claude_code(context, "closing an entry")
     if (arguments.evidence is None) != (arguments.evidence_at is None):
         raise UsageError("--evidence and --evidence-at come together")
@@ -518,6 +883,7 @@ def radar_close(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "reopening an entry")
     store = _store(context)
     require_store_writable(store)
     radar = Radar(store)
@@ -529,6 +895,7 @@ def radar_reopen(arguments: argparse.Namespace, context: Context) -> int:
 
 
 def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
+    _refuse_in_a_sweep_run(context, "editing an entry")
     store = _store(context)
     require_store_writable(store)
     changes: dict[str, object] = {}
@@ -553,6 +920,55 @@ def radar_edit(arguments: argparse.Namespace, context: Context) -> int:
         entry = radar.get(arguments.id)
         task_link.redate(store, tasks, entry, entry.due)
     return 0
+
+
+def radar_pending(arguments: argparse.Namespace, context: Context) -> int:
+    """The items a sweep could not file, or the owner's answer to one: ``keep`` files it as a confirmed
+    entry, ``drop`` removes it. An answer is the owner's own: refused in a sweep run and in a
+    session's shell."""
+    store = _store(context)
+    if arguments.answer is None:
+        if arguments.id is not None:
+            raise UsageError("m2b radar pending keep <id> or drop <id>")
+        found = _pending_items(store)
+        if arguments.json:
+            print_json([item.as_json() for item in found])
+        else:
+            for item in found:
+                print(_pending_line(item))
+        return 0
+    if arguments.id is None:
+        raise UsageError(f"m2b radar pending {arguments.answer} <id>: name the item")
+    _refuse_in_a_sweep_run(context, f"{arguments.answer} of a pending item")
+    _refuse_inside_claude_code(context, f"{arguments.answer} of a pending item")
+    require_store_writable(store)
+    now = datetime.datetime.now().astimezone().replace(microsecond=0)
+    waiting = pending.Pending(store)
+    try:
+        if arguments.answer == "keep":
+            print(f"kept {waiting.keep(arguments.id, now)}")
+        else:
+            waiting.drop(arguments.id, now)
+            print(f"dropped {arguments.id}")
+    except pending.PendingError as error:
+        raise UsageError(str(error)) from error
+    except (ValueError, RadarError) as error:
+        raise ProblemError(f"pending item {arguments.id} could not be kept: {error}") from error
+    return 0
+
+
+def _pending_items(store: Store) -> list[pending.Item]:
+    try:
+        return pending.Pending(store).items()
+    except pending.PendingError as error:
+        raise ProblemError(str(error)) from error
+
+
+def _pending_line(item: pending.Item) -> str:
+    where = f"{item.source}, {iso(item.at)}"
+    if item.words is None:
+        return f"{item.id}  a message in {where}: {item.why}"
+    return f'{item.id}  {item.kind} {item.who}: {item.text} ({where}): "{item.words}"; {item.why}'
 
 
 def radar_held(arguments: argparse.Namespace, context: Context) -> int:

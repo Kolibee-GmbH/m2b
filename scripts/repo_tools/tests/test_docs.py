@@ -22,7 +22,7 @@ PLUGIN = REPO / "plugins" / "m2b"
 # The first cell of a table row that shows an ``m2b`` command: the words up to its first argument.
 COMMAND_ROW = re.compile(r"^\| `m2b((?: [a-z][a-z-]*)+)[ `]", re.MULTILINE)
 # A slash command the band's mod registers.
-BAND_COMMAND = re.compile(r"^  name: '(m2b-[a-z-]+)',$", re.MULTILINE)
+BAND_COMMAND = re.compile(r"^  name: '(m2b-[a-z-]+|cockpit)',$", re.MULTILINE)
 # A Markdown link or image to a relative target, without its #anchor or title.
 RELATIVE_LINK = re.compile(r"\]\((?!https?:|mailto:|#)<?([^)#\s>]+)>?(?:#[^)\s]*)?(?:\s+\"[^\"]*\")?\)")
 # The same in HTML, as the README's header uses.
@@ -86,7 +86,7 @@ class CommandsPageTest(unittest.TestCase):
             name for source in (PLUGIN / "hooks").glob("*.ts*") for name in BAND_COMMAND.findall(source.read_text())
         )
 
-        self.assertEqual(len(commands), 6, commands)
+        self.assertEqual(len(commands), 7, commands)
         self.assertEqual([name for name in commands if f"`/{name}" not in self.page], [])
 
     def test_the_readme_links_the_page(self) -> None:

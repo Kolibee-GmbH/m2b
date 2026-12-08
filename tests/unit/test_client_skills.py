@@ -287,6 +287,39 @@ class RadarSweepAfterARefusalTest(unittest.TestCase):
                 self.assertIn(sentence, skill)
 
 
+class RadarSweepToolsLineTest(unittest.TestCase):
+    def test_a_sweep_leaves_a_source_whose_tools_line_is_refused_and_says_why(self) -> None:
+        """Covers: B357"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("A source whose `refused` is not null is not read in this sweep", skill)
+        self.assertIn("name it as not read with that reason", skill)
+
+    def test_a_run_says_what_waits_and_what_failed_per_source(self) -> None:
+        """Covers: B360"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("`--more` says how many items wait (at least 1)", skill)
+        self.assertIn('m2b radar checked <slug> --failed "<why>"', skill)
+
+    def test_a_draft_is_not_outgoing(self) -> None:
+        """Covers: B358"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("A draft is not outgoing: words in a message the owner has not sent are no promise", skill)
+
+
+class RadarSweepFirstLookTest(unittest.TestCase):
+    def test_a_sweep_reads_from_where_m2b_says_it_starts(self) -> None:
+        """Covers: B378"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("Read only items written after `read_from`", skill)
+        self.assertIn("the owner's own messages after `outgoing_from`", skill)
+
+    def test_a_long_message_is_read_in_its_new_part_and_the_cut_is_named(self) -> None:
+        """Covers: B379"""
+        skill = one_line(skill_text("radar"))
+        self.assertIn("at most 20,000 characters", skill)
+        self.assertIn("say in your answer which message you cut", skill)
+
+
 class CurrentItemPlacementTest(unittest.TestCase):
     def test_ingest_says_where_a_current_item_goes(self) -> None:
         """Covers: B138"""
@@ -486,3 +519,12 @@ class CaptureFileSkillTest(unittest.TestCase):
             "m2b:capture copies it into the inbox, and Claude Code asks the user first.",
             tool_description("NOTE_RULES"),
         )
+
+
+class SetupAsksForTheDailySweepTest(unittest.TestCase):
+    def test_setup_asks_whether_a_session_start_sweeps_each_day_and_sets_it_on_a_yes(self) -> None:
+        """Covers: B368"""
+        text = one_line(skill_text("setup"))
+        self.assertIn("Sweep your sources each day?", text)
+        self.assertIn("m2b settings set radar.sweep daily", text)
+        self.assertIn("The default is `off`", text)

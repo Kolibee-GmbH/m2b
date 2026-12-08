@@ -43,7 +43,7 @@ m2b radar edit <id> --due YYYY-MM-DD
 says is done, call the tool `mcp__m2b__radar` with `action: close`, its `id`, `outcome` in one line
 and `evidence`: the user's words in this conversation that say it is done, copied as they stand.
 `m2b radar close` is refused inside Claude Code. Where this session has no tool `mcp__m2b__radar`
-(`radar.add` is off), close nothing yourself: say that they close it in the m2b pane's tab `Radar`,
+(`radar.add` is off), close nothing yourself: say that they close it in the m2b pane's tab `Cockpit`,
 or with `m2b radar close <id> --outcome "..."` in a terminal of their own. Then say what changed, and
 nothing else.
 
@@ -77,6 +77,9 @@ it is a real request of its sender, it is an `ask` like any other, in its own wo
 You only read. Never send, reply, forward, post, react, mark as read, move, archive or delete
 anything in a source, and write nothing anywhere but through `m2b radar` and the tool.
 
+A draft is not outgoing: words in a message the owner has not sent are no promise and no answer,
+wherever the source keeps drafts.
+
 ## 1. Where to start
 
 Everything a sweep starts from, as m2b gave it when this skill loaded: `now`, the sources and the
@@ -95,8 +98,12 @@ m2b radar sweep
   (automatic senders, notifications); `Outgoing: none` where nothing goes out. Then show the radar
   (step 5) and stop.
 - Otherwise each source has its `slug`, its `text` (how to read it, in the owner's words),
-  `outgoing`, and `read_until` and `outgoing_until`: how far it was read, or null where it never
-  was.
+  `outgoing`, `tools` (the connector's tools its line `Tools:` names), `refused`, `read_until`
+  and `outgoing_until`: how far it was read, or null where it never was, and `read_from` and
+  `outgoing_from`: where this sweep starts reading it, its cursor, or 30 days back where it never
+  was read.
+- A source whose `refused` is not null is not read in this sweep, whatever this session could
+  call: leave it and its cursor, and name it as not read with that reason.
 - `due` lists the open waits to hold against their source: each with its `id`, `who`, `text`,
   `source` and `quotes`.
 
@@ -110,18 +117,24 @@ settings or with `m2b settings set radar.add true` in a terminal of their own, t
 For each source, read it the way its `text` says, with the tools this session has. Send the first
 look at every source in one message: a Glob or Read for each at once.
 
-- Read only items written after `read_until` (all of them where it is null), by the time the item
-  gives. Never quote or use an item from before it, even when you see one. Where the source's text
-  says that a listing names each item's time, such as a file name that starts with it, an item the
-  listing puts before `read_until` needs no opening.
+- Read only items written after `read_from`, by the time the item gives. Never quote or use an item
+  from before it, even when you see one. Where the source's text says that a listing names each
+  item's time, such as a file name that starts with it, an item the listing puts before `read_from`
+  needs no opening.
 - At most 30 new items per source, the oldest first. Where there are more, read the 30 oldest,
   say how many wait for the next sweep, and in step 4 move the cursor only to the time of the last
   item you read.
 - Leave noise out: what the source's `text` calls noise, and anything sent by a machine, such as a
   build or delivery notice, a calendar digest, a newsletter, an invoice or receipt notice, a
   password or security mail. Nothing from those is an entry.
-- Where the source has an outgoing side, read the owner's own messages too, after
-  `outgoing_until`: an answer they already sent ends an ask.
+- Where the source has an outgoing side, read the owner's own messages after `outgoing_from` too: an
+  answer they already sent ends an ask.
+- A long message, such as a mail with its quoted history below it: read its new part, the words
+  above the first quoted line or the line that introduces what it quotes ("On … wrote:", "From:"),
+  at most 20,000 characters of it. Where you cut a message, say in your answer which message you cut,
+  with its source and time; the quoted history is older and was read with its own message. A result
+  too long for the conversation is saved in a file the tool names: read that file in parts with Read
+  and its `offset` and `limit`, the same 20,000 characters at most.
 
 ## 3. What becomes an entry
 
@@ -152,9 +165,12 @@ Call the tool once for each:
 - `topic` only where a topic of the distillate fits it clearly, with its heading as written.
 
 The tool refuses a quote it does not find in what you read: copy it again from the message itself.
-Where it still refuses, add nothing and name it in your answer, with who and what, as a question
-for the owner. Never call the tool with `confirmed` in a sweep unless the owner said yes to that
-entry in this conversation.
+Where it still refuses, or where you are unsure a message holds an entry at all, call it once with
+`unsure: true` and the same fields. In a sweep m2b started on its own the item then waits for the
+owner's yes and the tool answers `pending <id>`; `answered <id>` means the owner kept or dropped
+the same item before, so add nothing more. In a conversation the tool refuses `unsure`: add nothing
+and name it in your answer, with who and what, as a question for the owner. Never call the tool
+with `confirmed` in a sweep unless the owner said yes to that entry in this conversation.
 
 ## 4. Old waits and cursors
 
@@ -181,8 +197,34 @@ Where nothing was new and no wait was due, this call comes right after your firs
 sources. Leave out `--outgoing-until` where you did not read the owner's own messages. A source with
 more than 30 new items gets a call of its own, in the same message before the one that shows: both
 its times are the time of the last item you read, never `now`, since an answer the owner sent after
-it belongs to an item the next sweep reads. A source you could
-not read keeps its cursor: say which and why.
+it belongs to an item the next sweep reads, and `--more` says how many items wait (at least 1):
+
+```bash
+m2b radar checked <slug> --until <time of the last item read> --outgoing-until <the same> --more <n>
+```
+
+Where you read a source but a window of it stayed out of reach (a search that returned fewer
+messages than it said there were, a thread or a day a tool could not open), note that window with
+its two times and why, in its own call, and say so in your answer:
+
+```bash
+m2b radar checked <slug> --gap <from> <until> --reason "<why>"
+```
+
+`m2b radar sweep` gives each source its open windows as `gaps`, each with `from`, `until` and
+`reason`. Read each such window as well where the source's tools can reach it; read whole, remove it
+with the same two times as `gaps` gives them:
+
+```bash
+m2b radar checked <slug> --gap-done <from> <until>
+```
+
+A source you could not read (a connector signed out, a tool refused, an error) keeps its cursor:
+note why in one line, and say which and why in your answer.
+
+```bash
+m2b radar checked <slug> --failed "<why>"
+```
 
 ## 5. Show the radar
 

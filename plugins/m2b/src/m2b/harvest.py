@@ -453,24 +453,29 @@ def _write_kept(
     """Writes what a kept proposal becomes; False where it waits for the next run."""
     if radar and entry.kind == COMMITMENT:
         # The entry's id comes from its words, so a rerun after a crash finds it again.
-        return _promise_from_proposal(store, tasks, entry, report)
+        return _promise_from_proposal(store, tasks, key, entry, now, report)
     _capture_proposal(store, tasks, key, entry, now, report)
     return True
 
 
-def _promise_from_proposal(store: Store, tasks: Tasks, entry: proposals.Entry, report: HarvestReport) -> bool:
+def _promise_from_proposal(
+    store: Store, tasks: Tasks, key: str, entry: proposals.Entry, now: datetime.datetime, report: HarvestReport
+) -> bool:
     """Adds a kept commitment to the radar as a promise and gives it its task; False where the radar
     cannot take it, and the answer waits for the next run.
 
     The quote was checked against the session when the proposal was made, so the entry is
     ``quoted``. Its time is the start of the day the words were said, the hour being unknown. Its
-    ``who`` is the one the reading found in the quote, else ``someone``. An open promise whose words
+    ``who`` is the one the reading found in the quote. One whose quote names nobody is the owner's
+    own plan ("I go to the kickoff on Thursday") as often as a promise, and a promise needs another
+    side: unless an open promise holds its words, it is filed as a capture, with its task where it has
+    a day, as it was before the radar. An open promise whose words
     hold the quote, or the quote theirs, is the same promise said in a longer or shorter stretch,
     unless it names another person: it stays the one entry and takes the name and the day where it
     had none. The same words as an entry the tool
     added are that entry, which keeps its ``who``. ``new`` passes the check for a second wording
-    (same kind, same person, same day): entries from proposals often share the ``who`` ``someone``,
-    so that check would take two promises of one day for one.
+    (same kind, same person, same day): two promises kept from one day to the same person are two,
+    and that check would take them for one.
     """
     radar = Radar(store)
     try:
@@ -490,10 +495,13 @@ def _promise_from_proposal(store: Store, tasks: Tasks, entry: proposals.Entry, r
         task_link.link(store, tasks, filed)
         report.promises.append(known.id)
         return True
+    if entry.who is None:
+        _capture_proposal(store, tasks, key, entry, now, report)
+        return True
     promise = Entry(
         id="",
         kind=PROMISE,
-        who=entry.who or SOMEONE,
+        who=entry.who,
         text=entry.text,
         source=SESSION,
         at=datetime.datetime(entry.day.year, entry.day.month, entry.day.day).astimezone(),

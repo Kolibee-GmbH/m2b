@@ -1076,7 +1076,7 @@ test('not fullscreen: open opens the pane as a dialog in the view it starts in, 
   expect(opened).toEqual([AS_A_DIALOG])
   const block = await drawPane($, clock, 'inline', 100)
 
-  expect((await texts(block))[0]).toBe('Waits for you')
+  expect((await texts(block))[0]).toBe('m2b asks you')
   expect(await partLines(block, 'session')).toContain('[Northwind] 3 facts, 1 current')
   expect(await shownBand(band)).toEqual(WITH_TOPICS)
   await block.unmount()
@@ -1198,7 +1198,7 @@ for (const [situation, arrange] of OPEN_IS_THE_ONE_BUTTON) {
 
     expect(opened).toEqual([AS_A_DIALOG])
     const block = await drawPane($, clock, 'inline', 100)
-    expect((await texts(block))[0]).toBe('Waits for you')
+    expect((await texts(block))[0]).toBe('m2b asks you')
     expect(await shownTab(block)).toBe('overview')
     // The button shows the pane and writes nothing.
     expect(fake.writes()).toHaveLength(writesBefore)
@@ -1395,6 +1395,7 @@ test('the small form is in the order of the overview: what waits, the tasks due,
   const glance = (fields: Partial<SessionModel>): string[] =>
     glanceLines({
       given: null,
+      others: null,
       notes: 0,
       rowNotice: null,
       folderNotice: null,
@@ -1416,10 +1417,10 @@ test('the small form is in the order of the overview: what waits, the tasks due,
   expect(glance({})).toEqual([notLooked])
   expect(glance({ given: { ...known, error: 'm2b did not answer' } })).toEqual([notLooked, 'm2b could not look at this session.'])
   expect(glance({ given: { ...known, known: false } })).toEqual([notLooked, 'm2b holds no note of this session.'])
-  expect(glance({ snapshot: quiet })).toEqual(['Nothing waits for you.', notLooked])
+  expect(glance({ snapshot: quiet })).toEqual(['m2b asks you nothing.', notLooked])
   // A session given no topic gets no line: a count of none is not said.
-  expect(glance({ given: known, snapshot: quiet })).toEqual(['Nothing waits for you.'])
-  expect(glance({ given: { ...known, topics: [topic] }, snapshot: quiet })).toEqual(['Nothing waits for you.', '1 topic in this session'])
+  expect(glance({ given: known, snapshot: quiet })).toEqual(['m2b asks you nothing.'])
+  expect(glance({ given: { ...known, topics: [topic] }, snapshot: quiet })).toEqual(['m2b asks you nothing.', '1 topic in this session'])
   expect(glance({ given: { ...known, topics: [topic, topic] }, snapshot: quiet })[1]).toBe('2 topics in this session')
   const one = { ...quiet, candidates: [{ id: 'c1', title: 'Remember? Dana prefers tea' }] }
   expect(glance({ given: known, snapshot: one })).toEqual(['1 waits for you'])
@@ -1441,8 +1442,8 @@ test('the small form is in the order of the overview: what waits, the tasks due,
     '2 overdue, 1 due today',
     '1 topic in this session',
   ])
-  expect(glance({ given: known, snapshot: { ...quiet, due: due.slice(1) } })).toEqual(['Nothing waits for you.', '2 overdue'])
-  expect(glance({ given: known, snapshot: { ...quiet, due: due.slice(0, 1) } })).toEqual(['Nothing waits for you.', '1 due today'])
+  expect(glance({ given: known, snapshot: { ...quiet, due: due.slice(1) } })).toEqual(['m2b asks you nothing.', '2 overdue'])
+  expect(glance({ given: known, snapshot: { ...quiet, due: due.slice(0, 1) } })).toEqual(['m2b asks you nothing.', '1 due today'])
 })
 
 test('claude -p, no surface: nothing opens or stays open, and /m2b-pane answers as text', async ($, on) => {

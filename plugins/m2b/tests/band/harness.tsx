@@ -209,6 +209,8 @@ export class FakeM2b {
   redatedId: string | null = null
   status: unknown = STATUS
   failure: string | null = null
+  /** What `m2b band --json` counts of the radar under `radar`; left out where null, as by a core before the counts. */
+  radarCounts: Record<string, unknown> | null = null
   statusFails = false
   /** Whether m2b is set up on this machine: its machine config exists, else every command answers "not set up". */
   isSetUp = true
@@ -344,7 +346,17 @@ export class FakeM2b {
   /** How `m2b radar from-session` ends. */
   radarAnswer: ProcessRunResult = ok('added promise-5bcc220552a6\n')
   /** What `m2b radar --json` answers: the topics with their three lists, and the sources not read. */
-  radarView: { topics: Record<string, unknown>[]; not_read: { source: string; reason: string }[] } = { topics: [], not_read: [] }
+  radarView: {
+    topics: Record<string, unknown>[]
+    not_read: { source: string; reason: string }[]
+    pending?: Record<string, unknown>[]
+    sources?: Record<string, unknown>[]
+    day?: Record<string, unknown>
+    sweep?: Record<string, unknown>
+  } = {
+    topics: [],
+    not_read: [],
+  }
   /** When set, `m2b radar --json` prints this in place of its answer, whatever its shape. */
   radarViewPrints: string | null = null
   /** When set, `m2b radar --json` fails with this as its message. */
@@ -353,6 +365,20 @@ export class FakeM2b {
   radarCloseFails: string | null = null
   /** What `m2b radar close` was handed: its arguments and the variables, one entry per call. */
   readonly radarCloses: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** What `m2b radar pending keep` and `drop` were handed: their arguments and the variables, one entry per call. */
+  readonly radarPendings: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b radar pending keep` and `drop` fail with this as their message, and nothing changes. */
+  radarPendingFails: string | null = null
+  /** What `m2b radar sweep --detach` was handed: its arguments and the variables, one entry per call. */
+  readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
+  radarSweepFails: string | null = null
+  /** What `m2b cockpit go --json` answers: how the jump went, in the core's words, the folder and the pane. */
+  cockpitGo: Record<string, unknown> = { state: 'focused', message: 'Went to the Cockpit.', folder: '/home/alex/Cockpit', pane: 'w2-1' }
+  /** When set, `m2b cockpit go` fails with this as its message. */
+  cockpitGoFails: string | null = null
+  /** The slash commands Claude Code lists besides the mod's own, as `$.command.list()` gives them. */
+  listedCommands: { name: string; description: string; source: 'builtin' | 'plugin' | 'user' | 'mcp'; plugin?: string }[] = []
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -510,6 +536,26 @@ export class FakeM2b {
     if (args[0] === 'radar' && args[1] === 'close') {
       this.radarCloses.push({ args: [...args], env })
       return this.radarCloseFails === null ? this.closeOnRadar(args[2] ?? '') : fail(this.radarCloseFails)
+    }
+    if (args[0] === 'radar' && args[1] === 'pending' && (args[2] === 'keep' || args[2] === 'drop')) {
+      this.radarPendings.push({ args: [...args], env })
+      if (this.radarPendingFails !== null) {
+        return fail(this.radarPendingFails)
+      }
+      this.radarView.pending = (this.radarView.pending ?? []).filter(item => item['id'] !== args[3])
+      return ok(args[2] === 'keep' ? 'kept promise-9a8b7c6d5e4f\n' : `dropped ${args[3]}\n`)
+    }
+    if (args[0] === 'radar' && args[1] === 'sweep' && args[2] === '--detach') {
+      this.radarSweeps.push({ args: [...args], env })
+      if (this.radarSweepFails !== null) {
+        return fail(this.radarSweepFails)
+      }
+      // As the core's chain does: it holds the lock and says so in its progress file from its start.
+      this.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:30:05+00:00' }
+      return ok(`a sweep started in the background (process 4242); ${this.home}/.local/state/m2b/radar-sweep.json shows how it goes\n`)
+    }
+    if (args[0] === 'cockpit' && args[1] === 'go') {
+      return this.cockpitGoFails === null ? ok(`${JSON.stringify(this.cockpitGo)}\n`) : fail(this.cockpitGoFails)
     }
     if (args[0] === 'radar' && args[1] === 'from-session') {
       this.radarCalls.push({ stdin: stdin ?? '', env })
@@ -771,7 +817,8 @@ export class FakeM2b {
     const proposals = this.proposalsPart ?? this.waitingProposals()
     const band = this.bandPart === undefined ? this.settingsPart() : { band: this.bandPart }
     const edits = this.countsEdits ? { edits_not_kept: Object.values(this.edits).filter(edit => edit.differs).length } : {}
-    return ok(JSON.stringify({ version: this.version, ...band, tasks, ...(proposals === null ? {} : { proposals }), status: this.status, ...edits }))
+    const radar = this.radarCounts === null ? {} : { radar: this.radarCounts }
+    return ok(JSON.stringify({ version: this.version, ...band, tasks, ...(proposals === null ? {} : { proposals }), status: this.status, ...edits, ...radar }))
   }
 
   /** What `m2b source --json --viewer` names under `edit` for `file`: its copy, and the kept edits that wait. */
@@ -1242,6 +1289,7 @@ export async function start(
     commands.push(e)
     return { value: { command: e.name } }
   })
+  on('command.list', () => ({ value: fake.listedCommands }))
   const tools: RegisteredTool[] = []
   on('tool.register', (_, e) => {
     tools.push(e)
@@ -1449,7 +1497,7 @@ export async function answerKeys(ui: { findAll: (q: { type: string }) => Promise
 
 /** The key of the box that holds the pane's row of tabs. */
 const TABS = 'tabs'
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
 
 /**
  * A tab of the pane's row as drawn: its label, and the key of its button; `key` is null for the
@@ -1580,8 +1628,8 @@ export async function linesAt(ui: Drawn, key: string): Promise<string[] | null> 
 }
 
 /** The title of each part of the overview, by the key the part is drawn under. */
-export const PARTS = { waits: 'Waits for you', today: 'Today', session: 'This session', m2b: 'm2b' } as const
-/** The line the overview draws in place of "Waits for you" and "Today" where neither has a row. */
+export const PARTS = { waits: 'm2b asks you', today: 'Today', session: 'This session', m2b: 'm2b' } as const
+/** The line the overview draws in place of "m2b asks you" and "Today" where neither has a row. */
 export const NOTHING_AT_ALL = 'Nothing waits for you, nothing due today.'
 
 /** Whether the lines drawn begin as the overview does: with what waits, or with the quiet line in its place. */

@@ -47,13 +47,13 @@ const NOTE_WORDS = 'She starts at Northwind in April.'
 const FACTS = ['distillate', 'topics', '--json']
 
 /** The tabs that stay, in the order drawn. */
-const TABS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'radar', 'facts', 'settings']
+const TABS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
   review: 'Review',
   tasks: 'Tasks',
-  radar: 'Radar',
+  cockpit: 'Cockpit',
   facts: 'Facts',
   settings: 'Settings',
 }
@@ -78,7 +78,7 @@ const SHOWN: Readonly<Record<View, Shown>> = {
   proposals: 'proposals',
   review: 'review',
   tasks: 'tasks',
-  radar: 'radar',
+  cockpit: 'cockpit',
   facts: 'facts',
   settings: 'settings',
   group: 'aside',
@@ -92,13 +92,13 @@ const ASIDE: Readonly<Partial<Record<View, string>>> = { group: 'About this setu
 /** The seventh tab above a source: its fact file, a button that leads back to it. */
 const BACK_TO_DANA: ShownTab = { label: 'dana', key: 'tab:fact:in:source' }
 const DANA_SHOWN: ShownTab = { label: 'dana', key: 'tab:fact:shown' }
-/** A line each view draws and no other does: the review has a part "Waits for you" too, so the overview is told by its part "Today". */
+/** A line each view draws and no other does: the review has a part "m2b asks you" too, so the overview is told by its part "Today". */
 const SAYS: Readonly<Record<View, string>> = {
   overview: 'Today',
   proposals: 'said on 2026-03-12: "Dana runs IT at Northwind"',
   review: 'lint: broken link in a.md',
   tasks: LADDER_TASK,
-  radar: RADAR_ENTRY,
+  cockpit: RADAR_ENTRY,
   // A fact that names its file is drawn as the row that opens it.
   facts: opening(DANA_FACT),
   settings: 'that only inform or are changed by a command',
@@ -114,7 +114,7 @@ const COMMANDS: Readonly<Record<View, string>> = {
   proposals: 'm2b-proposals',
   review: 'm2b-review',
   tasks: 'm2b-pane',
-  radar: 'm2b-pane',
+  cockpit: 'm2b-pane',
   facts: 'm2b-pane',
   settings: 'm2b-settings',
   group: 'm2b-settings',
@@ -262,14 +262,14 @@ test('above the view the pane starts in stand Overview, Proposals with the numbe
     { label: 'Proposals 3', key: 'tab:proposals:in:overview' },
     { label: 'Review', key: 'tab:review:in:overview' },
     { label: 'Tasks', key: 'tab:tasks:in:overview' },
-    { label: 'Radar', key: 'tab:radar:in:overview' },
+    { label: 'Cockpit', key: 'tab:cockpit:in:overview' },
     { label: 'Facts', key: 'tab:facts:in:overview' },
     { label: 'Settings', key: 'tab:settings:in:overview' },
   ])
   // The row is the first thing drawn: the view stands below it.
   expect((await ui.findAll({ type: 'Button' }))[0]?.key).toBe('tab:overview:in:overview')
   expect(await shownTab(ui)).toBe('overview')
-  expect((await texts(ui))[0]).toBe('Waits for you')
+  expect((await texts(ui))[0]).toBe('m2b asks you')
   await ui.unmount()
 })
 
@@ -322,7 +322,7 @@ test("one of the six shown is a button in the accent, as is a fact file's tab sh
   await ui.unmount()
 })
 
-const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', radar: 'a', facts: 'f', settings: 's' }
+const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', cockpit: 'c', facts: 'f', settings: 's' }
 
 test('each of the six tabs has its first letter as its key above every view, a tab beside them none, and no other button of the pane has a key', async ($, on) => {
   // Covers: B315

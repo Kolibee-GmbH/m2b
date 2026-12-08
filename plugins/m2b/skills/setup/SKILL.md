@@ -86,6 +86,13 @@ Ask in the owner's language, one short question at a time, with the choices:
   the worklog (`worklog_leave_out`) or that `m2b distillate off` was run in, nothing reaches the
   model. The default is no. Send the answer as `"read_sessions"`, `true` or `false`.
 
+- **Sweep your sources each day?** (only when `machine_config` has no `radar.sweep`): with `daily`,
+  a session start reads the mail, chats and other places `radar/sources.md` names in the background,
+  once the last sweep started more than 8 hours ago, with the tools each source names and nothing
+  that writes; it counts against the owner's Claude usage like a session. The default is `off`: a
+  sweep runs only when the owner starts one. Not part of the answers: on a yes, run
+  `m2b settings set radar.sweep daily` after step 3.
+
 Never ask for something the store already holds, unless the owner wants to change it.
 
 ## 3. Apply
@@ -133,7 +140,7 @@ List only the steps that apply, as a numbered list, each with where to click or 
    Claude.
 3. A missing executable from `missing_executables`: the line `m2b config set executables.<name> <path>`.
 4. The radar, unless `machine_config` sets `radar.add` to `true`: it fills once the owner presses
-   `on` in the tab `Radar` of the m2b pane, which turns `radar.add` on for the sessions that start
+   `on` in the tab `Cockpit` of the m2b pane, which turns `radar.add` on for the sessions that start
    after it, and `set up sources` there names the mail and chats a sweep reads. Setup turns neither
    on: a session's entries land without a question, so that is the owner's own press, and from a
    session's shell m2b refuses it.

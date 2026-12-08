@@ -30,6 +30,9 @@ still waits for keep or drop, with the fields the band draws, how many answers w
 next run, and how many proposals sessions handed in wait for a run to take them in (null where
 their folder could not be listed). A store where that cannot be looked at is named in ``proposals.error``, like the task
 list in its part, and the other parts still answer: could not look is never an empty list.
+``radar`` counts what others wait for, without a name: open asks, promises due by today, follow-ups
+due by today and what a sweep could not file, read from the store's ``radar/`` files alone; a
+radar that cannot be read is named in ``radar.error``.
 ``version`` is this core's: the launcher always runs the installed one, while a session keeps the
 band it loaded, so the band compares the two and asks for a reload when they differ.
 ``session``, only with ``--session <id>``, is what m2b gave that session, as this machine noted it
@@ -56,7 +59,7 @@ from typing import Any
 
 from m2b import fact_edit, topic_state
 from m2b.commands import Context, UsageError
-from m2b.commands.backends import configured_store, configured_tasks
+from m2b.commands.backends import configured_store, configured_tasks, short_calendar
 from m2b.commands.doctor import NOT_REACHABLE, PROBE_FAILURES, REACHABLE, Check
 from m2b.commands.output import print_json
 from m2b.commands.proposals import waiting_answer
@@ -69,12 +72,13 @@ from m2b.hook_input import project_folder
 from m2b.launcher import core_version
 from m2b.notes.memory_index import parse_fact_line
 from m2b.proposals import ProposalsError
+from m2b.radar import pending
+from m2b.radar.entries import ASK, PROMISE, WAIT, Radar, RadarError
 from m2b.tasks import markers
 from m2b.tasks.base import Task
 from m2b.todos import due_by_today
 
 # The configured calendar timeout (20 seconds by default) may be longer; the band's answer is waited for.
-CALENDAR_BUDGET_SECONDS = 10
 
 
 def band_command(arguments: argparse.Namespace, context: Context) -> int:
@@ -93,7 +97,7 @@ def band_command(arguments: argparse.Namespace, context: Context) -> int:
     if arguments.tasks_only:
         print_json({"tasks": tasks})
         return 0
-    status = status_answer(_short_calendar(config), context, tasks_check)
+    status = status_answer(short_calendar(config), context, tasks_check)
     waiting = _proposals_part(config, context)
     answer = {
         "version": core_version(),
@@ -102,6 +106,7 @@ def band_command(arguments: argparse.Namespace, context: Context) -> int:
         "proposals": waiting,
         "status": status,
         "edits_not_kept": fact_edit.differing_copies(context.machine),
+        "radar": _radar_part(config, context, datetime.date.today()),
     }
     if arguments.session is not None:
         answer["session"] = _session_part(config, context, arguments.session)
@@ -140,17 +145,34 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
     }
 
 
+def _radar_part(config: MachineConfig, context: Context, today: datetime.date) -> dict[str, Any]:
+    """What others wait for, as counts and without a name: the open asks, the promises due by today, the
+    waits whose follow-up day came and what a sweep could not file. Read from the store's ``radar/``
+    files alone, never from ``gh`` or the calendar, so it costs the minute's answer no network; a radar
+    that cannot be read is named in ``error``."""
+    try:
+        store = configured_store(config, context.machine)
+        open_entries = Radar(store).entries()
+        waiting = pending.Pending(store).items()
+    except (*PROBE_FAILURES, RadarError, pending.PendingError) as error:
+        return {"error": one_line(str(error))}
+    return {
+        "asks": sum(entry.kind == ASK for entry in open_entries),
+        "promises_due": sum(
+            entry.kind == PROMISE and entry.due is not None and entry.due <= today for entry in open_entries
+        ),
+        "follow_ups_due": sum(
+            entry.kind == WAIT and entry.follow_up is not None and entry.follow_up <= today for entry in open_entries
+        ),
+        "pending": len(waiting),
+    }
+
+
 def _proposals_part(config: MachineConfig, context: Context) -> dict[str, Any]:
     try:
         return waiting_answer(configured_store(config, context.machine))
     except (*PROBE_FAILURES, ProposalsError) as error:
         return {"error": str(error)}
-
-
-def _short_calendar(config: MachineConfig) -> MachineConfig:
-    """The band waits for this answer, so its calendar probe keeps to a budget of its own."""
-    seconds = min(config.calendar.timeout_seconds, CALENDAR_BUDGET_SECONDS)
-    return dataclasses.replace(config, calendar=dataclasses.replace(config.calendar, timeout_seconds=seconds))
 
 
 def _tasks_part(config: MachineConfig, context: Context, moment: datetime.datetime) -> tuple[dict[str, Any], Check]:

@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, sourcesAsked } from '../../hooks/radar-tab'
-import { FakeM2b, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import { beginGo, beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, noteSweepStarted, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { ownersOffsetAt } from '../../hooks/moment'
+import { FakeM2b, HOME, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import type { Files } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -69,7 +71,7 @@ async function radarView($: Engine, columns = 80) {
     presentation: { isFullscreen: false, columns: 100 },
   })
   const ui = await $.ui.mount({ ...pane(PANE, columns), surface: 'terminal' })
-  await pressTab(ui, 'radar')
+  await pressTab(ui, 'cockpit')
   return ui
 }
 
@@ -86,7 +88,7 @@ test('the tab draws the three lists from m2b radar --json: each row its title, t
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json']])
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day', '--opened']])
   expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer [close]', 'due 2030-03-08 · Acme portal · chat'])
   expect(await linesAt(ui, 'part:radar:ask')).toEqual([
     'Waits on you',
@@ -215,13 +217,13 @@ test('undo turns nothing on; a refusal stays below the line; on a surface the sw
 })
 
 test('while radar/sources.md names no source the tab offers to set it up: the press puts a request in the prompt box, never sent, and the line under Not read goes', async ($, on) => {
-  // Covers: B353
+  // Covers: B353, B376
   const fake = aRadar()
   fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }, { source: 'github', reason: 'gh not found' }]
   const world = await start($, on, fake)
   const ui = await radarView($)
 
-  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', SOURCES_LINE, '[set up sources]'])
+  expect(await linesAt(ui, FILLS)).toEqual(['How the radar fills', '✓ Sessions add to the radar.', SOURCES_LINE, '[set up sources]'])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
   await ui.press({ key: SET_UP_SOURCES })
 
@@ -483,17 +485,19 @@ test('a radar that cannot be read, or reads as something else, says so; nothing 
   await ui.unmount()
 })
 
-test('who and what are dropped the moment the pane turns away, to any other view or another opening', () => {
-  // Covers: B344
+test('who and what, and what the last jump said, are dropped the moment the pane turns away, to any other view or another opening', () => {
+  // Covers: B344, B391
   for (const other of [
     null,
     { kind: 'review' },
     { kind: 'tasks', press: 'p1', drawn: 0 },
     { kind: 'facts', press: 'p1', drawn: 0 },
-    { kind: 'radar', press: 'p2', drawn: 0 },
+    { kind: 'cockpit', press: 'p2', drawn: 0 },
   ] as const) {
-    beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, notRead: [], isAddOn: true, hasSources: true })
+    beginRadar('p1', { folder: { path: '/home/alex/Cockpit', shown: '~/Cockpit' }, isInHerdr: true })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, sweep: null, asOf: null, readFailed: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
+    noteSweepStarted('p1')
+    expect(beginGo('p1')).toBe(true)
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -501,4 +505,593 @@ test('who and what are dropped the moment the pane turns away, to any other view
     expect(holdsRadar()).toBe(false)
     expect(heldRadar('p1')).toEqual({ state: 'reading' })
   }
+})
+
+const SLIDES_ITEM = '0a1b2c3d4e5f'
+const LOCKED_ITEM = '6a7b8c9d0e1f'
+
+/** A radar with nothing open and two items a sweep could not file: one with its words, one with a credential near it. */
+function aPendingRadar(): FakeM2b {
+  const fake = new FakeM2b()
+  fake.machineConfigText = ADD_ON
+  fake.radarView = {
+    topics: [],
+    not_read: [],
+    pending: [
+      {
+        id: SLIDES_ITEM, kind: 'promise', who: 'Kim Lee', text: 'The slides', source: 'mail', at: '2030-03-02T14:02:00+01:00',
+        words: "I'll have the slides to you by Monday", topic: null, due: null, follow_up: null,
+        why: "the words stand only in Claude's answer in the sweep", found: '2030-03-02T15:00:00+01:00',
+      },
+      {
+        id: LOCKED_ITEM, kind: null, who: null, text: null, source: 'chat', at: '2030-03-02T16:00:00+01:00',
+        words: null, topic: null, due: null, follow_up: null,
+        why: 'the message held what looks like a credential; only where and when it was written is kept', found: '2030-03-02T17:00:00+01:00',
+      },
+    ],
+  }
+  return fake
+}
+
+test('what a sweep could not file waits under its own part: who and what, where and when, the words and why, with keep and drop; one with a credential near it with drop alone', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, `radar:pending:${SLIDES_ITEM}`)).toEqual([
+    'Kim Lee: The slides [keep] [drop]',
+    'mail · 2030-03-02 14:02',
+    '"I\'ll have the slides to you by Monday"',
+    "the words stand only in Claude's answer in the sweep",
+  ])
+  expect(await linesAt(ui, `radar:pending:${LOCKED_ITEM}`)).toEqual([
+    'A message, not kept [drop]',
+    'chat · 2030-03-02 16:00',
+    'the message held what looks like a credential; only where and when it was written is kept',
+  ])
+  expect(await viewButtons(ui)).toEqual([`keep:${SLIDES_ITEM}`, `drop:${SLIDES_ITEM}`, `drop:${LOCKED_ITEM}`])
+  await ui.unmount()
+})
+
+test('keep and drop write after five seconds of undo, as the owner, and the tab reads the radar again', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: `keep:${SLIDES_ITEM}` })
+  expect(await linesAt(ui, `radar:pending:${SLIDES_ITEM}`)).toEqual(['[undo] keeping', 'Kim Lee: The slides'])
+  await clock.advance(UNDO_MS + 1)
+  await ui.press({ key: `drop:${LOCKED_ITEM}` })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.radarPendings).toEqual([
+    { args: ['radar', 'pending', 'keep', SLIDES_ITEM], env: { CLAUDECODE: '' } },
+    { args: ['radar', 'pending', 'drop', LOCKED_ITEM], env: { CLAUDECODE: '' } },
+  ])
+  expect(await linesAt(ui, 'part:radar:pending')).toBeNull()
+  await ui.unmount()
+})
+
+test('undo writes nothing; an answer the core refuses leaves the row and says why below it', async ($, on) => {
+  // Covers: B367
+  const fake = aPendingRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: `drop:${SLIDES_ITEM}` })
+  await ui.press({ key: `undo:pending:${SLIDES_ITEM}` })
+  await clock.advance(10_000)
+  expect(fake.radarPendings).toEqual([])
+
+  fake.radarPendingFails = 'the store is not writable on this machine'
+  await ui.press({ key: `keep:${SLIDES_ITEM}` })
+  await clock.advance(UNDO_MS + 1)
+
+  expect((await linesAt(ui, `radar:pending:${SLIDES_ITEM}`))?.at(-1)).toBe(
+    'm2b could not keep it: the store is not writable on this machine',
+  )
+  await ui.unmount()
+})
+
+test('an answer without pending reads as none waiting; a pending of another shape is could not read', () => {
+  // Covers: B367
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [] }))
+  expect(none.state === 'read' ? none.pending : null).toEqual([])
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: [{ id: 'x' }] })).state).toBe('failed')
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], pending: 'none' })).state).toBe('failed')
+})
+
+/** A radar whose list names four sources: one read with a window it could not read, one turned off, one refused for its tools, one never read. */
+function aSourcesRadar(): FakeM2b {
+  const fake = aRadar()
+  fake.radarView = {
+    ...fake.radarView,
+    not_read: [
+      { source: 'mail', reason: 'not checked since 2030-02-20' },
+      { source: 'chat', reason: 'turned off' },
+      { source: 'notes', reason: 'never checked' },
+      { source: 'github', reason: 'gh not found' },
+    ],
+    sources: [
+      {
+        slug: 'mail', name: 'Mail', read_until: '2030-03-02T14:00:00+01:00', more: 12, failed: null, off: false, refused: null,
+        gaps: [{ from: '2030-03-01T09:00:00+01:00', until: '2030-03-01T11:00:00+01:00', reason: 'the search returned 8 of 79 messages' }],
+      },
+      { slug: 'chat', name: 'Chat', read_until: '2030-03-01T08:00:00+01:00', more: 0, failed: null, off: true, refused: 'turned off', gaps: [] },
+      { slug: 'shared', name: 'Shared', read_until: null, more: 0, failed: null, off: false, refused: 'its line Tools: names send_mail, which sends', gaps: [] },
+      { slug: 'notes', name: 'Notes', read_until: null, more: 0, failed: 'the folder could not be opened', off: false, refused: null, gaps: [] },
+    ],
+  }
+  return fake
+}
+
+test('each source of the list stands with its time, what is left to read and below it each window not read; the sources not read name only the built-in ones', async ($, on) => {
+  // Covers: B374, B382, B387
+  const fake = aSourcesRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'part:radar:source-state')).toEqual([
+    'Sources',
+    'Mail: read until 2030-03-02 14:00, 12 more to read',
+    'not read from 2030-03-01 09:00 to 2030-03-01 11:00: the search returned 8 of 79 messages',
+    'Chat: turned off',
+    'Shared: not read: its line Tools: names send_mail, which sends',
+    'Notes: never read',
+    'last reading failed: the folder could not be opened',
+    '[sweep]',
+  ])
+  expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
+  const keys = (await shownParts(ui)).map(part => part.key)
+  expect(keys).toEqual(['radar:fills', 'radar:source-state', 'radar:promise', 'radar:ask', 'radar:wait', 'radar:not-read'])
+  await ui.unmount()
+})
+
+test('an answer without sources draws no part for them; sources of another shape are could not read', () => {
+  // Covers: B374
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'mail', reason: 'never checked' }] }))
+  expect(none.state === 'read' ? [none.sources, none.notRead] : null).toEqual([[], ['mail: never checked']])
+  const github = { slug: 'github', name: 'GitHub', read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [] }
+  const named = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'github', reason: 'gh not found' }], sources: [github] }))
+  expect(named.state === 'read' ? named.notRead : null).toEqual(['github: gh not found'])
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: [{ slug: 'mail' }] })).state).toBe('failed')
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: 'none' })).state).toBe('failed')
+})
+
+const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a session start reads them once a day, in the background.'
+const DAILY = 'radar:sweep-daily'
+
+/** A source of `m2b radar --json` that was never read, with whatever `fields` say otherwise. */
+function aSource(slug: string, name: string, fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return { slug, name, read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [], ...fields }
+}
+
+/** A radar with two sources set up, on a machine where sessions add to it and no sweep runs by itself. */
+function aSetUpRadar(): FakeM2b {
+  const fake = aRadar()
+  fake.radarView = { ...fake.radarView, not_read: [], sources: [aSource('mail', 'Mail'), aSource('chat', 'Chat')] }
+  return fake
+}
+
+test('with the sources set and no daily sweep the part says what is set and offers daily; the press sets radar.sweep after the undo window as a session\'s call, and the part goes', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  fake.onSettings = (args, env) => {
+    sets.push({ args, env })
+    fake.machineConfigText = JSON.stringify({ version: 1, radar: { add: true, sweep: 'daily' } })
+    return ok('')
+  }
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toEqual([
+    'How the radar fills',
+    '✓ Sessions add to the radar.',
+    '✓ A sweep reads the 2 sources radar/sources.md names.',
+    SWEEP_LINE,
+    '[daily]',
+  ])
+  await ui.press({ key: DAILY })
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([SWEEP_LINE, '[undo] setting daily'])
+  await ui.press({ key: `undo:${DAILY}` })
+  await clock.advance(UNDO_MS + 1)
+  expect(sets).toEqual([])
+
+  await ui.press({ key: DAILY })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(sets).toEqual([{ args: ['set', '--', 'radar.sweep', 'daily'], env: { CLAUDECODE: '1' } }])
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  await ui.unmount()
+})
+
+test('a daily sweep that is set stands as set while another step is missing', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { sweep: 'daily' } })
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual(['✓ A sweep reads the 2 sources radar/sources.md names.', '✓ A sweep reads them once a day, at a session start.'])
+  await ui.unmount()
+})
+
+test('a daily sweep the core refuses says why below its line, and the line stays', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.onSettings = () => ({ ...fail('the machine config is not writable'), exitCode: 2 })
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: DAILY })
+  await clock.advance(UNDO_MS + 1)
+
+  expect((await linesAt(ui, FILLS))?.slice(-3)).toEqual([SWEEP_LINE, '[daily]', 'not set: the machine config is not writable'])
+  await ui.unmount()
+})
+
+test('a source turned off or refused is named, not counted as read, and with none a sweep reads the part offers no daily', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.radarView.sources = [aSource('mail', 'Mail', { off: true, refused: 'turned off' }), aSource('chat', 'Chat')]
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { sweep: 'daily' } })
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual(['✓ A sweep reads 1 of the 2 sources radar/sources.md names.', '✓ A sweep reads them once a day, at a session start.'])
+  await ui.unmount()
+})
+
+test('with every source turned off or refused the part offers no daily: a sweep would read nothing', async ($, on) => {
+  // Covers: B376
+  const fake = aSetUpRadar()
+  fake.radarView.sources = [
+    aSource('mail', 'Mail', { off: true, refused: 'turned off' }),
+    aSource('chat', 'Chat', { refused: 'its line Tools: names send_mail, which sends' }),
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, FILLS)).toBeNull()
+  expect(await viewButtons(ui)).not.toContain(DAILY)
+  await ui.unmount()
+})
+
+test('the request set up sources asks the session to name its connectors, say where they are added where it has none, write only on a yes, name what m2b refused and offer a first and a daily sweep', async ($, on) => {
+  // Covers: B377
+  const fake = aRadar()
+  fake.radarView.not_read = [{ source: 'sources', reason: 'not set up' }]
+  const world = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: SET_UP_SOURCES })
+
+  const [request] = world.fills
+  for (const named of ['Tools:', 'm2b radar sources --json', '/mcp', 'm2b radar sweep --detach', 'm2b settings set radar.sweep daily', 'Outgoing: none']) {
+    expect(request).toContain(named)
+  }
+  await ui.unmount()
+})
+
+/** A radar with a day: two tasks due, two events, one follow-up due, the sources set and an older pull request. */
+function aDayRadar(): FakeM2b {
+  const fake = aSetUpRadar()
+  fake.radarView.day = {
+    date: '2030-03-08',
+    tasks: [
+      { id: 'task-1', title: 'Call Dana', due: '2030-03-07', overdue: true },
+      { id: 'task-2', title: 'Send the offer', due: '2030-03-08', overdue: false },
+    ],
+    tasks_not_read: null,
+    events: [
+      { title: 'Office closed', start: '2030-03-08T00:00:00+01:00', end: '2030-03-09T00:00:00+01:00', all_day: true, sources: [] },
+      { title: 'Planning with Acme', start: '2030-03-08T09:00:00+01:00', end: '2030-03-08T10:00:00+01:00', all_day: false, sources: [] },
+    ],
+    events_not_read: null,
+    follow_ups: [{ id: INVOICE, who: 'Sam', text: 'The invoice for the shed', follow_up: '2030-03-01', topic: null }],
+  }
+  return fake
+}
+
+test('the day stands first: events, the tasks due and the follow-ups due; then the sources, what waits for a yes, and the three lists', async ($, on) => {
+  // Covers: B382
+  const fake = aDayRadar()
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { add: true, sweep: 'daily' } })
+  fake.radarView.pending = [
+    { id: 'item-1', who: 'Kim Lee', text: 'The slides', source: 'mail', at: '2030-03-02T14:02:00+01:00', words: 'I will send them', why: 'unsure', found: '2030-03-02T17:00:00+01:00' },
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day', '--opened']])
+  expect((await shownParts(ui)).map(part => part.key)).toEqual([
+    'radar:today',
+    'radar:source-state',
+    'radar:pending',
+    'radar:promise',
+    'radar:ask',
+    'radar:wait',
+  ])
+  const today = await linesAt(ui, 'part:radar:today')
+  expect(today).toEqual([
+    'Today',
+    'all day Office closed',
+    '09:00-10:00 Planning with Acme',
+    'overdue Call Dana',
+    'due today Send the offer',
+    'follow up Sam: The invoice for the shed',
+  ])
+  expect(today).toHaveLength(6)
+  await ui.unmount()
+})
+
+test('a task list or a calendar that could not be read says so in the day; a machine without a calendar says nothing of it; an empty day has no part', async ($, on) => {
+  // Covers: B382
+  const fake = aDayRadar()
+  fake.radarView.day = {
+    date: '2030-03-08', tasks: [], tasks_not_read: 'Reminders did not answer', events: [], events_not_read: 'no calendar is set up', follow_ups: [],
+  }
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'part:radar:today')).toEqual(['Today', 'The task list could not be read: Reminders did not answer'])
+  await ui.unmount()
+
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [], day: { date: '2030-03-08', tasks: [], tasks_not_read: null, events: [], events_not_read: null, follow_ups: [] } }))
+  expect(none.state === 'read' ? none.day?.lines : null).toEqual([])
+  const without = parseRadar(JSON.stringify({ topics: [], not_read: [] }))
+  expect(without.state === 'read' ? without.day : undefined).toBeNull()
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], day: { date: '2030-03-08' } })).state).toBe('failed')
+})
+
+test('a pull request nobody touched for 30 days is no row of its own: the older ones are one line below the others', async ($, on) => {
+  // Covers: B383
+  const fake = aRadar()
+  const first = fake.radarView.topics[0] as { pull_requests: { review_requested: Record<string, unknown>[] } }
+  const fresh = first.pull_requests.review_requested[0] ?? {}
+  first.pull_requests.review_requested = [
+    { ...fresh, older: false },
+    { ...fresh, number: 3, title: 'Rename the export', older: true },
+    { ...fresh, number: 4, title: 'Drop the old API', older: true },
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  const ask = await linesAt(ui, 'part:radar:ask')
+  expect(ask?.slice(-3)).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal', '2 older pull requests, not touched for 30 days'])
+  await ui.unmount()
+})
+
+const KEPT = `${HOME}/.local/state/m2b/radar-day.json`
+const KEPT_AT = '2026-03-14T17:12:00+00:00'
+const SWEEP = 'radar:sweep'
+const SOURCES_PART = 'part:radar:source-state'
+const SWEEP_LOOK_MS = 20_000
+
+/** The time of day the owner's clock shows at `at`, as the tab says when what it shows was read. */
+function clockAt(at: string): string {
+  const ms = Date.parse(at)
+  return new Date(ms + ownersOffsetAt(ms) * 60_000).toISOString().slice(11, 16)
+}
+
+/** The last answer the core kept for the tab: `aRadar`'s, read at `KEPT_AT`. */
+function keptFiles(answer: Record<string, unknown> = aRadar().radarView): Files {
+  return new Map([[KEPT, JSON.stringify({ written: KEPT_AT, answer })]])
+}
+
+/** Opens the tab without waiting for its read, which `delayMs` holds back: what it shows first. */
+async function radarViewWhileReading($: Engine) {
+  await $.command.run({
+    command: 'm2b-pane',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+  const ui = await $.ui.mount({ ...pane(PANE, 80), surface: 'terminal' })
+  const opened = pressTab(ui, 'cockpit')
+  return { ui, opened }
+}
+
+test('the first lines come at once from the answer the core kept last, with the time it was read; the fresh read replaces them', async ($, on) => {
+  // Covers: B386
+  const fake = aRadar()
+  fake.radarView.topics = [{ ...(fake.radarView.topics[0] ?? {}), promise: [entry(OFFER, 'promise', 'Dana', 'Send the revised offer')] }]
+  fake.delayMs = args => (args[0] === 'radar' && args[1] === '--json' ? 3_000 : 0)
+  const { clock } = await start($, on, fake, {}, keptFiles())
+  const { ui, opened } = await radarViewWhileReading($)
+  await clock.advance(1)
+
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual([
+    'You promised',
+    `as of ${clockAt(KEPT_AT)} · reading the radar…`,
+    'Dana: Send the offer [close]',
+    'due 2030-03-08 · Acme portal · chat',
+  ])
+
+  await clock.advance(3_000)
+  await opened
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the revised offer [close]', 'Acme portal · session'])
+  await ui.unmount()
+})
+
+test('a fresh read that fails leaves the kept lines with their time and says why; without a kept answer, or one of another shape, the tab reads as before', async ($, on) => {
+  // Covers: B386
+  const fake = aRadar()
+  fake.radarViewFails = 'the store is not downloaded'
+  const files = keptFiles()
+  await start($, on, fake, {}, files)
+  let ui = await radarView($)
+  expect((await linesAt(ui, 'part:radar:promise'))?.slice(0, 2)).toEqual([
+    'You promised',
+    `as of ${clockAt(KEPT_AT)} · m2b could not read the radar now: the store is not downloaded`,
+  ])
+  await ui.unmount()
+
+  files.set(KEPT, '{"written": "yesterday", "answer": {}}')
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'm2b could not read the radar: the store is not downloaded'])
+  await ui.unmount()
+
+  files.delete(KEPT)
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'm2b could not read the radar: the store is not downloaded'])
+  await ui.unmount()
+})
+
+test('sweep below the sources starts a sweep after the undo window; while it runs the part says sweeping and the tab reads again until it ends, the times moving', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+
+  await ui.press({ key: SWEEP })
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[undo] starting a sweep'])
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.radarSweeps.map(call => call.args)).toEqual([['radar', 'sweep', '--detach']])
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  expect(await viewButtons(ui)).not.toContain(SWEEP)
+
+  fake.radarView.sources = [aSource('mail', 'Mail', { read_until: '2026-03-14T17:00:00+00:00', more: 4 }), aSource('chat', 'Chat')]
+  await clock.advance(SWEEP_LOOK_MS)
+  expect(await linesAt(ui, SOURCES_PART)).toEqual(['Sources', 'Mail: read until 2026-03-14 17:00, 4 more to read', 'Chat: never read', 'sweeping…'])
+
+  fake.radarView.sweep = { running: false, state: 'done', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:31:00+00:00' }
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
+  await clock.advance(SWEEP_LOOK_MS * 3)
+  expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
+  await ui.unmount()
+})
+
+test('the first read of an opening asks the core to count the tab opened; the reads that follow while it stays count nothing', async ($, on) => {
+  // Covers: B397
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  await clock.advance(SWEEP_LOOK_MS)
+  await pressTab(ui, 'cockpit')
+
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json')
+  // The opening, the read while the sweep is followed, the next opening.
+  expect(reads.map(call => call.includes('--opened'))).toEqual([true, false, true])
+  await ui.unmount()
+})
+
+test('undo starts no sweep, and a press that waits is taken back when the pane turns to another tab; a start the core refuses says why', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SWEEP })
+  await ui.press({ key: `undo:${SWEEP}` })
+  await clock.advance(UNDO_MS + 1)
+  await ui.press({ key: SWEEP })
+  await pressTab(ui, 'tasks')
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.radarSweeps).toEqual([])
+
+  await pressTab(ui, 'cockpit')
+  fake.radarSweepFails = 'radar/sources.md names no source a sweep can read'
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'not started: radar/sources.md names no source a sweep can read'])
+  await ui.unmount()
+})
+
+test('a sweep that runs when the tab opens is said, and how the last one ended where it failed or left sources to read; with no source a sweep reads there is no sweep', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:20:00+00:00', updated: '2026-03-14T17:25:00+00:00' }
+  const { clock } = await start($, on, fake)
+  let ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  await ui.unmount()
+
+  fake.radarView.sweep = { running: false, state: 'failed', reason: 'a usage limit was reached', started: null, updated: null }
+  await clock.advance(SWEEP_LOOK_MS)
+  ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'the last sweep failed: a usage limit was reached'])
+  await ui.unmount()
+
+  fake.radarView.sweep = { running: false, state: 'behind', reason: 'mail: 12 more to read', started: null, updated: null }
+  ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'the last sweep left sources to read: mail: 12 more to read'])
+  await ui.unmount()
+
+  fake.radarView.sources = [aSource('mail', 'Mail', { off: true })]
+  ui = await radarView($)
+  expect(await viewButtons(ui)).not.toContain(SWEEP)
+  await ui.unmount()
+})
+
+test('a read that fails while a sweep is followed keeps what the tab showed, says why, and the tab reads on', async ($, on) => {
+  // Covers: B386, B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+
+  fake.radarViewFails = 'gh timed out'
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, FILLS))?.slice(0, 2)).toEqual(['How the radar fills', 'm2b could not read the radar now: gh timed out'])
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+
+  fake.radarViewFails = null
+  fake.radarView.sweep = { running: false, state: 'done', reason: null, started: null, updated: null }
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, FILLS))?.[1]).not.toContain('could not read')
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  await ui.unmount()
+})
+
+test('a read begun before the sweep was started does not take sweeping away when it lands after the start', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.delayMs = args => (args[0] === 'radar' && args[1] === '--json' ? 10_000 : 0)
+  const { clock } = await start($, on, fake, {}, keptFiles(aSetUpRadar().radarView))
+  const { ui, opened } = await radarViewWhileReading($)
+  await clock.advance(1)
+
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  await clock.advance(5_000)
+  await opened
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  await ui.unmount()
+})
+
+test("a kept answer that saw a sweep running says no sweeping on its own: it may have ended long since", async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.radarViewFails = 'the store is not downloaded'
+  const kept = { ...aSetUpRadar().radarView, sweep: { running: true, state: 'running', reason: null, started: null, updated: null } }
+  const { clock } = await start($, on, fake, {}, keptFiles(kept))
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
+  await clock.advance(SWEEP_LOOK_MS * 2)
+  expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
+  await ui.unmount()
+})
+
+test('the tab is Cockpit, with c as its key, between Tasks and Facts', async ($, on) => {
+  // Covers: B388
+  const fake = aRadar()
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  const tabs = (await ui.findAll({ type: 'Button' })).filter(button => typeof button.props['hotkey'] === 'string')
+  expect(tabs.map(button => button.props['hotkey'])).toEqual(['o', 'p', 'r', 't', 'c', 'f', 's'])
+  expect(await linesAt(ui, 'part:radar:promise')).not.toBeNull()
+  await ui.unmount()
 })

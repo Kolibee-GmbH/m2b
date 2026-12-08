@@ -1,0 +1,10 @@
+From: Alex Moreau <alex@moreau.example>
+To: Sam Ortiz <sam.ortiz@northwind.example>
+Date: 2026-11-25T09:00:00+01:00
+Subject: Invoice address
+
+Hi Sam,
+
+thanks, the new invoice address is fine.
+
+Alex

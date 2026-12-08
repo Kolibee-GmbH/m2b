@@ -46,6 +46,12 @@ test('the radar tool is offered only where radar.add is on, in the prompt from t
   expect(off.tools.map(tool => tool.name)).toEqual(['note', 'search'])
 })
 
+test('a sweep run m2b started is offered the radar tool whatever radar.add says', async ($, on) => {
+  // Covers: B358
+  const run = await start($, on, new FakeM2b(), { M2B_RADAR_SWEEP_RUN: '1' })
+  expect(run.tools.map(tool => tool.name)).toEqual(['note', 'search', 'radar'])
+})
+
 test('with radar.add on the mod offers the radar tool with its actions and kinds', async ($, on) => {
   // Covers: B340
   const { tools } = await start($, on, radarOn())
@@ -90,6 +96,15 @@ test("a call hands the tool's fields and the session's id to m2b radar from-sess
   expect(resultOf(answer)).toBe('added promise-5bcc220552a6')
   expect(fake.radarCalls.map(call => JSON.parse(call.stdin))).toEqual([{ ...swept, session: SESSION_ID }])
   expect(fake.radarCalls[0]?.env?.['CLAUDECODE']).toBe('')
+})
+
+test("a sweep's unsure reaches m2b radar from-session, which holds the item for the owner", async ($, on) => {
+  // Covers: B365
+  const fake = radarOn()
+  await start($, on, fake)
+  const unsure = { ...SLIDES, source: 'mail', at: '2026-03-02T14:02:00+01:00', unsure: true }
+  await called($, unsure)
+  expect(fake.radarCalls.map(call => JSON.parse(call.stdin))).toEqual([{ ...unsure, session: SESSION_ID }])
 })
 
 test("a refusal of the command reaches the model as the command's line", async ($, on) => {

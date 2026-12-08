@@ -871,6 +871,7 @@ test('the text form says where curation runs below the line about curation, on a
   const lines = (fields: Partial<SessionModel>): string[] => {
     const all = sessionLines({
       given: null,
+      others: null,
       notes: 0,
       rowNotice: null,
       folderNotice: null,

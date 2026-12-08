@@ -381,6 +381,11 @@ def as_json(proposal: HandedIn) -> dict[str, object]:
     }
 
 
+def folders_of(environ: Mapping[str, str], session: str) -> tuple[str, ...]:
+    """Every folder ``session`` worked in, as its transcript names them, or a ``RefusedError``."""
+    return _session(environ, session).folders
+
+
 def _session(environ: Mapping[str, str], session: str) -> session_places.SessionPlaces:
     transcripts = session_places.transcripts_of(claude_code.transcripts_folder(environ), session)
     if len(transcripts) != 1:

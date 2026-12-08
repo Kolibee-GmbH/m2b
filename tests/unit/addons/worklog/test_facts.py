@@ -775,6 +775,21 @@ class SourcesTest(Fixture):
 
         self.assertEqual(self.collect()["sessions"], [])
 
+    def test_a_sweep_run_is_left_out_as_a_headless_run(self) -> None:
+        """Covers: B363"""
+        self.watermark(at(9))
+        self.transcript(
+            "sweep",
+            self.home / ".local" / "state" / "m2b" / "radar-sweep",
+            [
+                {"type": "user", "timestamp": "2026-03-14T09:01:00Z", "message": {"content": "/m2b:radar sweep"}},
+                {"type": "user", "timestamp": "2026-03-14T09:05:00Z", "message": {"content": "Read the next mails"}},
+            ],
+            headless=True,
+        )
+
+        self.assertEqual(self.collect()["sessions"], [])
+
     def test_a_transcript_outside_any_workspace_is_a_session_of_its_own(self) -> None:
         self.watermark(at(9))
         self.transcript(

@@ -38,6 +38,14 @@ export function staysBesideChat(placements: Iterable<string>): boolean {
 export type CloseAnswer = 'back' | 'by hand' | 'close'
 
 /**
+ * Whether the view drawn (null: the Overview) is the one the pane starts in: in the Cockpit folder
+ * the tab `Cockpit`, so Escape on the Overview there goes back to it; anywhere else the Overview.
+ */
+export function startsHere(view: { kind: string } | null, isCockpitFolder: boolean): boolean {
+  return isCockpitFolder ? view?.kind === 'cockpit' : view === null
+}
+
+/**
  * The person's close (the close mark, or Escape on a pane opened as a dialog) on the review, a
  * search or the proposals goes back; on the start view it closes, and beside the chat that is their
  * word that the pane stays closed. A close right after one that went back is the same key pressed

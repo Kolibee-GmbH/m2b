@@ -863,6 +863,17 @@ class WhichSessionsTest(SessionsFixture):
 
         self.assertEqual(self.read().sessions, ())
 
+    def test_a_sweep_run_is_left_out_as_a_headless_run(self) -> None:
+        """Covers: B363"""
+        sweeps = "/home/alex/.local/state/m2b/radar-sweep"
+        self.transcript(
+            typed("/m2b:radar sweep", at(9), cwd=sweeps, entrypoint="sdk-cli", promptSource="sdk", origin=None),
+            typed("I promise Dana the export by Friday.", at(9, 1), cwd=sweeps, entrypoint="sdk-cli"),
+            project="-home-alex--local-state-m2b-radar-sweep",
+        )
+
+        self.assertEqual(self.read().sessions, ())
+
     def test_sessions_come_in_the_order_of_their_first_prompt(self) -> None:
         tool_result = unmarked([{"type": "tool_result", "tool_use_id": "t1", "content": "done"}], at(0, 5))
         self.transcript(tool_result, typed("afternoon", at(15)), session="a-later")

@@ -1,0 +1,10 @@
+From: Alex Moreau <alex@moreau.example>
+To: Kim Lee <kim.lee@acme-ltd.example>
+Date: 2026-11-24T18:00:00+01:00
+Subject: Re: Workshop agenda
+
+Hi Kim,
+
+I'll have the workshop agenda to you on Friday.
+
+Alex

@@ -341,7 +341,7 @@ test('a candidate settled in another session is not written, and the pane says s
 
   const refused = 'Already settled in another session, nothing written: Remember? Alex runs on Tuesdays'
   expect(fake.writes()).toEqual([])
-  expect(await partLines(ui, 'waits')).toEqual([refused, 'Nothing waits for you.'])
+  expect(await partLines(ui, 'waits')).toEqual([refused, 'm2b asks you nothing.'])
   expect(await lookOf(ui, refused)).toEqual({ color: 'error', dimColor: undefined, wrap: 'wrap' })
   // Nothing waits any more, and the band says nothing of the press.
   expect(await everyText(band)).toEqual([ENGINES_OWN_DRAWING])
@@ -369,7 +369,7 @@ test('a candidate settled in another session leaves a band that is always there 
   expect(fake.writes()).toEqual([])
   expect(await partLines(ui, 'waits')).toEqual([
     'Already settled in another session, nothing written: Remember? Alex runs on Tuesdays',
-    'Nothing waits for you.',
+    'm2b asks you nothing.',
   ])
   expect(await shownBand(band)).toEqual(CALM_ROW)
   await ui.unmount()
