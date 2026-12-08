@@ -511,11 +511,11 @@ test('the seventh tab bears the file name without .md, cut to 20 characters, and
   await ui.press({ key: 'details:0' })
 
   expect(await shownTabs(ui)).toEqual([
+    { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
     { label: 'Overview', key: 'tab:overview:in:aside' },
     { label: 'Proposals', key: 'tab:proposals:in:aside' },
     { label: 'Review', key: 'tab:review:in:aside' },
     { label: 'Tasks', key: 'tab:tasks:in:aside' },
-    { label: 'Cockpit', key: 'tab:cockpit:in:aside' },
     { label: 'Facts', key: 'tab:facts:in:aside' },
     { label: 'Settings', key: 'tab:settings:in:aside' },
     { label: 'dana', key: 'tab:fact:shown' },

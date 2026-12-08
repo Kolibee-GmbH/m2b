@@ -1524,7 +1524,7 @@ export async function answerKeys(ui: { findAll: (q: { type: string }) => Promise
 
 /** The key of the box that holds the pane's row of tabs. */
 const TABS = 'tabs'
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
 
 /**
  * A tab of the pane's row as drawn: its label, and the key of its button; `key` is null for the

@@ -6,21 +6,21 @@ import type { Tab } from './look'
 import { topicNameOf } from './topic'
 
 /*
- * The tabs above every view of the m2b pane: seven that stay, always in one order, and an eighth for
- * a topic's lines, a fact's file, a note a current item names, a search or the settings that only
- * inform, which stands there only while it is shown. A source a fact rests on stands under a
+ * The tabs above every view of the m2b pane: seven that stay, always in one order with the Cockpit
+ * first, and an eighth for a topic's lines, a fact's file, a note a current item names, a search or
+ * the settings that only inform, which stands there only while it is shown. A source a fact rests on stands under a
  * ninth, beside the eighth that bears its fact file and leads back to it; so does a fact file
  * opened from a topic, beside the eighth that bears the topic's name. A tab is the one way from a
  * view to another, so no view has a button that leads back.
  */
 
 /** A tab that stays, named like the view it turns the pane to. */
-export type TabId = 'overview' | 'proposals' | 'review' | 'tasks' | 'cockpit' | 'facts' | 'settings'
+export type TabId = 'cockpit' | 'overview' | 'proposals' | 'review' | 'tasks' | 'facts' | 'settings'
 
 /** What the pane shows, as its row of tabs has it: one of the seven, or one beside them. */
 export type Shown = TabId | 'aside'
 
-const TAB_IDS: readonly TabId[] = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings']
+const TAB_IDS: readonly TabId[] = ['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings']
 const LABELS: Readonly<Record<TabId, string>> = {
   overview: 'Overview',
   proposals: 'Proposals',
@@ -62,6 +62,16 @@ export function tabKey(to: TabId, shown: Shown): string {
  */
 export function focusKeyAfterTab(to: TabId): string {
   return tabKey(to, to)
+}
+
+/**
+ * The key of the tab the focus is asked for once a command or the band's `open` opened the pane on
+ * `shown`: that tab, drawn as the one shown, or `Overview` above a view beside the seven, whose own
+ * tab is no button. Left to Claude Code, the focus of a pane that takes the keyboard can stand on
+ * its first button, and the first tab, `Cockpit`, reads the radar, pull requests included, on Enter.
+ */
+export function focusKeyOnOpen(shown: Shown): string {
+  return shown === 'aside' ? tabKey('overview', 'aside') : focusKeyAfterTab(shown)
 }
 
 /**

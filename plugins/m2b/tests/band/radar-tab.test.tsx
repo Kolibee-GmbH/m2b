@@ -1115,14 +1115,14 @@ test("a kept answer that saw a sweep running says no sweeping on its own: it may
   await ui.unmount()
 })
 
-test('the tab is Cockpit, with c as its key, between Tasks and Facts', async ($, on) => {
+test('the tab is Cockpit, with c as its key, the first of the row', async ($, on) => {
   // Covers: B388
   const fake = aRadar()
   await start($, on, fake)
   const ui = await radarView($)
 
   const tabs = (await ui.findAll({ type: 'Button' })).filter(button => typeof button.props['hotkey'] === 'string')
-  expect(tabs.map(button => button.props['hotkey'])).toEqual(['o', 'p', 'r', 't', 'c', 'f', 's'])
+  expect(tabs.map(button => button.props['hotkey'])).toEqual(['c', 'o', 'p', 'r', 't', 'f', 's'])
   expect(await linesAt(ui, 'part:radar:promise')).not.toBeNull()
   await ui.unmount()
 })

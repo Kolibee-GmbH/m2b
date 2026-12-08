@@ -74,7 +74,7 @@ import {
   showPane,
 } from './pane'
 import { CLOSED_BY_HAND, closeAnswer, docksFor, startsHere, staysBesideChat } from './pane-seat'
-import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, paneTabs } from './pane-tabs'
+import { BACK_TO_THE_FACT_FILE_KEY, BACK_TO_THE_TOPIC_KEY, FACT_FILE_TAB_KEY, backTabKey, focusKeyAfterTab, focusKeyOnOpen, paneTabs, shownOf } from './pane-tabs'
 import type { TabId } from './pane-tabs'
 import { plainLine, wholePath } from './plain-text'
 import {
@@ -1829,7 +1829,8 @@ async function seatsAfterClose($: EngineInterface): Promise<void> {
  * Shows the pane as `showPane` does, and sees to a pane it could not show. `showPane` closes that
  * pane itself, and Claude Code leaves a plugin's hooks out of a close the plugin's own code made:
  * what the close hook does for the person's close is done here for the mod's own. The pane starts
- * in its start view when it opens next, and its seats go.
+ * in its start view when it opens next, and its seats go. A pane it could show gets the focus on
+ * the tab of its view (`focusKeyOnOpen`).
  */
 async function showInPane(
   $: EngineInterface,
@@ -1841,7 +1842,11 @@ async function showInPane(
   if (answer !== placedLine) {
     await turnTo($, null)
     await seatsAfterClose($)
+    return answer
   }
+  // Behind the answer: the command's text does not wait for the tab to be drawn.
+  const shown = shownOf(await read($, paneViewAtom))
+  $.clock.after(0, inBackground($, () => focusInPane($, focusKeyOnOpen(shown))))
   return answer
 }
 

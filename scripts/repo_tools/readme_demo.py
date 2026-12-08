@@ -62,8 +62,8 @@ SHIFT_TAB = "\x1b[Z"
 TAB_LETTERS = {"overview": "o", "proposals": "p", "facts": "f"}
 # How many tabs the pane has, the first buttons of every view; the pictures press Tab past them.
 PANE_TABS = 7
-# From ``Proposals``, the second tab, to the first ``keep``: past the tabs after it, then ``keep all``, then it.
-TABS_TO_THE_FIRST_KEEP = (PANE_TABS - 2) + 2
+# From ``Proposals``, the third tab, to the first ``keep``: past the tabs after it, then ``keep all``, then it.
+TABS_TO_THE_FIRST_KEEP = (PANE_TABS - 3) + 2
 # A press in the pane writes after five seconds, in which it can be taken back.
 PRESS_SECONDS = 6.5
 KEPT_MODEL = "sonnet"
@@ -224,7 +224,7 @@ def answering_beats() -> tuple[Beat, ...]:
     let it be written, back to the start view by the letter of its tab.
 
     The tabs are the first buttons of every view: after the turn the focus stands on ``Proposals 3``,
-    the second tab, and the first ``keep`` is past the tabs after it, then ``keep all``, then it."""
+    the third tab, and the first ``keep`` is past the tabs after it, then ``keep all``, then it."""
     return pane_beats(
         "/m2b-pane",
         (

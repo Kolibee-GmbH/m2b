@@ -813,7 +813,7 @@ test('a list that cannot be read again after a change stays as it was read, with
   expect(await viewButtons(ui)).toEqual(BUTTONS)
   expect((await shownParts(ui)).map(part => part.key)).toEqual(['shows', 'reads', 'curation', 'about'])
   // The tabs above it lead on.
-  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Overview', 'Proposals', 'Review', 'Tasks', 'Cockpit', 'Facts', 'Settings'])
+  expect((await shownTabs(ui)).map(tab => tab.label)).toEqual(['Cockpit', 'Overview', 'Proposals', 'Review', 'Tasks', 'Facts', 'Settings'])
   // Read again, the trouble is over and the view shows what is true.
   settings.listFails = null
   await typed($, 'm2b-settings')

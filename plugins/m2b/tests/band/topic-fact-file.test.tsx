@@ -18,8 +18,8 @@ const READ_ACME = ['distillate', 'topic', '--json', '--', 'Acme Ltd']
 const READ_PAYS = ['source', '--json', '--viewer', '--', 'acme.md']
 const OTHER_SHAPE = 'm2b answered something other than a topic'
 const EVIDENCE = '20261012T081500Z-claude-3f2a.md'
-const SIX = ['overview', 'proposals', 'review', 'tasks', 'cockpit', 'facts', 'settings'] as const
-const LABELS = ['Overview', 'Proposals', 'Review', 'Tasks', 'Cockpit', 'Facts', 'Settings']
+const SIX = ['cockpit', 'overview', 'proposals', 'review', 'tasks', 'facts', 'settings'] as const
+const LABELS = ['Cockpit', 'Overview', 'Proposals', 'Review', 'Tasks', 'Facts', 'Settings']
 
 function typed($: Engine, command: string): Promise<CommandRunResult> {
   return $.command.run({ command, args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
