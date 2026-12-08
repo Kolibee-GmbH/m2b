@@ -2,7 +2,7 @@ import type { ElementTable, EngineInterface, ResolveInput } from 'claude-code'
 
 import type { BandPress, PaneView, RadarPending } from '../types'
 import { button, part, pressLine, said, styleOf, under } from './look'
-import type { ButtonSpec } from './look'
+import type { ButtonSpec, Tone } from './look'
 import { runM2b } from './m2b'
 import { plainLine } from './plain-text'
 import { undoKey } from './rows'
@@ -33,7 +33,17 @@ import { isRadarAddOn, isRadarSweepDaily } from './tools'
  */
 export type RadarRow =
   | { kind: 'entry'; id: string; who: string; text: string; when: string | null; topic: string | null; source: string | null }
-  | { kind: 'said'; group: SaidGroup; key: string; title: string; origin: string[]; topic: string | null; href: string | null }
+  | {
+      kind: 'said'
+      group: SaidGroup
+      key: string
+      title: string
+      origin: string[]
+      topic: string | null
+      href: string | null
+      // A pull request nobody touched for 30 days: counted in one line, not drawn as a row.
+      isOlder: boolean
+    }
 
 /** What a row that only says is: they stand after a list's entries, each group under its own line. */
 type SaidGroup = 'sessions' | 'pulls'
@@ -65,6 +75,16 @@ export type SourceRow = {
   gaps: string[]
 }
 
+/**
+ * A line of the day: an event, a task due or a follow-up due, with its label in a column of its own
+ * (`09:00-10:00`, `all day`, `overdue`, `due today`, `follow up`) and its tone; or a line that says
+ * what could not be read there.
+ */
+export type DayLine = { kind: 'item'; key: string; label: string; tone: Tone; text: string } | { kind: 'said'; key: string; text: string }
+
+/** The day as `m2b radar --json --day` gives it: its lines, none where nothing is due and nothing failed. */
+export type DayLook = { lines: DayLine[] }
+
 export type RadarLook =
   | { state: 'reading' }
   | {
@@ -72,6 +92,8 @@ export type RadarLook =
       lists: Record<RadarList, RadarRow[]>
       pending: PendingRow[]
       sources: SourceRow[]
+      // Null where the answer holds no day: a core from before the Cockpit.
+      day: DayLook | null
       notRead: string[]
       isAddOn: boolean
       hasSources: boolean
@@ -248,7 +270,8 @@ export function radarPressKey(id: string): string {
   return `radar:${id}`
 }
 
-const READ_TIMEOUT_MS = 30_000
+// As long as the band waits: the answer holds the task list and the calendar too, each within a budget of its own.
+const READ_TIMEOUT_MS = 90_000
 // As much of a waiting session's question as the core's own line shows: its end, where the question is.
 const QUESTION_SHOWN = 120
 const OTHER_SHAPE = 'm2b answered something other than the radar'
@@ -259,11 +282,14 @@ const OPEN = 'Open'
 const NOT_READ = 'Not read'
 const PENDING_TITLE = 'Waits for your yes'
 const SOURCES_TITLE = 'Sources'
+const TODAY_TITLE = 'Today'
+// The labels of the day stand in one column, as wide as the widest: a time span.
+const DAY_COLUMN = '00:00-00:00'.length
 
 /** Reads the radar as the store holds it now, and whether sessions add to it; whatever fails, the look says why. */
 export async function readRadar($: EngineInterface): Promise<RadarLook> {
   const [outcome, isAddOn, isSweepDaily] = await Promise.all([
-    runM2b($, ['radar', '--json'], READ_TIMEOUT_MS),
+    runM2b($, ['radar', '--json', '--day'], READ_TIMEOUT_MS),
     isRadarAddOn($),
     isRadarSweepDaily($),
   ])
@@ -316,7 +342,7 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
   const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null }
+  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null, isOlder: false }
 }
 
 // The one kind of address a pull request's title links to: what gh gives. Any other scheme a
@@ -347,7 +373,16 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     ...(value['draft'] === true ? ['draft'] : []),
     ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
   ]
-  return { kind: 'said', group: 'pulls', key: `pull:${repository}#${number}`, title, origin, topic, href: linkOf(text(value['url'])) }
+  return {
+    kind: 'said',
+    group: 'pulls',
+    key: `pull:${repository}#${number}`,
+    title,
+    origin,
+    topic,
+    href: linkOf(text(value['url'])),
+    isOlder: value['older'] === true,
+  }
 }
 
 /** An item of `pending`, or null where it lacks what every item has. */
@@ -398,6 +433,68 @@ function sourceOf(value: unknown): SourceRow | null {
       ? [`not read: ${refused}`, 'trouble']
       : [readUntil === null ? 'never read' : `read until ${minute(readUntil)}${more}`, 'plain']
   return { slug, line: `${name}: ${stands}`, tone, isSwept: !value['off'] && refused === null, failed, gaps: gaps as string[] }
+}
+
+// What the core says of a machine where no calendar is set up: no trouble, so the day says nothing of it.
+const NO_CALENDAR = 'no calendar is set up'
+
+/** The time of an event as its line shows it: `all day`, or its start and end to the minute. */
+function eventLabel(start: string, end: string, isAllDay: boolean): string {
+  return isAllDay ? 'all day' : `${start.slice(11, 16)}-${end.slice(11, 16)}`
+}
+
+/** The day of the answer as its lines, or null where it has another shape. */
+function dayOf(value: unknown): DayLook | null {
+  if (!isFields(value) || !Array.isArray(value['tasks']) || !Array.isArray(value['events']) || !Array.isArray(value['follow_ups'])) {
+    return null
+  }
+  const lines: (DayLine | null)[] = [
+    ...value['events'].map((event, at): DayLine | null => {
+      if (!isFields(event)) {
+        return null
+      }
+      const [title, start, end] = [text(event['title']), text(event['start']), text(event['end'])]
+      return title === null || start === null || end === null
+        ? null
+        : { kind: 'item', key: `event:${at}`, label: eventLabel(start, end, event['all_day'] === true), tone: 'plain', text: title }
+    }),
+    ...value['tasks'].map((task): DayLine | null => {
+      if (!isFields(task) || text(task['id']) === null || text(task['title']) === null) {
+        return null
+      }
+      const isOverdue = task['overdue'] === true
+      return {
+        kind: 'item',
+        key: `task:${text(task['id'])}`,
+        label: isOverdue ? 'overdue' : 'due today',
+        tone: isOverdue ? 'overdue' : 'dueToday',
+        text: text(task['title']) ?? '',
+      }
+    }),
+    ...value['follow_ups'].map((wait): DayLine | null => {
+      if (!isFields(wait)) {
+        return null
+      }
+      const [id, who, what] = [text(wait['id']), text(wait['who']), text(wait['text'])]
+      return id === null || who === null || what === null
+        ? null
+        : { kind: 'item', key: `follow-up:${id}`, label: 'follow up', tone: 'dueToday', text: `${who}: ${what}` }
+    }),
+  ]
+  if (lines.some(line => line === null)) {
+    return null
+  }
+  const tasksNotRead = text(value['tasks_not_read'])
+  const eventsNotRead = text(value['events_not_read'])
+  return {
+    lines: [
+      ...(tasksNotRead === null ? [] : [{ kind: 'said' as const, key: 'tasks-not-read', text: `The task list could not be read: ${tasksNotRead}` }]),
+      ...(eventsNotRead === null || eventsNotRead === NO_CALENDAR
+        ? []
+        : [{ kind: 'said' as const, key: 'events-not-read', text: `The calendar could not be read: ${eventsNotRead}` }]),
+      ...(lines as DayLine[]),
+    ],
+  }
 }
 
 /** Each item of `value` as a row, or null where `value` is no list or one item has another shape. */
@@ -458,6 +555,10 @@ export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false)
   if (sources.some(source => source === null)) {
     return { state: 'failed', error: OTHER_SHAPE }
   }
+  const day = parsed['day'] === undefined ? null : dayOf(parsed['day'])
+  if (parsed['day'] !== undefined && day === null) {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
   const listed = new Set((sources as SourceRow[]).map(source => source.slug).filter(slug => !BUILT_IN_NOT_READ.includes(slug)))
   const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
   const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
@@ -473,6 +574,7 @@ export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false)
     lists: { promise: lists.promise, ask: [...lists.ask, ...more.ask], wait: [...lists.wait, ...more.wait] },
     pending: pendingItems as PendingRow[],
     sources: sources as SourceRow[],
+    day,
     notRead,
     isAddOn,
     hasSources,
@@ -798,6 +900,25 @@ function pendingRow($: EngineInterface, e: ResolveInput, row: PendingRow, presse
   )
 }
 
+/** The one line the pull requests nobody touched for 30 days stand in. */
+function olderPulls(count: number): string {
+  return `${count} older pull ${count === 1 ? 'request' : 'requests'}, not touched for 30 days`
+}
+
+/** A line of the day: its label in a column of its own, in its tone, and what it is; or a line that says what failed. */
+function dayLine(ui: Pick<ElementTable, 'Box' | 'Text'>, line: DayLine) {
+  const { Box, Text } = ui
+  if (line.kind === 'said') {
+    return <Box key={`day:${line.key}`}>{said(ui, plainLine(line.text), 'trouble')}</Box>
+  }
+  return (
+    <Box key={`day:${line.key}`} flexDirection="row" columnGap={1}>
+      <Text {...styleOf(line.tone)}>{line.label.padEnd(DAY_COLUMN)}</Text>
+      <Text wrap="wrap">{plainLine(line.text)}</Text>
+    </Box>
+  )
+}
+
 /** A list's rows: its entries first, then each group of rows that only say under a line naming the group. */
 function listBody(
   $: EngineInterface,
@@ -811,8 +932,11 @@ function listBody(
   const { Box } = ui
   const entries = rows.flatMap(row => (row.kind === 'entry' ? [entryRow($, e, row, presses[radarPressKey(row.id)], actions, columns)] : []))
   const groups = GROUPS.flatMap(({ group, title }) => {
-    const inGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [saidRow($, e, row)] : []))
-    return inGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup]
+    const ofGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [row] : []))
+    const older = ofGroup.filter(row => row.isOlder).length
+    const inGroup = ofGroup.filter(row => !row.isOlder).map(row => saidRow($, e, row))
+    const olderLine = older === 0 ? [] : [<Box key={`older:${group}`}>{said(ui, olderPulls(older), 'quiet')}</Box>]
+    return ofGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup, ...olderLine]
   })
   return [...entries, ...groups]
 }
@@ -870,7 +994,12 @@ export function radarPane(
     look.sources.length === 0
       ? []
       : [part(ui, { key: 'radar:source-state', title: SOURCES_TITLE, waits: false, columns }, look.sources.map(row => sourceRow(ui, row)))]
-  const above = [...(fills === null ? [] : [fills]), ...parts, ...pendingPart, ...sourcesPart]
+  const todayPart =
+    look.day === null || look.day.lines.length === 0
+      ? []
+      : [part(ui, { key: 'radar:today', title: TODAY_TITLE, waits: false, columns }, look.day.lines.map(line => dayLine(ui, line)))]
+  // The day first, then where each source stands and what waits for a yes, then the three lists.
+  const above = [...(fills === null ? [] : [fills]), ...todayPart, ...sourcesPart, ...pendingPart, ...parts]
   if (look.notRead.length === 0) {
     return above
   }

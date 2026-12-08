@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from m2b.calendar.base import Calendar
 from m2b.calendar.factory import open_calendar
 from m2b.config.machine import MachineConfig
@@ -17,11 +19,27 @@ def configured_store(config: MachineConfig, machine: MachinePaths) -> Store:
     return open_store(config.store, machine.temp_dir)
 
 
-def configured_tasks(config: MachineConfig, machine: MachinePaths) -> Tasks:
-    """The tasks backend and list ``store.json`` names, so every machine uses the same list."""
+# What a view that waits for its answer (the band, the Cockpit) gives a tasks or calendar call at most,
+# whatever longer time limit the settings name: a hanging backend costs it seconds, not the view.
+TASKS_BUDGET_SECONDS = 10
+CALENDAR_BUDGET_SECONDS = 10
+
+
+def configured_tasks(config: MachineConfig, machine: MachinePaths, budget_seconds: int | None = None) -> Tasks:
+    """The tasks backend and list ``store.json`` names, so every machine uses the same list; with
+    ``budget_seconds`` each call keeps to the smaller of that and the configured time limit."""
     store = configured_store(config, machine)
-    return open_tasks(load_store_settings(store).tasks, store, config.executables)
+    tasks = load_store_settings(store).tasks
+    if budget_seconds is not None:
+        tasks = dataclasses.replace(tasks, timeout_seconds=min(tasks.timeout_seconds, budget_seconds))
+    return open_tasks(tasks, store, config.executables)
 
 
 def configured_calendar(config: MachineConfig) -> Calendar:
     return open_calendar(config.calendar, config.executables)
+
+
+def short_calendar(config: MachineConfig) -> MachineConfig:
+    """The config with the calendar's time limit kept to ``CALENDAR_BUDGET_SECONDS``, for a view that waits."""
+    seconds = min(config.calendar.timeout_seconds, CALENDAR_BUDGET_SECONDS)
+    return dataclasses.replace(config, calendar=dataclasses.replace(config.calendar, timeout_seconds=seconds))

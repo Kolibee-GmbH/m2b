@@ -86,7 +86,7 @@ test('the tab draws the three lists from m2b radar --json: each row its title, t
   await start($, on, fake)
   const ui = await radarView($)
 
-  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json']])
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day']])
   expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the offer [close]', 'due 2030-03-08 · Acme portal · chat'])
   expect(await linesAt(ui, 'part:radar:ask')).toEqual([
     'Waits on you',
@@ -493,7 +493,7 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -623,7 +623,7 @@ function aSourcesRadar(): FakeM2b {
 }
 
 test('each source of the list stands with its time, what is left to read and below it each window not read; the sources not read name only the built-in ones', async ($, on) => {
-  // Covers: B374
+  // Covers: B374, B382
   const fake = aSourcesRadar()
   await start($, on, fake)
   const ui = await radarView($)
@@ -639,7 +639,7 @@ test('each source of the list stands with its time, what is left to read and bel
   ])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
   const keys = (await shownParts(ui)).map(part => part.key)
-  expect(keys.indexOf('radar:source-state')).toBe(keys.indexOf('radar:not-read') - 1)
+  expect(keys).toEqual(['radar:fills', 'radar:source-state', 'radar:promise', 'radar:ask', 'radar:wait', 'radar:not-read'])
   await ui.unmount()
 })
 
@@ -766,5 +766,94 @@ test('the request set up sources asks the session to name its connectors, say wh
   for (const named of ['Tools:', 'm2b radar sources --json', '/mcp', 'm2b radar sweep --detach', 'm2b settings set radar.sweep daily', 'Outgoing: none']) {
     expect(request).toContain(named)
   }
+  await ui.unmount()
+})
+
+/** A radar with a day: two tasks due, two events, one follow-up due, the sources set and an older pull request. */
+function aDayRadar(): FakeM2b {
+  const fake = aSetUpRadar()
+  fake.radarView.day = {
+    date: '2030-03-08',
+    tasks: [
+      { id: 'task-1', title: 'Call Dana', due: '2030-03-07', overdue: true },
+      { id: 'task-2', title: 'Send the offer', due: '2030-03-08', overdue: false },
+    ],
+    tasks_not_read: null,
+    events: [
+      { title: 'Office closed', start: '2030-03-08T00:00:00+01:00', end: '2030-03-09T00:00:00+01:00', all_day: true, sources: [] },
+      { title: 'Planning with Acme', start: '2030-03-08T09:00:00+01:00', end: '2030-03-08T10:00:00+01:00', all_day: false, sources: [] },
+    ],
+    events_not_read: null,
+    follow_ups: [{ id: INVOICE, who: 'Sam', text: 'The invoice for the shed', follow_up: '2030-03-01', topic: null }],
+  }
+  return fake
+}
+
+test('the day stands first: events, the tasks due and the follow-ups due; then the sources, what waits for a yes, and the three lists', async ($, on) => {
+  // Covers: B382
+  const fake = aDayRadar()
+  fake.machineConfigText = JSON.stringify({ version: 1, radar: { add: true, sweep: 'daily' } })
+  fake.radarView.pending = [
+    { id: 'item-1', who: 'Kim Lee', text: 'The slides', source: 'mail', at: '2030-03-02T14:02:00+01:00', words: 'I will send them', why: 'unsure', found: '2030-03-02T17:00:00+01:00' },
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(fake.calls.filter(call => call[0] === 'radar')).toEqual([['radar', '--json', '--day']])
+  expect((await shownParts(ui)).map(part => part.key)).toEqual([
+    'radar:today',
+    'radar:source-state',
+    'radar:pending',
+    'radar:promise',
+    'radar:ask',
+    'radar:wait',
+  ])
+  const today = await linesAt(ui, 'part:radar:today')
+  expect(today).toEqual([
+    'Today',
+    'all day Office closed',
+    '09:00-10:00 Planning with Acme',
+    'overdue Call Dana',
+    'due today Send the offer',
+    'follow up Sam: The invoice for the shed',
+  ])
+  expect(today).toHaveLength(6)
+  await ui.unmount()
+})
+
+test('a task list or a calendar that could not be read says so in the day; a machine without a calendar says nothing of it; an empty day has no part', async ($, on) => {
+  // Covers: B382
+  const fake = aDayRadar()
+  fake.radarView.day = {
+    date: '2030-03-08', tasks: [], tasks_not_read: 'Reminders did not answer', events: [], events_not_read: 'no calendar is set up', follow_ups: [],
+  }
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'part:radar:today')).toEqual(['Today', 'The task list could not be read: Reminders did not answer'])
+  await ui.unmount()
+
+  const none = parseRadar(JSON.stringify({ topics: [], not_read: [], day: { date: '2030-03-08', tasks: [], tasks_not_read: null, events: [], events_not_read: null, follow_ups: [] } }))
+  expect(none.state === 'read' ? none.day?.lines : null).toEqual([])
+  const without = parseRadar(JSON.stringify({ topics: [], not_read: [] }))
+  expect(without.state === 'read' ? without.day : undefined).toBeNull()
+  expect(parseRadar(JSON.stringify({ topics: [], not_read: [], day: { date: '2030-03-08' } })).state).toBe('failed')
+})
+
+test('a pull request nobody touched for 30 days is no row of its own: the older ones are one line below the others', async ($, on) => {
+  // Covers: B383
+  const fake = aRadar()
+  const first = fake.radarView.topics[0] as { pull_requests: { review_requested: Record<string, unknown>[] } }
+  const fresh = first.pull_requests.review_requested[0] ?? {}
+  first.pull_requests.review_requested = [
+    { ...fresh, older: false },
+    { ...fresh, number: 3, title: 'Rename the export', older: true },
+    { ...fresh, number: 4, title: 'Drop the old API', older: true },
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  const ask = await linesAt(ui, 'part:radar:ask')
+  expect(ask?.slice(-3)).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal', '2 older pull requests, not touched for 30 days'])
   await ui.unmount()
 })

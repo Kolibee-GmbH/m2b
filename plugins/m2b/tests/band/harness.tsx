@@ -349,6 +349,7 @@ export class FakeM2b {
     not_read: { source: string; reason: string }[]
     pending?: Record<string, unknown>[]
     sources?: Record<string, unknown>[]
+    day?: Record<string, unknown>
   } = {
     topics: [],
     not_read: [],

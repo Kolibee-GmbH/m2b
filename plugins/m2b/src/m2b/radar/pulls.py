@@ -25,6 +25,8 @@ NOT_FOUND = "gh not found"
 NOT_LOGGED_IN = "gh not logged in"
 FAILED = "gh failed"
 TURNED_OFF = "turned off"
+# A pull request nobody touched for this long is older: the Cockpit names such ones in one line.
+OLDER_DAYS = 30
 REVIEW_REQUESTED = "--review-requested=@me"
 AUTHORED = "--author=@me"
 
@@ -113,3 +115,8 @@ def _time(value: Any) -> datetime.datetime | None:
     except ValueError:
         return None
     return moment if moment.utcoffset() is not None else None
+
+
+def is_older(pull: PullRequest, today: datetime.date) -> bool:
+    """Whether nobody touched the pull request for ``OLDER_DAYS`` before ``today``; one without a time is not."""
+    return pull.updated is not None and pull.updated.astimezone().date() < today - datetime.timedelta(days=OLDER_DAYS)

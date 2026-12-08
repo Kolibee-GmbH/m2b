@@ -13,17 +13,26 @@ from pathlib import Path, PurePath
 from typing import Any
 
 from m2b import launcher, proposals
+from m2b.calendar.base import CalendarError, CalendarNotConfigured, local_midnight
 from m2b.commands import Context, ProblemError, UsageError
-from m2b.commands.backends import configured_store, configured_tasks
+from m2b.commands.backends import (
+    TASKS_BUDGET_SECONDS,
+    configured_calendar,
+    configured_store,
+    configured_tasks,
+    short_calendar,
+)
+from m2b.commands.calendar import event_json
 from m2b.commands.output import iso, print_json
 from m2b.commands.settings import CLAUDE_CODE_VARIABLE
 from m2b.commands.times import parse_day
 from m2b.config.errors import ConfigError
-from m2b.config.machine import load_machine_config
+from m2b.config.machine import MachineConfig, load_machine_config
 from m2b.config.store_settings import require_store_writable
 from m2b.curate.model import MODEL_RUNNER_VARIABLE
 from m2b.glean import COMMITMENT
 from m2b.handed_in import form_problem
+from m2b.notes.characters import with_unseen_written_out
 from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteFormatError, parse_time, read_created
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
@@ -44,6 +53,7 @@ from m2b.repository_places import REPOSITORY_LINE
 from m2b.session_remotes import address_of
 from m2b.store.base import Store, StoreError
 from m2b.tasks.base import Tasks, TasksError
+from m2b.todos import due_by_today
 from m2b.topic_match import names_topic_in_path, project_place
 
 NONE = "none"
@@ -87,7 +97,10 @@ LIST_TITLES = ((PROMISE, "You promised"), (ASK, "Waits on you"), (WAIT, "You wai
 
 
 def radar_view(arguments: argparse.Namespace, context: Context) -> int:
-    """The open entries in three lists per topic, then the sources not read and why."""
+    """The open entries in three lists per topic, then the sources not read and why; with ``--day`` the
+    JSON holds the day too (``_day_json``), which the Cockpit draws on top."""
+    if arguments.day and not arguments.json:
+        raise UsageError("--day goes with --json")
     config = load_machine_config(context.machine)
     store = configured_store(config, context.machine)
     _settle(store, context)
@@ -143,8 +156,8 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                         },
                         "sessions": [_session_json(session, now) for session in topic.sessions],
                         "pull_requests": {
-                            "review_requested": [_pull_json(pull) for pull in topic.review_requested],
-                            "authored": [_pull_json(pull) for pull in topic.authored],
+                            "review_requested": [_pull_json(pull, today) for pull in topic.review_requested],
+                            "authored": [_pull_json(pull, today) for pull in topic.authored],
                         },
                     }
                     for topic in shown.topics
@@ -152,6 +165,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
                 "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
                 "pending": [item.as_json() for item in held],
                 "sources": [_source_state_json(source, cursors.get(source.slug)) for source in listed or []],
+                **({"day": _day_json(config, context, today, radar.entries())} if arguments.day else {}),
             }
         )
         return 0
@@ -248,8 +262,67 @@ def _pull_line(pull: pulls.PullRequest, what: str) -> str:
     return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
 
 
-def _pull_json(pull: pulls.PullRequest) -> dict[str, Any]:
+NO_CALENDAR = "no calendar is set up"
+
+
+def _day_json(
+    config: MachineConfig, context: Context, today: datetime.date, open_entries: list[Entry]
+) -> dict[str, Any]:
+    """The day as the Cockpit shows it: the owner's tasks due by it, the earliest first, each with whether
+    it is overdue; its events; the open waits whose follow-up day came. A task list or a calendar that
+    cannot be read gives none and why, and leaves the rest standing: "could not look" is never "nothing"."""
+    now = datetime.datetime.now().astimezone()
+    moment = now if today == now.date() else local_midnight(today)
+    try:
+        # Within a budget, as the calendar below: the Cockpit waits for this answer.
+        tasks = configured_tasks(config, context.machine, TASKS_BUDGET_SECONDS)
+        tasks.check_reachable()
+        due = [
+            {"id": task.id, "title": task.title, "due": iso(task.due), "overdue": overdue}
+            for task, overdue in due_by_today(tasks.items(), moment)
+        ]
+        tasks_not_read = None
+    except (TasksError, ConfigError, StoreError) as error:
+        due, tasks_not_read = [], with_unseen_written_out(str(error))
+    try:
+        events = [
+            event_json(event) for event in configured_calendar(short_calendar(config)).events_on_days(today, today)
+        ]
+        events_not_read = None
+    except CalendarNotConfigured:
+        events, events_not_read = [], NO_CALENDAR
+    except CalendarError as error:
+        events, events_not_read = [], with_unseen_written_out(str(error))
+    follow_ups = sorted(
+        (
+            entry
+            for entry in open_entries
+            if entry.kind == WAIT and entry.follow_up is not None and entry.follow_up <= today
+        ),
+        key=lambda entry: (entry.follow_up or today, entry.id),
+    )
     return {
+        "date": today.isoformat(),
+        "tasks": due,
+        "tasks_not_read": tasks_not_read,
+        "events": events,
+        "events_not_read": events_not_read,
+        "follow_ups": [
+            {
+                "id": entry.id,
+                "who": entry.who,
+                "text": entry.text,
+                "follow_up": iso(entry.follow_up),
+                "topic": entry.topic,
+            }
+            for entry in follow_ups
+        ],
+    }
+
+
+def _pull_json(pull: pulls.PullRequest, today: datetime.date) -> dict[str, Any]:
+    return {
+        "older": pulls.is_older(pull, today),
         "repository": pull.repository,
         "number": pull.number,
         "title": pull.title,

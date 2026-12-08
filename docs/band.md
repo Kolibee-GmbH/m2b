@@ -630,9 +630,14 @@ as long as the tab is shown, and never in the session's state, which other plugi
 
 ### What you promised, what waits on you
 
-The tab `Radar` shows the radar, read with `m2b radar --json` the moment you turn the
-pane to it, in three parts: `You promised`, `Waits on you` and `You wait on`, a part with nothing
-in it left out, then under `Not read` each source that was not read and why. Each row is its title
+The tab `Radar` shows the radar, read with `m2b radar --json --day` the moment you turn the
+pane to it. First comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due
+(`overdue`, `due today`) and the follow-ups due (`follow up`), each label in a column of its own;
+where the task list or the calendar could not be read, it says so. Then `Sources`, how far each
+source was read, then what waits for your yes, then three parts: `You promised`, `Waits on you`
+and `You wait on`. A part with nothing in it is left out, and under `Not read` come the built-in
+sources that were not read and why. A pull request nobody touched for 30 days is no row of its
+own: one line below the others says how many there are. Each row is its title
 in bold and below it, indented and in the quiet color, where it comes from. An entry is the person
 and what it is about, with `close`, and below it its day (`due 2030-03-08`, `follow up
 2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull

@@ -133,8 +133,9 @@ past it; until then it says which were not, as `not checked whether you answered
 ## Where you see it
 
 - `m2b radar` in a terminal, as above, or `m2b radar --json`.
-- The tab `Radar` in the m2b pane, with `close` on each entry and a link to each pull request
-  ([the band](band.md)).
+- The tab `Radar` in the m2b pane, with the day on top (events, tasks due, follow-ups due), how
+  far each source was read, `close` on each entry and a link to each pull request; pull requests
+  nobody touched for 30 days are one line ([the band](band.md)).
 - `m2b radar pending`: what a sweep found and could not file, waiting for your yes, with who, what,
   the source, when and the words, and why it waits: the words stood only in Claude's answer, the
   sweep was unsure, or it had added the 10 entries a session adds. One with what looks like a

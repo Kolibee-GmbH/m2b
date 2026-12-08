@@ -56,7 +56,7 @@ from typing import Any
 
 from m2b import fact_edit, topic_state
 from m2b.commands import Context, UsageError
-from m2b.commands.backends import configured_store, configured_tasks
+from m2b.commands.backends import configured_store, configured_tasks, short_calendar
 from m2b.commands.doctor import NOT_REACHABLE, PROBE_FAILURES, REACHABLE, Check
 from m2b.commands.output import print_json
 from m2b.commands.proposals import waiting_answer
@@ -74,7 +74,6 @@ from m2b.tasks.base import Task
 from m2b.todos import due_by_today
 
 # The configured calendar timeout (20 seconds by default) may be longer; the band's answer is waited for.
-CALENDAR_BUDGET_SECONDS = 10
 
 
 def band_command(arguments: argparse.Namespace, context: Context) -> int:
@@ -93,7 +92,7 @@ def band_command(arguments: argparse.Namespace, context: Context) -> int:
     if arguments.tasks_only:
         print_json({"tasks": tasks})
         return 0
-    status = status_answer(_short_calendar(config), context, tasks_check)
+    status = status_answer(short_calendar(config), context, tasks_check)
     waiting = _proposals_part(config, context)
     answer = {
         "version": core_version(),
@@ -145,12 +144,6 @@ def _proposals_part(config: MachineConfig, context: Context) -> dict[str, Any]:
         return waiting_answer(configured_store(config, context.machine))
     except (*PROBE_FAILURES, ProposalsError) as error:
         return {"error": str(error)}
-
-
-def _short_calendar(config: MachineConfig) -> MachineConfig:
-    """The band waits for this answer, so its calendar probe keeps to a budget of its own."""
-    seconds = min(config.calendar.timeout_seconds, CALENDAR_BUDGET_SECONDS)
-    return dataclasses.replace(config, calendar=dataclasses.replace(config.calendar, timeout_seconds=seconds))
 
 
 def _tasks_part(config: MachineConfig, context: Context, moment: datetime.datetime) -> tuple[dict[str, Any], Check]:

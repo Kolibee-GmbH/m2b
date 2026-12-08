@@ -11,7 +11,7 @@ from unittest import mock
 import test_proposals_command
 import test_runner
 from m2b import cli, fact_edit, launcher, proposals, topic_state
-from m2b.commands import band, doctor
+from m2b.commands import backends, band, doctor
 from m2b.store.base import StoreError
 from m2b.tasks import markers
 from test_proposal_answers import DANA_ID, LADDER_ID
@@ -186,7 +186,7 @@ class BandCommandTest(test_runner.RunnerTest):
         with mock.patch("m2b.commands.status.calendar_check", calendar_check):
             self.band()
 
-        self.assertEqual(seen, [band.CALENDAR_BUDGET_SECONDS])
+        self.assertEqual(seen, [backends.CALENDAR_BUDGET_SECONDS])
 
     def test_a_task_list_that_cannot_be_reached_is_named_in_both_parts(self) -> None:
         """Covers: B93"""

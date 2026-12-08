@@ -424,6 +424,9 @@ def _parser() -> argparse.ArgumentParser:
     radar.add_argument("--json", action="store_true")
     radar.add_argument("--topic", help="one topic of the distillate alone")
     radar.add_argument("--today", help="YYYY-MM-DD: the day to count from; today without it")
+    radar.add_argument(
+        "--day", action="store_true", help="with --json: the tasks due, the day's events and the follow-ups due"
+    )
     radar_group = radar.add_subparsers(dest="action")
     radar_list = _command(radar_group, "list", radar_commands.radar_list, "the open entries", json_flag=True)
     radar_list.add_argument("--include-closed", action="store_true")
