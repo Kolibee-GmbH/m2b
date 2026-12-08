@@ -567,21 +567,38 @@ export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
  * `shown`, the same with the person's home written `~`; null where none is set, or one the core
  * refuses (neither absolute nor under `~`). `isInHerdr`: herdr named this session's pane
  * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump; `pane` is that pane, null outside herdr.
+ * `here` is this session's own folder, read the same way, which `this folder` sets as the Cockpit;
+ * null where Claude Code names none that is absolute.
  */
-export type CockpitPlace = { folder: { path: string; shown: string } | null; isInHerdr: boolean; pane: string | null }
+export type Folder = { path: string; shown: string }
+export type CockpitPlace = { folder: Folder | null; isInHerdr: boolean; pane: string | null; here: Folder | null }
 
 export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
-  const [written, machineHome, personsHome, pane] = await Promise.all([
+  const [written, machineHome, personsHome, pane, cwd] = await Promise.all([
     machineValue($, 'cockpit', 'folder'),
     m2bHome($),
     $.env.get('HOME').catch(() => undefined),
     $.env.get('HERDR_PANE_ID').catch(() => undefined),
+    Promise.resolve()
+      .then((): Promise<unknown> => $.session.cwd())
+      .catch(() => undefined),
   ])
   const path = typeof written === 'string' ? resolvedFolder(written, machineHome) : null
   const home = personsHome?.replace(/\/+$/, '')
-  const shown = path === null || !home ? path : path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
   const isInHerdr = typeof pane === 'string' && pane !== ''
-  return { folder: path === null || shown === null ? null : { path, shown }, isInHerdr, pane: isInHerdr ? pane : null }
+  const here = typeof cwd === 'string' && cwd.startsWith('/') ? foldedFolder(cwd) : null
+  return {
+    folder: path === null ? null : shownFolder(path, home),
+    isInHerdr,
+    pane: isInHerdr ? pane : null,
+    here: here === null ? null : shownFolder(here, home),
+  }
+}
+
+/** A folder with the person's home written `~` for the eye; `path` stays as the core reads it. */
+function shownFolder(path: string, home: string | undefined): Folder {
+  const shown = !home ? path : path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return { path, shown }
 }
 
 /**

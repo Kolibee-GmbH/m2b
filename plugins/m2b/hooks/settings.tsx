@@ -7,6 +7,7 @@ import { runM2b } from './m2b'
 import { tabKey } from './pane-tabs'
 import { plainLine } from './plain-text'
 import { OLDER_CORE } from './session'
+import type { Folder } from './tools'
 
 /*
  * Every setting of m2b in the pane, by what a person wants from m2b: the few choices first, each
@@ -89,14 +90,21 @@ type Change = {
   choice: Choice
   isTurningSessionSwitchOn: boolean
   phase: 'waiting' | 'writing'
+  /** A press on `this folder`, which `m2b config set` writes: `cockpit.folder` is no switch. */
+  isFolder: boolean
 }
+
+/** The setting `this folder` sets, in this machine's config. */
+export const COCKPIT_FOLDER = 'cockpit.folder'
+/** The key of `this folder` below the setting of the Cockpit folder. */
+export const THIS_FOLDER_SETTING = 'settings:this-folder'
 /** What the command said to the last change it refused, with the setting it was about. */
 type Refusal = { scope: Scope; key: string; line: string }
 /**
  * What the view draws from: the list as last read, why a later read failed while that list is
  * still shown, the one change under way and the last refusal.
  */
-export type Held = { look: SettingsLook; trouble: string | null; change: Change | null; refusal: Refusal | null }
+export type Held = { look: SettingsLook; trouble: string | null; change: Change | null; refusal: Refusal | null; thisFolder: Folder | null }
 
 // What the pane shows, with the opening that asked for it. The module's own: it starts over with
 // the module, and it is gone the moment the pane turns to another view.
@@ -104,6 +112,7 @@ export type Held = { look: SettingsLook; trouble: string | null; change: Change 
 // `pressed` is the setting the opening's last press was on: the focus rests near it afterwards.
 let held: {
   press: string
+  thisFolder: Folder | null
   look: SettingsLook
   trouble: string | null
   refusal: Refusal | null
@@ -118,9 +127,9 @@ let change: Change | null = null
  * Begins a look for an opening of the view, in place of whatever was kept before: m2b reads. A
  * press that still waited in the opening before is taken back, one being written goes on.
  */
-export function beginSettings(press: string): void {
+export function beginSettings(press: string, thisFolder: Folder | null = null): void {
   dropWaitingChange()
-  held = { press, look: { state: 'reading' }, trouble: null, refusal: null, asked: 0, pressed: null }
+  held = { press, thisFolder, look: { state: 'reading' }, trouble: null, refusal: null, asked: 0, pressed: null }
 }
 
 /**
@@ -156,8 +165,8 @@ export function fillSettings(press: string, look: SettingsLook, asked: number): 
 /** What is kept for this opening. Where nothing is, as after a reload of the mod, m2b counts as still reading. */
 export function heldSettings(press: string): Held {
   return held !== null && held.press === press
-    ? { look: held.look, trouble: held.trouble, change, refusal: held.refusal }
-    : { look: { state: 'reading' }, trouble: null, change, refusal: null }
+    ? { look: held.look, trouble: held.trouble, change, refusal: held.refusal, thisFolder: held.thisFolder }
+    : { look: { state: 'reading' }, trouble: null, change, refusal: null, thisFolder: null }
 }
 
 /** Whether anything is kept at all. Nothing outside the module can read what it keeps, so its tests ask this. */
@@ -277,7 +286,35 @@ export function beginChange(press: string, at: number, place: number, token: str
   }
   // Asked of the rule itself, not taken from what `offered` let through.
   const isTurningSessionSwitchOn = pressTurnsSessionSwitchOn(setting, choice, surface)
-  change = { token, press, scope: setting.scope, key: setting.key, choice, isTurningSessionSwitchOn, phase: 'waiting' }
+  change = { token, press, scope: setting.scope, key: setting.key, choice, isTurningSessionSwitchOn, phase: 'waiting', isFolder: false }
+  held = { ...held, refusal: null, pressed: { scope: setting.scope, key: setting.key } }
+  return true
+}
+
+/**
+ * The folder `this folder` offers for `setting`: this session's own, below the setting of the
+ * Cockpit folder in this machine's config, while that setting was read and names another folder;
+ * null for every other setting.
+ */
+export function thisFolderFor(setting: Setting, thisFolder: Folder | null): Folder | null {
+  const isCockpitFolder = setting.scope === 'machine' && setting.key === COCKPIT_FOLDER && setting.isRead
+  return isCockpitFolder && thisFolder !== null && setting.value !== thisFolder.path ? thisFolder : null
+}
+
+/**
+ * Notes a press on `this folder` below the setting at `at`, which writes nothing yet; false where
+ * the view offers none there or another change waits or is being written, as for a value.
+ */
+export function beginFolderChange(press: string, at: number, token: string): boolean {
+  if (held === null || held.press !== press || change !== null || held.look.state !== 'read') {
+    return false
+  }
+  const setting = held.look.catalog.settings[at]
+  const folder = setting === undefined ? null : thisFolderFor(setting, held.thisFolder)
+  if (setting === undefined || folder === null) {
+    return false
+  }
+  change = { token, press, scope: setting.scope, key: setting.key, choice: folder.path, isTurningSessionSwitchOn: false, phase: 'waiting', isFolder: true }
   held = { ...held, refusal: null, pressed: { scope: setting.scope, key: setting.key } }
   return true
 }
@@ -298,19 +335,22 @@ export function undoChange(press: string): boolean {
  * that value for that setting as one to change to; null where the press was taken back or the
  * view left meanwhile.
  */
-export function startWriting(token: string): { key: string; argument: string; isTurningSessionSwitchOn: boolean } | null {
+export function startWriting(token: string): { key: string; argument: string; isTurningSessionSwitchOn: boolean; isFolder: boolean } | null {
   if (change === null || change.token !== token || change.phase !== 'waiting') {
     return null
   }
-  const { scope, key, choice, isTurningSessionSwitchOn } = change
+  const { scope, key, choice, isTurningSessionSwitchOn, isFolder } = change
   // A press that waits is of the opening the module holds: every other way out took it back.
   const setting = held !== null && held.look.state === 'read' ? settingNamed(held.look.catalog, scope, key) : undefined
-  if (setting === undefined || !otherValues(setting).some(place => setting.choices[place] === choice)) {
+  const isStillOffered =
+    setting !== undefined &&
+    (isFolder ? thisFolderFor(setting, held?.thisFolder ?? null)?.path === choice : otherValues(setting).some(place => setting.choices[place] === choice))
+  if (!isStillOffered) {
     change = null
     return null
   }
   change = { ...change, phase: 'writing' }
-  return { key, argument: argumentOf(choice), isTurningSessionSwitchOn }
+  return { key, argument: argumentOf(choice), isTurningSessionSwitchOn, isFolder }
 }
 
 /**
@@ -532,6 +572,8 @@ export function waits(token: string): boolean {
  */
 export type SettingsActions = {
   choose: (at: number, place: number, surface: string) => Promise<void>
+  /** `this folder` below the setting at `at`: sets it to this session's folder after the undo window. */
+  useThisFolder: (at: number) => Promise<void>
   undo: () => Promise<void>
   showGroup: (group: string) => Promise<void>
 }
@@ -623,7 +665,7 @@ export function settingsPane(
 ) {
   const ui = $.ui.resolve(e)
   const { Box } = ui
-  const { look, trouble, change, refusal } = kept
+  const { look, trouble, change, refusal, thisFolder } = kept
   if (look.state !== 'read') {
     return look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `${COULD_NOT_READ}: ${plainLine(look.error)}`, 'trouble')
   }
@@ -667,6 +709,16 @@ export function settingsPane(
     return said(ui, `${changeLine(change.choice)}…`, 'quiet')
   }
 
+  /** `this folder` with the session's folder beside it, below the setting it sets, while no change is under way. */
+  const thisFolderLine = ({ setting, at }: Listed) => {
+    const folder = thisFolderFor(setting, thisFolder)
+    if (folder === null || change !== null) {
+      return null
+    }
+    const press = { key: THIS_FOLDER_SETTING, label: 'this folder', kind: 'default' as const, onPress: () => actions.useThisFolder(at) }
+    return pressLine(ui, [press], plainLine(folder.shown), `this-folder:${at}`)
+  }
+
   /** A setting to choose: its title, what it does, and its values side by side. */
   const toChoose = (listed: Listed) => {
     const { setting } = listed
@@ -684,6 +736,7 @@ export function settingsPane(
         {isHandingIn && !isHandingInOn && said(ui, turnsOnHere ? BY_YOUR_PRESS : inYourOwnTerminal(setting.key))}
         {valuesOrChange(listed)}
         {setting.kind !== 'switch' && under(ui, howItChanges(setting))}
+        {thisFolderLine(listed)}
       </Box>
     )
   }

@@ -93,6 +93,14 @@ Ask in the owner's language, one short question at a time, with the choices:
   sweep runs only when the owner starts one. Not part of the answers: on a yes, run
   `m2b settings set radar.sweep daily` after step 3.
 
+- **A Cockpit folder?** (only when `machine_config` has no `cockpit.folder`): the Cockpit is the
+  session the owner manages the day from. In its folder the m2b pane opens on the tab `Cockpit`,
+  with what waits on them, what they promised and what is due today, and inside herdr `go` in that
+  tab and `/cockpit` lead there from any session. Offer `~/Cockpit`, or a folder the owner names.
+  The default is none: the tab works without it, and `this folder` there sets one later. Not part
+  of the answers: on a yes, run `mkdir -p <folder>` and `m2b config set cockpit.folder <folder>`
+  after step 3.
+
 Never ask for something the store already holds, unless the owner wants to change it.
 
 ## 3. Apply

@@ -139,6 +139,7 @@ import {
   SETTINGS_UNDO,
   askSettings,
   beginChange,
+  beginFolderChange,
   beginSettings,
   dropWaitingChange,
   endChange,
@@ -224,6 +225,10 @@ import {
   TURN_ON_KEY,
   MACHINE_PRESS_KEYS,
   SWEEP_DAILY_KEY,
+  THIS_FOLDER_KEY,
+  noteFolderRefusal,
+  placeCockpit,
+  drawnHere,
   noteSweepRefusal,
   beginRead,
   failedOver,
@@ -261,7 +266,6 @@ import {
   ONLY_THE_MAIN_CONVERSATION_ADDS,
   NOT_DONE_ON_THE_RADAR,
   cockpitPlace,
-  foldedFolder,
   isRadarAddOn,
   isRadarSweepRun,
   radarTool,
@@ -276,6 +280,7 @@ import {
   searchTool,
   verdictFor,
 } from './tools'
+import type { Folder } from './tools'
 
 const snapshotAtom = atom({ plugin: 'm2b', key: 'bandSnapshot' } as const, null)
 const noticeAtom = atom({ plugin: 'm2b', key: 'bandNotice' } as const, null)
@@ -1200,6 +1205,24 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       await undo($, SWEEP_DAILY_KEY)
       await drawRadar($, opening)
     },
+    useThisFolder: async () => {
+      // One change of the machine config at a time from this pane, as for `on` and `daily`.
+      const pressed = await read($, pressesAtom)
+      if (holdsChange() || MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      // The folder drawn beside the button, not one read again at the press: a shell `cd` moves the session's.
+      const here = drawnHere(opening)
+      if (here === null) {
+        return
+      }
+      noteFolderRefusal(opening, null)
+      await press($, THIS_FOLDER_KEY, 'set the folder', cockpitFolderOf($, opening, here.path), undoKey(THIS_FOLDER_KEY))
+    },
+    undoThisFolder: async () => {
+      await undo($, THIS_FOLDER_KEY)
+      await drawRadar($, opening)
+    },
     sweep: async () => {
       noteSweepStartRefusal(opening, null)
       await press($, SWEEP_KEY, 'sweep', radarSweepOf($, opening), undoKey(SWEEP_KEY))
@@ -1299,6 +1322,31 @@ function radarSweepDailyOf($: EngineInterface, opening: string): PressWrite {
       return false
     }
     await readRadarFor($, opening)
+    return true
+  }
+}
+
+/**
+ * The write of a press on `this folder`: `m2b config set cockpit.folder <folder>`, the session's own
+ * folder as it was when pressed, as a session's call. Then where the Cockpit is is read again for the
+ * tab, which draws the folder as set; refused, the tab says why below the button.
+ */
+function cockpitFolderOf($: EngineInterface, opening: string, folder: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['config', 'set', '--', 'cockpit.folder', folder], WRITE_TIMEOUT_MS, undefined, FROM_A_SESSION)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteFolderRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    placeCockpit(opening, await cockpitPlace($))
+    await drawRadar($, opening)
     return true
   }
 }
@@ -1590,7 +1638,7 @@ async function loadSettings($: EngineInterface, press: string): Promise<void> {
  */
 async function showSettings($: EngineInterface, focusKey: string | null): Promise<void> {
   const press = await newPressToken($)
-  beginSettings(press)
+  beginSettings(press, await thisFolderOf($))
   await asDialog($, { kind: 'settings', press, aside: null, drawn: 0 })
   // The read does not wait for the focus.
   const focusMoved = focusInPane($, focusKey)
@@ -1634,7 +1682,9 @@ async function settleSetting($: EngineInterface, token: string): Promise<void> {
     focusMoved = focusOffTheValues($)
     // `--`: a key and a value are handed on as the core named them, whatever they begin with.
     const from = write.isTurningSessionSwitchOn ? BY_THE_PERSONS_PRESS : FROM_A_SESSION
-    const outcome = await runM2b($, ['settings', 'set', '--', write.key, write.argument], WRITE_TIMEOUT_MS, undefined, from)
+    // The Cockpit folder is no switch, which `m2b settings set` refuses: `m2b config set` writes it.
+    const command = write.isFolder ? ['config', 'set'] : ['settings', 'set']
+    const outcome = await runM2b($, [...command, '--', write.key, write.argument], WRITE_TIMEOUT_MS, undefined, from)
     refused = outcome.ok ? null : outcome.error
   } catch (error) {
     refused = plainLine(String(error))
@@ -1730,6 +1780,22 @@ function settingsActions($: EngineInterface, press: string): SettingsActions {
         )
         await drawSettings($, press)
         // The one button that takes the press back: Enter once more is undo.
+        await focusInPane($, SETTINGS_UNDO)
+      }
+    },
+    useThisFolder: async at => {
+      // A press in the tab `Cockpit` writes the same file: one change at a time.
+      const pressed = await read($, pressesAtom)
+      if (MACHINE_PRESS_KEYS.some(key => pressed[key] !== undefined)) {
+        return
+      }
+      const token = await newPressToken($)
+      if (beginFolderChange(press, at, token)) {
+        $.clock.after(
+          UNDO_WINDOW_MS,
+          inBackground($, () => settleSetting($, token)),
+        )
+        await drawSettings($, press)
         await focusInPane($, SETTINGS_UNDO)
       }
     },
@@ -1939,21 +2005,22 @@ async function openByItself($: EngineInterface): Promise<void> {
 }
 
 /**
+ * The folder `this folder` in the settings offers: this session's own, where it is not the Cockpit
+ * folder already; null where Claude Code names none.
+ */
+async function thisFolderOf($: EngineInterface): Promise<Folder | null> {
+  const { folder, here } = await cockpitPlace($)
+  return here !== null && here.path !== folder?.path ? here : null
+}
+
+/**
  * Whether this session runs in `cockpit.folder`, that folder itself: a folder below it is another
  * project. Both are read as the core reads a folder, without a slash at the end; one reached through
  * a link counts as another, and its pane opens on the Overview.
  */
 async function isInCockpitFolder($: EngineInterface): Promise<boolean> {
-  const { folder } = await cockpitPlace($)
-  if (folder === null) {
-    return false
-  }
-  try {
-    const cwd: unknown = await $.session.cwd()
-    return typeof cwd === 'string' && cwd.startsWith('/') && foldedFolder(cwd) === folder.path
-  } catch {
-    return false
-  }
+  const { folder, here } = await cockpitPlace($)
+  return folder !== null && here !== null && here.path === folder.path
 }
 
 function sessionActions($: EngineInterface): SessionActions {
@@ -3029,7 +3096,7 @@ export const register: Register = on => {
       return { text: notReady }
     }
     const press = await newPressToken($)
-    beginSettings(press)
+    beginSettings(press, await thisFolderOf($))
     await turnTo($, { kind: 'settings', press, aside: null, drawn: 0 })
     const [answer] = (await showInPane($, SETTINGS_PLACED, () => [])).split('\n')
     if (answer !== SETTINGS_PLACED) {

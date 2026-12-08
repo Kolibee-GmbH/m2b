@@ -13,7 +13,11 @@ const IN_HERDR = { HERDR_PANE_ID: 'w1-2' }
 const FOLDER = `${HOME}/Cockpit`
 const GO_LINE = '[go] to the session in ~/Cockpit'
 const FOLDER_UNSET =
-  'In herdr, go in this tab takes you to the session in your Cockpit folder, the folder you manage your day from; none is set.'
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.'
+const THIS_FOLDER = 'radar:cockpit-folder'
+const THIS_FOLDER_LINE = '[this folder] ~/Cockpit'
+const FOLDER_SET_HERE = '✓ Your Cockpit folder is ~/Cockpit.'
+const UNDO_MS = 5_000
 const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
 const FOLDER_SET = '✓ go takes you to the session in ~/Cockpit.'
 const ALL_SET = { add: true, sweep: 'daily' }
@@ -180,8 +184,9 @@ test('a folder outside the home folder is named whole; without cockpit.folder th
   await ui.unmount()
 })
 
-test('in herdr, How the radar fills names the Cockpit folder as a step: the command that sets it while it is missing, set with a check mark while another step is', async ($, on) => {
+test('in herdr, How the radar fills names the Cockpit folder as its last step: this folder with the session\'s folder while none is set, set with a check mark while another step is', async ($, on) => {
   // Covers: B392
+  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
   await start($, on, fake, IN_HERDR)
   const ui = await cockpitTab($)
@@ -192,7 +197,7 @@ test('in herdr, How the radar fills names the Cockpit folder as a step: the comm
     '✓ A sweep reads the 1 source radar/sources.md names.',
     '✓ A sweep reads them once a day, at a session start.',
     FOLDER_UNSET,
-    FOLDER_COMMAND,
+    THIS_FOLDER_LINE,
   ])
 
   fake.machineConfigText = config('~/Cockpit', { sweep: 'daily' })
@@ -205,13 +210,89 @@ test('in herdr, How the radar fills names the Cockpit folder as a step: the comm
   await ui.unmount()
 })
 
-test('outside herdr the Cockpit folder is no step: the jump needs herdr', async ($, on) => {
+test('outside herdr the Cockpit folder is a step too: a session there opens the pane on the Cockpit', async ($, on) => {
   // Covers: B392
+  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
   await start($, on, fake)
   const ui = await cockpitTab($)
 
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([FOLDER_UNSET, THIS_FOLDER_LINE])
+
+  fake.machineConfigText = config('~/Cockpit', { sweep: 'daily' })
+  await pressTab(ui, 'cockpit')
+  expect((await linesAt(ui, FILLS))?.slice(-1)).toEqual([FOLDER_SET_HERE])
+  await ui.unmount()
+})
+
+test('this folder sets cockpit.folder to the session\'s folder after the undo window, as a session\'s call; undo writes nothing, and once set the part goes', async ($, on) => {
+  // Covers: B414
+  on('session.cwd', () => ({ value: `${FOLDER}/` }))
+  const fake = aRadar(null)
+  const { clock } = await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  await ui.press({ key: THIS_FOLDER })
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([FOLDER_UNSET, '[undo] setting the Cockpit folder'])
+  await ui.press({ key: `undo:${THIS_FOLDER}` })
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.configSets).toEqual([])
+  expect((await linesAt(ui, FILLS))?.slice(-1)).toEqual([THIS_FOLDER_LINE])
+
+  await ui.press({ key: THIS_FOLDER })
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.configSets).toEqual([{ args: ['--', 'cockpit.folder', FOLDER], env: { CLAUDECODE: '1' } }])
   expect(await linesAt(ui, FILLS)).toBeNull()
+  expect(await linesAt(ui, COCKPIT)).toEqual(['Your Cockpit', '~/Cockpit: the jump to it needs herdr.'])
+  await ui.unmount()
+})
+
+test('one change of the machine config at a time: this folder starts nothing while daily waits; a turn of the pane away while it waits writes nothing', async ($, on) => {
+  // Covers: B414
+  on('session.cwd', () => ({ value: FOLDER }))
+  const fake = aRadar(null)
+  fake.machineConfigText = config(null, { add: true })
+  const { clock } = await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  await ui.press({ key: 'radar:sweep-daily' })
+  await ui.press({ key: THIS_FOLDER })
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.configSets).toEqual([])
+
+  await pressTab(ui, 'cockpit')
+  await ui.press({ key: THIS_FOLDER })
+  await pressTab(ui, 'overview')
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.configSets).toEqual([])
+  await ui.unmount()
+})
+
+test('a Cockpit folder the core refuses says why below the button, which stays; a session folder that cannot be read names the command instead', async ($, on) => {
+  // Covers: B414
+  on('session.cwd', () => ({ value: FOLDER }))
+  const fake = aRadar(null)
+  fake.configSetFails = 'the machine config is not writable'
+  const { clock } = await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  await ui.press({ key: THIS_FOLDER })
+  await clock.advance(UNDO_MS + 1)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([THIS_FOLDER_LINE, 'not set: the machine config is not writable'])
+  await ui.unmount()
+})
+
+test('where the session cannot name its folder, the step names the command that sets it, with no button', async ($, on) => {
+  // Covers: B414
+  on('session.cwd', () => ({ value: 'not a folder' }))
+  const fake = aRadar(null)
+  await start($, on, fake)
+  const ui = await cockpitTab($)
+
+  expect((await linesAt(ui, FILLS))?.slice(-2)).toEqual([FOLDER_UNSET, FOLDER_COMMAND])
+  expect((await buttonsAt(ui, FILLS)).map(button => button.key)).not.toContain(THIS_FOLDER)
   await ui.unmount()
 })
 

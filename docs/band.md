@@ -688,9 +688,11 @@ puts a request in your prompt box, after what you had typed, and sends nothing: 
 the mail, chat and code host connectors it has (or that it has none, and where Claude Code adds one),
 proposes a source for each with the tools that only read, asks you what only you know, and writes the
 list only on your yes; then it names each line `Tools:` m2b refused and offers a first sweep and a
-daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. Inside
-herdr the Cockpit folder is a step too, set or with the command that sets it,
-`m2b config set cockpit.folder <folder>`. The part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
+daily one. `daily` sets `radar.sweep` to `daily` after five seconds of `[ undo ] setting daily`. The
+Cockpit folder is the last step, set or with `this folder` and the folder of the session you are in,
+which sets `cockpit.folder` to it after five seconds of `[ undo ] setting the Cockpit folder`; where
+the session names no folder, the step names `m2b config set cockpit.folder <folder>`. The settings
+have `this folder` too, below `Your Cockpit's folder`. The part goes once every step is set. Turned on, it holds for the sessions that start after it, not for the one you are in, and
 the part says so until you start a new one. A radar with nothing open then shows an example of how
 a promise gets on it.
 

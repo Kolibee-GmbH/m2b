@@ -9,7 +9,7 @@ import { plainLine, withoutHidden } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
 import { isRadarAddOn, isRadarSweepDaily } from './tools'
-import type { CockpitPlace } from './tools'
+import type { CockpitPlace, Folder } from './tools'
 import type { Gone } from './cockpit'
 
 /*
@@ -132,7 +132,7 @@ async function machineSide($: EngineInterface): Promise<MachineSide> {
   return { isAddOn, isSweepDaily }
 }
 
-const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false, pane: null }
+const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false, pane: null, here: null }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
   { list: 'promise', title: 'You promised' },
@@ -162,6 +162,8 @@ export function noteRadarTool(offered: boolean): void {
 // What the last press on `on`, `daily` or `set up sources` came to, said below its line until the next press there.
 let turnOnRefusal: string | null = null
 let sweepRefusal: string | null = null
+// What `m2b config set` refused on the last press on `this folder`, said below it.
+let folderRefusal: string | null = null
 let lastSourcesAsk: PromptFillOutcome | null = null
 // What the core refused on the last press on `sweep`; and, where a sweep was started from this
 // opening, the number of the last read begun before it, until a read begun after it says how it stands.
@@ -199,6 +201,7 @@ export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT, sess
   doing.clear()
   turnOnRefusal = null
   sweepRefusal = null
+  folderRefusal = null
   lastSourcesAsk = null
   sweepStartRefusal = null
   sweepStartedAfterRead = null
@@ -207,6 +210,18 @@ export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT, sess
   goingToSession = null
   lastGoneToSession = null
   lastAsk = null
+}
+
+/** The session's folder the tab drew beside `this folder` for the opening `press` names, which a press writes; null where it drew none. */
+export function drawnHere(press: string): Folder | null {
+  return held !== null && held.press === press ? cockpit.here : null
+}
+
+/** Puts where the Cockpit is now in place for the opening `press` names, as read again after `this folder` set it. */
+export function placeCockpit(press: string, place: CockpitPlace): void {
+  if (held !== null && held.press === press) {
+    cockpit = place
+  }
 }
 
 /**
@@ -244,6 +259,7 @@ export function holdsRadar(): boolean {
     doing.size > 0 ||
     turnOnRefusal !== null ||
     sweepRefusal !== null ||
+    folderRefusal !== null ||
     lastSourcesAsk !== null ||
     sweepStartRefusal !== null ||
     sweepStartedAfterRead !== null ||
@@ -265,6 +281,7 @@ export function forgetRadarUnless(view: PaneView | null): void {
     doing.clear()
     turnOnRefusal = null
     sweepRefusal = null
+    folderRefusal = null
     lastSourcesAsk = null
     sweepStartRefusal = null
     sweepStartedAfterRead = null
@@ -289,6 +306,13 @@ export function noteTurnOnRefusal(opening: string, reason: string | null): void 
 export function noteSweepRefusal(opening: string, reason: string | null): void {
   if (held !== null && held.press === opening) {
     sweepRefusal = reason
+  }
+}
+
+/** Notes what `m2b config set` refused on a press on `this folder`, or clears it, for the opening `opening` names alone. */
+export function noteFolderRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    folderRefusal = reason
   }
 }
 
@@ -861,6 +885,9 @@ export type RadarActions = {
   /** `daily`: sets `radar.sweep` to `daily` after the undo window. */
   sweepDaily: () => Promise<void>
   undoSweepDaily: () => Promise<void>
+  /** `this folder`: sets `cockpit.folder` to this session's folder after the undo window. */
+  useThisFolder: () => Promise<void>
+  undoThisFolder: () => Promise<void>
   /** `sweep`: starts a sweep in the background after the undo window. */
   sweep: () => Promise<void>
   undoSweep: () => Promise<void>
@@ -877,8 +904,10 @@ export const TURN_ON_KEY = 'radar:add-on'
 const SET_UP_SOURCES_KEY = 'radar:sources'
 /** The key of `daily` in the tab, and of the press it makes. */
 export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
+/** The key of `this folder` in the tab, and of the press it makes. */
+export const THIS_FOLDER_KEY = 'radar:cockpit-folder'
 /** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
-export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
+export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY, THIS_FOLDER_KEY]
 /** The key of `go` on the row of the waiting session `session`. */
 export function sessionGoKey(session: string): string {
   return `radar:session-go:${session}`
@@ -898,8 +927,12 @@ const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a se
 const ADD_SET = '✓ Sessions add to the radar.'
 const SWEEP_SET = '✓ A sweep reads them once a day, at a session start.'
 const FOLDER_LINE =
-  'In herdr, go in this tab takes you to the session in your Cockpit folder, the folder you manage your day from; none is set.'
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.'
 const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
+// What is set, said while another step is missing: the jump in herdr, the folder alone outside it.
+function folderSet(shown: string, isInHerdr: boolean): string {
+  return isInHerdr ? `✓ go takes you to the session in ${shown}.` : `✓ Your Cockpit folder is ${shown}.`
+}
 /** How many sources a sweep reads, of those the list names: a source turned off or refused is named, not read. */
 function sourcesSet(swept: number, named: number): string {
   const sources = `${named} ${named === 1 ? 'source' : 'sources'}`
@@ -1004,8 +1037,8 @@ export function askText(row: Extract<RadarRow, { kind: 'entry' }>, list: RadarLi
  * Above the lists, while a step is missing: each step in its order, as set or with its press. That
  * sessions add to the radar, with `on` where this surface turns it on and the command where it does
  * not, and once it is on while this session started without the tool, from when it holds; that no
- * source is set up, with `set up sources`; and once sources are set, that a sweep reads them only when
- * started, with `daily`. The part goes once every step is set.
+ * source is set up, with `set up sources`; once sources are set, that a sweep reads them only when
+ * started, with `daily`; and the Cockpit folder, with `this folder`. The part goes once every step is set.
  */
 function fillsPart(
   $: EngineInterface,
@@ -1020,10 +1053,9 @@ function fillsPart(
   // and a sweep reads none turned off or refused.
   const swept = look.sources.filter(source => source.isSwept).length
   const hasSweepStep = look.hasSources && swept > 0
-  // The jump needs herdr, so outside it the Cockpit folder is no step.
-  const hasFolderStep = cockpit.isInHerdr
+  // A step also outside herdr: a session in that folder opens the pane on this tab, wherever it runs.
   const folder = cockpit.folder
-  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep) && (!hasFolderStep || folder !== null)) {
+  if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep) && folder !== null) {
     return null
   }
   const body: RenderChildren[] = []
@@ -1072,10 +1104,10 @@ function fillsPart(
       body.push(said(ui, `not set: ${plainLine(sweepRefusal)}`, 'trouble'))
     }
   }
-  if (hasFolderStep && folder !== null) {
-    body.push(said(ui, `✓ go takes you to the session in ${plainLine(folder.shown)}.`, 'quiet'))
-  } else if (hasFolderStep) {
-    body.push(said(ui, FOLDER_LINE), said(ui, FOLDER_COMMAND))
+  if (folder !== null) {
+    body.push(said(ui, folderSet(plainLine(folder.shown), cockpit.isInHerdr), 'quiet'))
+  } else {
+    body.push(said(ui, FOLDER_LINE), ...folderStep(ui, presses, actions))
   }
   return { spec: { key: 'radar:fills', title: FILLS_TITLE, waits: false }, body }
 }
@@ -1332,6 +1364,32 @@ function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
       {row.gaps.map((gap, at) => under(ui, plainLine(gap), 'quiet', `gap:${row.slug}:${at}`))}
     </Box>
   )
+}
+
+/**
+ * How the Cockpit folder is set from here: `this folder` with the session's own folder beside it,
+ * which `m2b config set` writes once the undo window is over; what the core refused below it. Where
+ * Claude Code names no folder of the session, the command that sets one.
+ */
+function folderStep(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, presses: Record<string, BandPress>, actions: RadarActions): RenderChildren[] {
+  const here = cockpit.here
+  if (here === null) {
+    return [said(ui, FOLDER_COMMAND)]
+  }
+  const pressed = presses[THIS_FOLDER_KEY]
+  if (pressed?.phase === 'writing') {
+    return [said(ui, 'setting the Cockpit folder…', 'quiet')]
+  }
+  if (pressed?.phase === 'waiting') {
+    return [pressLine(ui, [{ key: undoKey(THIS_FOLDER_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoThisFolder() }], 'setting the Cockpit folder')]
+  }
+  const lines: RenderChildren[] = [
+    pressLine(ui, [{ key: THIS_FOLDER_KEY, label: 'this folder', kind: 'accent', onPress: () => void actions.useThisFolder() }], plainLine(here.shown)),
+  ]
+  if (folderRefusal !== null) {
+    lines.push(said(ui, `not set: ${plainLine(folderRefusal)}`, 'trouble'))
+  }
+  return lines
 }
 
 const COCKPIT_TITLE = 'Your Cockpit'

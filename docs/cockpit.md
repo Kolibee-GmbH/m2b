@@ -15,7 +15,10 @@ pull requests and waiting sessions are turned off there. All names and entries a
 1. Turn on what fills the radar: `on` in the tab (sessions add what you promise), `set up sources`
    (a session writes `radar/sources.md` with you) and `daily` (a sweep reads your sources once a day).
    The part `How the radar fills` at the top of the tab names each step as set or with its press.
-2. Name your Cockpit folder, the folder you manage your day from, in a terminal of your own:
+2. Name your Cockpit folder, the folder you manage your day from. `/m2b:setup` offers `~/Cockpit`;
+   in a session in the folder you want, `this folder` in the part `How the radar fills`, or below
+   `Your Cockpit's folder` in the settings, sets it after five seconds with undo; in a terminal of
+   your own:
 
    ```bash
    m2b config set cockpit.folder ~/Cockpit

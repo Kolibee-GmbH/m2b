@@ -120,6 +120,8 @@ export type RadarTurnOn = 'turn on'
 
 /** A press in the tab `Cockpit` that sets `radar.sweep` to `daily` for this machine, as a press on its value in the settings does. */
 export type RadarSweepDaily = 'set daily'
+/** A press on `this folder`, which sets `cockpit.folder` to the session's own folder. */
+export type CockpitFolderSet = 'set the folder'
 
 /** A press in the tab `Cockpit` that starts a sweep of the owner's sources in the background, as `m2b radar sweep --detach` does. */
 export type RadarSweep = 'sweep'
@@ -147,7 +149,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarSweepDaily | RadarSweep | RadarPending | LessonDrop
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarSweepDaily | CockpitFolderSet | RadarSweep | RadarPending | LessonDrop
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number

@@ -382,6 +382,10 @@ export class FakeM2b {
   readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
   radarSweepFails: string | null = null
+  /** Each `m2b config set` with the variables it was handed; it writes the key into `machineConfigText` as the core would. */
+  configSets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
+  /** Where set, what `m2b config set` says when it writes nothing. */
+  configSetFails: string | null = null
   /** What `m2b cockpit go --json` answers: how the jump went, in the core's words, the folder and the pane. */
   cockpitGo: Record<string, unknown> = { state: 'focused', message: 'Went to the Cockpit.', folder: '/home/alex/Cockpit', pane: 'w2-1' }
   /** When set, `m2b cockpit go` fails with this as its message. */
@@ -460,6 +464,32 @@ export class FakeM2b {
       proposed.answer ??= verb
     }
     return standing.length === 0 ? ok('') : { ...fail(''), stderr: `${standing.join('\n')}\n` }
+  }
+
+  /** `m2b config set [--] <key> <value>`: the value as JSON where it parses, else as text, under the key's sections. */
+  private configSetAnswer(args: readonly string[], env: Record<string, string> | undefined): ProcessRunResult {
+    this.configSets.push({ args, env })
+    if (this.configSetFails !== null) {
+      return { ...fail(this.configSetFails), exitCode: 2 }
+    }
+    const [key = '', written = ''] = args[0] === '--' ? args.slice(1) : args
+    let value: unknown = written
+    try {
+      value = JSON.parse(written)
+    } catch {
+      // Plain text, as the core takes it.
+    }
+    const config = JSON.parse(this.machineConfigText ?? '{"version": 1}') as Record<string, unknown>
+    const path = key.split('.')
+    let section = config
+    for (const part of path.slice(0, -1)) {
+      const inner = section[part]
+      section[part] = typeof inner === 'object' && inner !== null ? inner : {}
+      section = section[part] as Record<string, unknown>
+    }
+    section[path.at(-1) ?? ''] = value
+    this.machineConfigText = JSON.stringify(config)
+    return ok('')
   }
 
   handle(argv: readonly string[], stdin?: string, cwd?: string, env?: Record<string, string>): ProcessRunResult {
@@ -614,6 +644,9 @@ export class FakeM2b {
     }
     if (args[0] === 'todos') {
       return this.todosAnswer()
+    }
+    if (args[0] === 'config' && args[1] === 'set') {
+      return this.configSetAnswer(args.slice(2), env)
     }
     if (this.failure !== null) {
       return fail(this.failure)
