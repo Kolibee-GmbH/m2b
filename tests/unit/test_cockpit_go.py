@@ -114,17 +114,19 @@ class GoTest(CockpitGoTest):
         self.assertIn("trust", answer["message"])
         self.assertEqual(self.calls()[-1], ["workspace", "focus", "w1"])
 
-    def test_a_press_while_the_trust_question_waits_focuses_that_workspace_and_makes_no_second(self) -> None:
+    def test_a_press_while_the_trust_question_waits_goes_there_says_claude_waits_and_makes_no_second(self) -> None:
         """Covers: B390"""
         self.herdr({"panes": [], "start": "agent_not_ready"})
         self.go()
 
         answer = self.go()
 
-        self.assertEqual((answer["state"], answer["pane"]), (cockpit_go.TRUST, "w1:p1"))
+        # herdr names Claude blocked at the question: the press goes there and says Claude waits.
+        self.assertEqual((answer["state"], answer["pane"]), (cockpit_go.FOCUSED, "w1:p1"))
+        self.assertIn("waits for your answer", answer["message"])
         creates = [call for call in self.calls() if call[:2] == ["workspace", "create"]]
         self.assertEqual(len(creates), 1)
-        self.assertEqual(self.calls()[-1], ["workspace", "focus", "w1"])
+        self.assertEqual(self.calls()[-1], ["agent", "focus", "w1:p1"])
 
     def test_a_start_that_failed_closes_the_workspace_it_made(self) -> None:
         """Covers: B390"""
@@ -149,6 +151,9 @@ class GoTest(CockpitGoTest):
         self.go()
         state = json.loads(self.herdr_state.read_text(encoding="utf-8"))
         state["start"] = "busy"
+        # The pane is listed without Claude, but herdr still refuses it as busy.
+        for key in ("agent", "agent_status", "name"):
+            state["panes"][0].pop(key)
         self.herdr_state.write_text(json.dumps(state), encoding="utf-8")
 
         answer = self.go()
@@ -162,6 +167,9 @@ class GoTest(CockpitGoTest):
         self.go()
         state = json.loads(self.herdr_state.read_text(encoding="utf-8"))
         state["start"] = "ok"
+        # Claude ended at the question, declined: herdr names no agent in the pane, only its shell.
+        for key in ("agent", "agent_status", "name"):
+            state["panes"][0].pop(key)
         self.herdr_state.write_text(json.dumps(state), encoding="utf-8")
 
         answer = self.go()

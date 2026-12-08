@@ -9,16 +9,18 @@ and focuses it. Two presses at once make one: the making runs under a lock of th
 
 In a folder Claude Code has not been told to trust, Claude asks first, and only the person may
 answer; herdr then says ``agent_not_ready``. The jump focuses the new workspace, so the question
-is in front of the owner, says why, and keeps its pane (``cockpit-pane.json`` in the state folder):
-herdr does not name Claude as that pane's agent until it is ready, so a second press starts Claude
-in that pane again rather than making another workspace, and goes there while the question stands.
+is in front of the owner, says why, and keeps its pane (``cockpit-pane.json`` in the state folder).
+herdr 0.9.3 names Claude in that pane, ``blocked``, while the question stands: a second press goes
+there and says Claude waits for an answer, as for any question Claude asks (``blocked`` tells the
+trust question from a permission prompt by nothing). Where Claude ended at the question, the pane is
+listed without it, and a press starts Claude in that pane again rather than making another workspace.
 A start that fails for any other reason closes the workspace it made, so no press leaves an empty
 one behind.
 
 Only a session inside herdr jumps (``HERDR_PANE_ID``): from anywhere else herdr could make a
 workspace, but nothing would take the owner there. Outside herdr the answer names the folder and
 says that the jump needs herdr. herdr's commands answer JSON, an error as ``{"error": {"code",
-"message"}}`` whatever the exit code, and each is read so.
+"message"}}``, which herdr 0.9.3 prints on standard error with exit 1; it is read from either.
 """
 
 from __future__ import annotations
@@ -60,6 +62,8 @@ CLAUDE = "claude"
 CALL_SECONDS = 30
 START_MS = 20_000
 NOT_READY = "agent_not_ready"
+# herdr's ``agent_status`` of a pane whose agent waits for an answer: the trust question or a prompt.
+BLOCKED = "blocked"
 # What herdr answers a start in a pane whose program still runs, as Claude does at the trust question.
 STILL_ASKING = frozenset({NOT_READY, "agent_pane_busy", "agent_launch_pending"})
 
@@ -99,7 +103,7 @@ def go(folder: Path | None, herdr: str, environ: Mapping[str, str], machine: Mac
     try:
         found = _claude_pane(_panes(herdr, environ), folder)
         if found is not None:
-            return _focused(herdr, found, environ, named)
+            return _went_to(herdr, found, environ, machine, named)
         lock = go_lock(machine)
         try:
             if not lock.acquire():
@@ -111,8 +115,7 @@ def go(folder: Path | None, herdr: str, environ: Mapping[str, str], machine: Mac
             panes = _panes(herdr, environ)
             found = _claude_pane(panes, folder)
             if found is not None:
-                _forget(machine)
-                return _focused(herdr, found, environ, named)
+                return _went_to(herdr, found, environ, machine, named)
             waiting = _kept(machine, panes, folder)
             if waiting is not None:
                 again = _started_again(herdr, waiting, environ, machine, named)
@@ -127,6 +130,21 @@ def go(folder: Path | None, herdr: str, environ: Mapping[str, str], machine: Mac
 
 def _waits(named: str) -> str:
     return f"Claude Code asks whether to trust {named}: answer it in the workspace {LABEL}."
+
+
+def _went_to(
+    herdr: str, pane: Mapping[str, Any], environ: Mapping[str, str], machine: MachinePaths, named: str
+) -> Went:
+    """Goes to the pane where Claude runs in the folder. Where herdr says it is ``blocked``, Claude waits
+    for an answer there, the trust question or a prompt, and the answer says so; the pane a jump kept
+    at the question stays kept until Claude runs there unblocked, so a Claude that ends at the question
+    is started in it again."""
+    pane_id = str(pane["pane_id"])
+    if pane.get("agent_status") == BLOCKED:
+        _call(herdr, ["agent", "focus", pane_id], environ)
+        return Went(FOCUSED, "Went to the Cockpit: Claude Code there waits for your answer.", named, pane_id)
+    _forget(machine)
+    return _focused(herdr, pane_id, environ, named)
 
 
 def _focused(herdr: str, pane: str, environ: Mapping[str, str], named: str) -> Went:
@@ -199,11 +217,11 @@ def _in_folder(pane: Mapping[str, Any], folder: Path) -> bool:
     return any(isinstance(pane.get(key), str) and _real(pane[key]) == wanted for key in ("cwd", "foreground_cwd"))
 
 
-def _claude_pane(panes: Sequence[Mapping[str, Any]], folder: Path) -> str | None:
+def _claude_pane(panes: Sequence[Mapping[str, Any]], folder: Path) -> Mapping[str, Any] | None:
     """The first pane that runs Claude in the folder, by the folder of its shell or of its program."""
     for pane in panes:
         if pane.get("agent") == CLAUDE and isinstance(pane.get("pane_id"), str) and _in_folder(pane, folder):
-            return str(pane["pane_id"])
+            return pane
     return None
 
 
@@ -261,10 +279,10 @@ def _call(herdr: str, arguments: Sequence[str], environ: Mapping[str, str]) -> d
         raise HerdrError(f"herdr {arguments[0]} {arguments[1]} took longer than {CALL_SECONDS} s") from error
     except OSError as error:
         raise HerdrError(f"could not start {herdr}: {error.strerror or error}") from error
-    try:
-        answer = json.loads(done.stdout)
-    except ValueError:
-        answer = None
+    answer = _json_of(done.stdout)
+    # herdr 0.9.3 prints a command's error as JSON on standard error, with nothing on standard output.
+    if not isinstance(answer, dict):
+        answer = _json_of(done.stderr)
     if isinstance(answer, dict) and isinstance(answer.get("error"), dict):
         failure = answer["error"]
         raise HerdrError(str(failure.get("message") or failure.get("code")), str(failure.get("code") or "") or None)
@@ -273,3 +291,10 @@ def _call(herdr: str, arguments: Sequence[str], environ: Mapping[str, str]) -> d
         raise HerdrError(said or f"herdr {' '.join(arguments[:2])} ended with exit {done.returncode}")
     result: dict[str, Any] = answer["result"]
     return result
+
+
+def _json_of(text: str | None) -> Any:
+    try:
+        return json.loads(text or "")
+    except ValueError:
+        return None

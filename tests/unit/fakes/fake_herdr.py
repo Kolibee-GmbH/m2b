@@ -4,10 +4,12 @@ The state is ``{"panes": [...], "start": "ok"}``: each pane as ``herdr pane list
 ``workspace_id``, ``cwd``, ``foreground_cwd``, ``agent``). ``workspace create --cwd <folder> --label
 <label>`` adds a workspace whose root pane runs a shell in that folder; ``agent start <name> --kind
 claude --pane <id>`` makes that pane's agent ``claude``, or, with ``start`` ``agent_not_ready``, fails
-as herdr does while Claude Code asks whether to trust the folder, with ``busy`` as it does for a
+as herdr does while Claude Code asks whether to trust the folder (the pane then names Claude with
+``agent_status`` ``blocked``), with ``busy`` as it does for a
 pane whose program still runs, and with ``failed`` as it does for
 a pane that is not at a shell prompt. ``agent focus`` finds a pane by its
-id, ``workspace focus`` a workspace. An error is herdr's JSON on standard output and exit 1. Every
+id, ``workspace focus`` a workspace. An error is herdr's JSON on standard error, nothing on standard
+output, and exit 1, as herdr 0.9.3 answers a command that failed. Every
 call is appended to ``calls`` in the state.
 
 Usage: python3 fake_herdr.py <state file> <command> ...
@@ -23,7 +25,7 @@ from typing import Any
 
 
 def _error(command: str, code: str, message: str) -> int:
-    print(json.dumps({"error": {"code": code, "message": message}, "id": f"cli:{command}"}))
+    print(json.dumps({"error": {"code": code, "message": message}, "id": f"cli:{command}"}), file=sys.stderr)
     return 1
 
 
@@ -88,7 +90,10 @@ def _answer(state: dict[str, Any], panes: list[dict[str, Any]], arguments: list[
         if any(pane.get("name") == name for pane in panes):
             return _error("agent:start", "agent_name_taken", f"agent name {name} is taken")
         if state.get("start") == "agent_not_ready":
-            return _error("agent:start", "agent_not_ready", "agent did not become ready")
+            # As herdr 0.9.3: the pane names Claude, blocked at the question, and the start fails.
+            found[0].update({"agent": _option(arguments, "--kind"), "agent_status": "blocked", "name": name})
+            message = f"agent {name} is blocked during startup and is not ready for prompts"
+            return _error("agent:start", "agent_not_ready", message)
         if state.get("start") == "busy":
             return _error("agent:start", "agent_pane_busy", "pane is busy")
         if state.get("start") == "failed":
