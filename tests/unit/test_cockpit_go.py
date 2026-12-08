@@ -275,3 +275,125 @@ class WhereItCannotGoTest(CockpitGoTest):
         self.assertEqual(code, cli.EXIT_OK)
         self.assertEqual(out.strip().count("\n"), 0)
         self.assertIn("Cockpit", out)
+
+
+SESSION = "0f6a3c1e-5b7d-4e2a-9c48-1d2e3f4a5b6c"
+
+
+class SessionGoTest(CockpitGoTest):
+    """``m2b cockpit go --session``: to the herdr pane of a session that waits on the owner."""
+
+    def session_file(self, session: str = SESSION, **extra: Any) -> None:
+        folder = self.machine.state_dir / "sessions"
+        folder.mkdir(parents=True, exist_ok=True)
+        record = {"session": session, "folder": str(self.folder), "status": "waiting", "since": "2026-12-08T10:00:00Z"}
+        (folder / f"{session}.json").write_text(json.dumps({**record, **extra}), encoding="utf-8")
+
+    def go_to(self, session: str = SESSION) -> dict[str, Any]:
+        answer: dict[str, Any] = self.run_json("cockpit", "go", "--session", session)
+        return answer
+
+    def test_the_pane_the_session_runs_in_is_focused_and_nothing_is_made(self) -> None:
+        """Covers: B404"""
+        self.session_file(pane="w3:p2")
+        # Two Claude panes in one folder: the jump goes by the session's pane, not by the folder.
+        self.herdr({"panes": [self.pane("w2:p1", self.folder), self.pane("w3:p2", self.folder)]})
+
+        answer = self.go_to()
+
+        self.assertEqual((answer["state"], answer["pane"]), (cockpit_go.FOCUSED, "w3:p2"))
+        self.assertEqual(self.calls(), [["pane", "list"], ["agent", "focus", "w3:p2"]])
+        self.assertIn("Went to the session", answer["message"])
+
+    def test_a_session_whose_pane_herdr_no_longer_lists_says_so(self) -> None:
+        """Covers: B404"""
+        self.session_file(pane="w3:p2")
+
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.FAILED)
+        self.assertIn("w3:p2", answer["message"])
+        self.assertEqual(self.calls(), [["pane", "list"]])
+
+    def test_a_pane_where_herdr_names_another_session_is_not_gone_to(self) -> None:
+        """Covers: B404"""
+        self.session_file(pane="w3:p2")
+        other = {**self.pane("w3:p2", self.folder), "agent_session": {"kind": "id", "value": "9e8d7c6b-5a49"}}
+        self.herdr({"panes": [other]})
+
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.FAILED)
+        self.assertIn("no longer runs", answer["message"])
+        self.assertEqual(self.calls(), [["pane", "list"]])
+
+    def test_a_pane_where_herdr_names_this_session_is_gone_to(self) -> None:
+        """Covers: B404"""
+        self.session_file(pane="w3:p2")
+        this = {**self.pane("w3:p2", self.folder), "agent_session": {"kind": "id", "value": SESSION}}
+        self.herdr({"panes": [this]})
+
+        self.assertEqual(self.go_to()["state"], cockpit_go.FOCUSED)
+
+    def test_a_pane_that_is_no_name_of_a_herdr_pane_is_none(self) -> None:
+        """Covers: B403, B404"""
+        for pane in ("--help", " ", "w3:p2;rm"):
+            with self.subTest(pane=pane):
+                self.session_file(pane=pane)
+
+                self.assertEqual(self.go_to()["state"], cockpit_go.NO_PANE)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_file_that_cannot_be_read_is_said_as_no_file(self) -> None:
+        """Covers: B404"""
+        folder = self.machine.state_dir / "sessions"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{SESSION}.json").write_text("{not json", encoding="utf-8")
+
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.FAILED)
+        self.assertIn("no longer waits", answer["message"])
+
+    def test_session_and_via_go_not_together(self) -> None:
+        """Covers: B404"""
+        code, _, err = self.run_command("cockpit", "go", "--session", SESSION, "--via", "tab")
+
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("--via", err)
+
+    def test_a_session_without_a_pane_says_it_does_not_run_in_herdr(self) -> None:
+        """Covers: B404"""
+        self.session_file()
+
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.NO_PANE)
+        self.assertIn("herdr", answer["message"])
+        self.assertEqual(self.calls(), [])
+
+    def test_a_session_with_no_file_is_said_and_herdr_is_not_asked(self) -> None:
+        """Covers: B404"""
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.FAILED)
+        self.assertIn("no longer waits", answer["message"])
+        self.assertEqual(self.calls(), [])
+
+    def test_a_session_id_that_is_no_name_of_a_file_is_refused(self) -> None:
+        """Covers: B404"""
+        answer = self.go_to("../config")
+
+        self.assertEqual(answer["state"], cockpit_go.FAILED)
+        self.assertEqual(self.calls(), [])
+
+    def test_outside_herdr_nothing_is_asked(self) -> None:
+        """Covers: B404"""
+        self.session_file(pane="w3:p2")
+        for name in IN_HERDR:
+            del self.environ[name]
+
+        answer = self.go_to()
+
+        self.assertEqual(answer["state"], cockpit_go.NO_HERDR)
+        self.assertEqual(self.calls(), [])

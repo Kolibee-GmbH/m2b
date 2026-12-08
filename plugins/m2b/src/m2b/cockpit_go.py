@@ -37,8 +37,9 @@ from typing import Any
 
 from m2b.curate.machine_state import RunLock
 from m2b.paths import MachinePaths
+from m2b.radar import sessions
 
-NOT_SET, NO_HERDR, FOCUSED, STARTED, TRUST, BUSY, FAILED = (
+NOT_SET, NO_HERDR, FOCUSED, STARTED, TRUST, BUSY, FAILED, NO_PANE = (
     "not_set",
     "no_herdr",
     "focused",
@@ -46,6 +47,7 @@ NOT_SET, NO_HERDR, FOCUSED, STARTED, TRUST, BUSY, FAILED = (
     "trust",
     "busy",
     "failed",
+    "no_pane",
 )
 # The workspace's label in herdr: what the owner sees in its sidebar.
 LABEL = "Cockpit"
@@ -126,6 +128,37 @@ def go(folder: Path | None, herdr: str, environ: Mapping[str, str], machine: Mac
             lock.release()
     except HerdrError as error:
         return Went(FAILED, f"herdr: {error}", named)
+
+
+def go_to_session(state_dir: Path, session: str, herdr: str, environ: Mapping[str, str]) -> Went:
+    """Takes the owner to the herdr pane of a session m2b has a file of, by the pane the band wrote
+    into it: two sessions in one folder are two panes, which the folder cannot tell apart. The pane is
+    only a hint: a file can outlive its session and herdr gives a pane's id again, so the jump goes
+    only where herdr still lists the pane and, where herdr names the Claude session in it
+    (``agent_session``, herdr 0.9.3), names this one. Nothing is started or made."""
+    if not environ.get(HERDR_PANE_VARIABLE):
+        return Went(NO_HERDR, "The jump to a session needs herdr: this session does not run in it.")
+    record = sessions.read_session(state_dir, session)
+    if record is None:
+        return Went(FAILED, "That session no longer waits: m2b has no file of it.")
+    named = record.folder
+    if record.pane is None:
+        return Went(NO_PANE, "That session does not run in herdr, so there is no pane to go to.", named)
+    try:
+        listed = next((pane for pane in _panes(herdr, environ) if pane.get("pane_id") == record.pane), None)
+        if listed is None or _session_in(listed) not in (None, session):
+            return Went(FAILED, f"That session no longer runs in herdr's pane {record.pane}.", named, record.pane)
+        _call(herdr, ["agent", "focus", record.pane], environ)
+    except HerdrError as error:
+        return Went(FAILED, f"herdr: {error}", named, record.pane)
+    return Went(FOCUSED, "Went to the session.", named, record.pane)
+
+
+def _session_in(pane: Mapping[str, Any]) -> str | None:
+    """The Claude Code session herdr names in a pane, or None where it names none."""
+    named = pane.get("agent_session")
+    value = named.get("value") if isinstance(named, dict) else None
+    return value if isinstance(value, str) and value else None
 
 
 def _waits(named: str) -> str:

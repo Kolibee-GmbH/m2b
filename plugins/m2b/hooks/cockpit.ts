@@ -25,6 +25,8 @@ export const COCKPIT_COMMAND: CommandSpec = {
 const GO_TIMEOUT_MS = 45_000
 // What the core says of a jump where something stands in the way: the owner has to act on it.
 const IN_THE_WAY: readonly string[] = ['trust', 'busy', 'failed']
+// A jump to a session starts nothing, so only a pane herdr cannot reach stands in the way.
+const SESSION_IN_THE_WAY: readonly string[] = ['failed', 'no_pane', 'no_herdr']
 const OTHER_SHAPE = 'm2b answered something other than the jump'
 
 /** What came of a jump: the core's sentence, and whether something stands in the way; or why the core gave none. */
@@ -32,7 +34,21 @@ export type Gone = { kind: 'answered'; message: string; isInTheWay: boolean } | 
 
 /** Jumps; `via` names what asked, the tab's `go` or `/cockpit`, for the counts `m2b status` shows. */
 export async function goToCockpit($: EngineInterface, via: 'tab' | 'command'): Promise<Gone> {
-  const outcome = await runM2b($, ['cockpit', 'go', '--json', '--via', via], GO_TIMEOUT_MS)
+  return jump($, ['cockpit', 'go', '--json', '--via', via], IN_THE_WAY)
+}
+
+/**
+ * Jumps to the herdr pane of the waiting session `session`, by the pane its own band wrote down
+ * (`m2b cockpit go --session`), where herdr still lists it for that session: two sessions in one
+ * folder are two panes. Nothing is started.
+ */
+export async function goToSession($: EngineInterface, session: string): Promise<Gone> {
+  // Joined to its option, so an id that begins with `-` is never read as another option.
+  return jump($, ['cockpit', 'go', `--session=${session}`, '--json'], SESSION_IN_THE_WAY)
+}
+
+async function jump($: EngineInterface, args: string[], inTheWay: readonly string[]): Promise<Gone> {
+  const outcome = await runM2b($, args, GO_TIMEOUT_MS)
   if (!outcome.ok) {
     return { kind: 'failed', error: plainLine(outcome.error) }
   }
@@ -46,7 +62,7 @@ export async function goToCockpit($: EngineInterface, via: 'tab' | 'command'): P
   if (typeof state !== 'string' || typeof message !== 'string') {
     return { kind: 'failed', error: OTHER_SHAPE }
   }
-  return { kind: 'answered', message: plainLine(message), isInTheWay: IN_THE_WAY.includes(state) }
+  return { kind: 'answered', message: plainLine(message), isInTheWay: inTheWay.includes(state) }
 }
 
 /**

@@ -92,6 +92,9 @@ connector's, or a tool whose name writes (sends, replies, drafts, deletes, trash
 moves, shares and the like, also inside a word such as `sendmail`) leaves the source unread, and
 `m2b radar sources` says why. The check errs on the side of refusing: `sharepoint_search` is refused
 for its "share". A source read from files needs no line: Read, Glob and Grep come with every sweep.
+A source without the line whose text names a connector's tool, or whose last reading failed on one,
+says so beside it in `m2b radar`, `m2b radar sources` and the tab `Cockpit`: a sweep on its own
+would read it with files alone, and Claude Code refuses the connector's tools.
 
 `m2b radar sweep --detach` sweeps on its own, without a session: m2b starts fenced runs one after
 another, each with the tools of your `Tools:` lines and nothing that writes, until every source is

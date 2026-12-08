@@ -161,3 +161,15 @@ class WaitingSessionsTest(RadarSessionsTest):
 
         self.assertEqual(self.shown(), [])
         self.assertFalse((self.machine.state_dir / "sessions" / f"{GONE}.json").exists())
+
+
+class PaneOfASessionTest(RadarSessionsTest):
+    def test_the_herdr_pane_a_session_runs_in_comes_with_it_and_none_without_one(self) -> None:
+        """Covers: B403"""
+        self.session(WAITING, "waiting", 5, waitingFor="permission prompt", pane="w3:p2")
+        self.session(ASKING, "idle", 15, answer="Shall I send Dana the export now?")
+        self.running(WAITING, ASKING)
+
+        panes = {session["session"]: session["pane"] for session in self.shown()}
+
+        self.assertEqual(panes, {WAITING: "w3:p2", ASKING: None})

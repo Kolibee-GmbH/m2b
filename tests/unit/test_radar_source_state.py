@@ -172,3 +172,77 @@ class SessionsSwitchTest(SourceStateTest):
         self.assertIn({"source": "sessions", "reason": "turned off"}, answer["not_read"])
         self.assertEqual([s for topic in answer["topics"] for s in topic["sessions"]], [])
         self.assertTrue((sessions / f"{record['session']}.json").exists())
+
+
+NO_TOOLS = (
+    "# Sources\n\n## Mail\n\nSearch the mailbox with mcp__acme_mail__search_messages.\n\n"
+    "## Notes\n\nRead the folder notes/.\n\n"
+    "## Chat\n\nRead the chat.\nTools: mcp__acme_chat__get_thread\n"
+)
+CLAUDE_REFUSED = "Permission to use mcp__acme_mail__search_messages has been denied in don't ask mode"
+
+
+class NoToolsTest(SourceStateTest):
+    """A source without a line ``Tools:`` that a sweep cannot read with files alone says so in m2b's words."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.store_root / "radar" / "sources.md").write_text(NO_TOOLS, encoding="utf-8")
+
+    def test_a_source_naming_a_connector_tool_without_a_tools_line_says_it_needs_one(self) -> None:
+        """Covers: B406"""
+        mail = self.source("mail")
+
+        self.assertIn("names no tools", mail["tools_missing"])
+        self.assertIn("Tools:", mail["tools_missing"])
+        self.assertIsNone(self.source("notes")["tools_missing"])
+        self.assertIsNone(self.source("chat")["tools_missing"])
+
+    def test_a_source_without_tools_whose_reading_failed_on_a_connector_tool_says_it_beside_the_refusal(self) -> None:
+        """Covers: B406"""
+        self.run_command("radar", "checked", "notes", "--failed", CLAUDE_REFUSED)
+
+        notes = self.source("notes")
+
+        self.assertIn("names no tools", notes["tools_missing"])
+        self.assertEqual(notes["failed"], CLAUDE_REFUSED)
+        _, out, _ = self.run_command("radar", "--today", "2026-12-07")
+        self.assertIn("notes: names no tools", out)
+
+    def test_a_failure_that_names_no_connector_tool_says_nothing_of_tools(self) -> None:
+        """Covers: B406"""
+        self.run_command("radar", "checked", "notes", "--failed", "the folder could not be opened")
+
+        notes = self.source("notes")
+
+        self.assertIsNone(notes["tools_missing"])
+        self.assertEqual(notes["failed"], "the folder could not be opened")
+
+    def test_a_connector_whose_name_has_a_dash_counts_too(self) -> None:
+        """Covers: B406"""
+        self.run_command(
+            "radar", "checked", "notes", "--failed", "Permission to use mcp__pdf-reader__read has been denied"
+        )
+
+        self.assertIn("names no tools", self.source("notes")["tools_missing"])
+
+    def test_radar_sources_says_it_beside_the_source_in_text_and_json(self) -> None:
+        """Covers: B406"""
+        _, out, _ = self.run_command("radar", "sources")
+        (mail_line,) = [line for line in out.splitlines() if line.startswith("mail ")]
+        self.assertIn("names no tools", mail_line)
+        answer = self.run_json("radar", "sources")
+        by_slug = {source["slug"]: source for source in answer["sources"]}
+        self.assertIn("names no tools", by_slug["mail"]["tools_missing"])
+        self.assertIsNone(by_slug["chat"]["tools_missing"])
+
+    def test_a_source_turned_off_or_refused_says_nothing_of_tools(self) -> None:
+        """Covers: B406"""
+        for section in ("Off: yes", "Tools: mcp__acme_mail__send_message"):
+            with self.subTest(section=section):
+                (self.store_root / "radar" / "sources.md").write_text(
+                    f"# Sources\n\n## Mail\n\nSearch with mcp__acme_mail__search_messages.\n{section}\n",
+                    encoding="utf-8",
+                )
+
+                self.assertIsNone(self.source("mail")["tools_missing"])

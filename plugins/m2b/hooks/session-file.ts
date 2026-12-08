@@ -8,8 +8,9 @@ import { sessionIdOf } from './session'
  * `~/.local/state/m2b/sessions/<session id>.json`. The core's `m2b radar` lists a session that
  * waits on the person, or that ended its last answer with a question, under "Waits on you".
  *
- * The file holds the session's folder, its status, what it waits on, since when, and the last 300
- * characters of its last answer: enough to say what it asked, nothing of what the person typed.
+ * The file holds the session's folder, its status, what it waits on, since when, the last 300
+ * characters of its last answer, and in herdr the pane it runs in (`HERDR_PANE_ID`), which the
+ * Cockpit's `go` focuses: enough to say what it asked and to go there, nothing of what the person typed.
  * It is this machine's: a session runs here. Code writes it, so no model has to remember to.
  *
  * The status is read from `$.session.info()` every `LOOK_EVERY_MS` and at the end of each turn,
@@ -84,9 +85,11 @@ async function write($: EngineInterface, answer: string | null): Promise<void> {
     if (isSame && value.answer === before.answer && isFresh) {
       return
     }
+    const pane = await paneOf($)
     const file = {
       session,
       folder: await folderOf($),
+      ...(pane === null ? {} : { pane }),
       status: value.status,
       ...(value.waitingFor === undefined ? {} : { waitingFor: value.waitingFor }),
       since: new Date(value.sinceMs).toISOString(),
@@ -122,6 +125,12 @@ async function folderOf($: EngineInterface): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** The herdr pane this session runs in, or null outside herdr. */
+async function paneOf($: EngineInterface): Promise<string | null> {
+  const pane = await $.env.get('HERDR_PANE_ID').catch(() => undefined)
+  return typeof pane === 'string' && pane !== '' ? pane : null
 }
 
 /** A session id names its file: one that could lead out of the folder is no name. */

@@ -566,9 +566,9 @@ export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
  * of the machine config as the core resolves it (`~` the machine's home, no slash at the end), with
  * `shown`, the same with the person's home written `~`; null where none is set, or one the core
  * refuses (neither absolute nor under `~`). `isInHerdr`: herdr named this session's pane
- * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump.
+ * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump; `pane` is that pane, null outside herdr.
  */
-export type CockpitPlace = { folder: { path: string; shown: string } | null; isInHerdr: boolean }
+export type CockpitPlace = { folder: { path: string; shown: string } | null; isInHerdr: boolean; pane: string | null }
 
 export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
   const [written, machineHome, personsHome, pane] = await Promise.all([
@@ -580,7 +580,8 @@ export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
   const path = typeof written === 'string' ? resolvedFolder(written, machineHome) : null
   const home = personsHome?.replace(/\/+$/, '')
   const shown = path === null || !home ? path : path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
-  return { folder: path === null || shown === null ? null : { path, shown }, isInHerdr: typeof pane === 'string' && pane !== '' }
+  const isInHerdr = typeof pane === 'string' && pane !== ''
+  return { folder: path === null || shown === null ? null : { path, shown }, isInHerdr, pane: isInHerdr ? pane : null }
 }
 
 /**

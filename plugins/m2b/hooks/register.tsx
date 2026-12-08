@@ -26,7 +26,7 @@ import type { BandModel } from './band'
 import { tabRow } from './look'
 import { launcherPath, m2bHome, machineConfigPath, runM2b } from './m2b'
 import { timeOrDay } from './moment'
-import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, isCockpitNameFree } from './cockpit'
+import { COCKPIT_COMMAND, cockpitCommandText, goToCockpit, goToSession, isCockpitNameFree } from './cockpit'
 import { NOTE_COMMAND, note, writeNote } from './note'
 import {
   NOTE_FIELD,
@@ -232,7 +232,9 @@ import {
   SWEEP_KEY,
   TAB_PRESS_KEYS,
   beginGo,
+  beginGoToSession,
   noteGone,
+  noteGoneToSession,
 } from './radar-tab'
 import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
@@ -1049,7 +1051,7 @@ async function showRadar($: EngineInterface, focusKey: string | null, isDialog =
 /** Turns the pane to the tab `Cockpit` with the answer the core kept last; the opening it names, for the read that follows. */
 async function turnToRadar($: EngineInterface, isDialog: boolean): Promise<string> {
   const opening = await newPressToken($)
-  beginRadar(opening, await cockpitPlace($))
+  beginRadar(opening, await cockpitPlace($), await sessionIdOf($))
   const kept = await readKeptRadar($)
   if (kept !== null) {
     fillRadar(opening, kept)
@@ -1203,6 +1205,14 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       }
       await drawRadar($, opening)
       noteGone(opening, await goToCockpit($, 'tab'))
+      await drawRadar($, opening)
+    },
+    goToSession: async session => {
+      if (!beginGoToSession(opening, session)) {
+        return
+      }
+      await drawRadar($, opening)
+      noteGoneToSession(opening, session, await goToSession($, session))
       await drawRadar($, opening)
     },
     setUpSources: async () => {

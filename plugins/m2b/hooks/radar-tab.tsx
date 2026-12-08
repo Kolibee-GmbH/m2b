@@ -18,8 +18,8 @@ import type { Gone } from './cockpit'
  * turned to, the last three in three parts. An entry has `close` after
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
- * are listed where they belong and have no button: they are no entries, and what ends them is the
- * session or GitHub. What a sweep found and could not file waits in a part of its own, with `keep`,
+ * are listed where they belong and close nothing: they are no entries, and what ends them is the
+ * session or GitHub; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
  * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
  * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
  * Each source of the owner's list stands in a part of its own with how far it was read, and below it
@@ -47,6 +47,8 @@ export type RadarRow =
       href: string | null
       // A pull request nobody touched for 30 days: counted in one line, not drawn as a row.
       isOlder: boolean
+      // A session that waits, with the herdr pane it runs in; null for a pull request and a session outside herdr.
+      goTo: { session: string; pane: string } | null
     }
 
 /** What a row that only says is: they stand after a list's entries, each group under its own line. */
@@ -69,6 +71,8 @@ export type PendingRow = { id: string; who: string | null; text: string | null; 
  * A source of the owner's list as its row says it: its name and how far it stands, what the last
  * reading failed on, and each window not read, each a line. `tone` is the color of the first line:
  * quiet for a source turned off, trouble for one refused. `isSwept`: a sweep reads it, neither off nor refused.
+ * `toolsMissing`: m2b's sentence that the source names no tools and a sweep on its own reads only files,
+ * said below what the last reading failed on, which names the tool Claude Code refused.
  */
 export type SourceRow = {
   slug: string
@@ -76,6 +80,7 @@ export type SourceRow = {
   tone: 'plain' | 'quiet' | 'trouble'
   isSwept: boolean
   failed: string | null
+  toolsMissing: string | null
   gaps: string[]
 }
 
@@ -127,7 +132,7 @@ async function machineSide($: EngineInterface): Promise<MachineSide> {
   return { isAddOn, isSweepDaily }
 }
 
-const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false }
+const NO_COCKPIT: CockpitPlace = { folder: null, isInHerdr: false, pane: null }
 
 const LISTS: readonly { list: RadarList; title: string }[] = [
   { list: 'promise', title: 'You promised' },
@@ -170,6 +175,12 @@ let lastGone: Gone | null = null
 // Where the Cockpit is, for the opening held: read once as the tab is turned to, and drawn apart
 // from the radar's answer, since the jump needs no radar: it stands while the radar is read or failed.
 let cockpit: CockpitPlace = NO_COCKPIT
+// This session's id, read as the tab is turned to: its own row has no `go`, the pane is the one in view.
+let ownSession: string | null = null
+// The waiting session whose `go` is jumping now, one press at a time in the tab; and what came of the
+// last jump to a session, said below that session's row.
+let goingToSession: string | null = null
+let lastGoneToSession: { session: string; gone: Gone } | null = null
 
 /** The number of a read of the radar about to begin, for `fillRadar` to tell reads begun before a start from those after it. */
 export function beginRead(): number {
@@ -177,9 +188,10 @@ export function beginRead(): number {
   return readsBegun
 }
 
-export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT): void {
+export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT, session: string | null = null): void {
   held = { press, look: { state: 'reading' } }
   cockpit = place
+  ownSession = session
   refusals.clear()
   closing = null
   doing.clear()
@@ -190,6 +202,8 @@ export function beginRadar(press: string, place: CockpitPlace = NO_COCKPIT): voi
   sweepStartedAfterRead = null
   goingFor = null
   lastGone = null
+  goingToSession = null
+  lastGoneToSession = null
 }
 
 /**
@@ -232,7 +246,10 @@ export function holdsRadar(): boolean {
     sweepStartedAfterRead !== null ||
     goingFor !== null ||
     lastGone !== null ||
-    cockpit.folder !== null
+    cockpit.folder !== null ||
+    ownSession !== null ||
+    goingToSession !== null ||
+    lastGoneToSession !== null
   )
 }
 
@@ -250,6 +267,9 @@ export function forgetRadarUnless(view: PaneView | null): void {
     goingFor = null
     lastGone = null
     cockpit = NO_COCKPIT
+    ownSession = null
+    goingToSession = null
+    lastGoneToSession = null
   }
 }
 
@@ -293,6 +313,27 @@ export function noteGone(opening: string, gone: Gone): void {
   if (held !== null && held.press === opening && goingFor === opening) {
     goingFor = null
     lastGone = gone
+  }
+}
+
+/**
+ * Begins a jump from a waiting session's `go`: false, and nothing begun, where the tab turned away
+ * or a jump to a session runs still, one press at a time as for the Cockpit's `go`.
+ */
+export function beginGoToSession(opening: string, session: string): boolean {
+  if (held === null || held.press !== opening || goingToSession !== null) {
+    return false
+  }
+  goingToSession = session
+  lastGoneToSession = null
+  return true
+}
+
+/** Notes what came of the jump `beginGoToSession` began, for the opening `opening` names alone. */
+export function noteGoneToSession(opening: string, session: string, gone: Gone): void {
+  if (held !== null && held.press === opening && goingToSession === session) {
+    goingToSession = null
+    lastGoneToSession = { session, gone }
   }
 }
 
@@ -503,7 +544,10 @@ function entryOf(value: unknown, topic: string | null): RadarRow | null {
   return { kind: 'entry', id, who, text: what, when, topic, source: text(value['source']) }
 }
 
-/** A waiting session as the row the list shows: its folder's name and what it waits on, or what it asked. */
+/**
+ * A waiting session as the row the list shows: its folder's name and what it waits on, or what it
+ * asked; and the herdr pane it runs in, where the core names one, for `go`.
+ */
 function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   if (!isFields(value) || text(value['session']) === null) {
     return null
@@ -514,7 +558,18 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   const question = text(value['question'])
   const waitingFor = text(value['waiting_for'])
   const what = question !== null ? `asked "${plainLine(question).slice(-QUESTION_SHOWN)}"` : `waits${waitingFor === null ? '' : ` on ${waitingFor}`}`
-  return { kind: 'said', group: 'sessions', key: `session:${session}`, title: `${place}: ${what}`, origin: [], topic, href: null, isOlder: false }
+  const pane = text(value['pane'])
+  return {
+    kind: 'said',
+    group: 'sessions',
+    key: `session:${session}`,
+    title: `${place}: ${what}`,
+    origin: [],
+    topic,
+    href: null,
+    isOlder: false,
+    goTo: pane === null ? null : { session, pane },
+  }
 }
 
 // The one kind of address a pull request's title links to: what gh gives. Any other scheme a
@@ -554,6 +609,7 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     topic,
     href: linkOf(text(value['url'])),
     isOlder: value['older'] === true,
+    goTo: null,
   }
 }
 
@@ -604,7 +660,15 @@ function sourceOf(value: unknown): SourceRow | null {
     : refused !== null
       ? [`not read: ${refused}`, 'trouble']
       : [readUntil === null ? 'never read' : `read until ${minute(readUntil)}${more}`, 'plain']
-  return { slug, line: `${name}: ${stands}`, tone, isSwept: !value['off'] && refused === null, failed, gaps: gaps as string[] }
+  return {
+    slug,
+    line: `${name}: ${stands}`,
+    tone,
+    isSwept: !value['off'] && refused === null,
+    failed,
+    toolsMissing: text(value['tools_missing']),
+    gaps: gaps as string[],
+  }
 }
 
 // What the core says of a machine where no calendar is set up: no trouble, so the day says nothing of it.
@@ -790,6 +854,8 @@ export type RadarActions = {
   undoSweep: () => Promise<void>
   /** `go`: jumps to the Cockpit at once, writing nothing. */
   go: () => Promise<void>
+  /** `go` on a waiting session's row: focuses the herdr pane it runs in at once, writing nothing. */
+  goToSession: (session: string) => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
@@ -799,6 +865,11 @@ const SET_UP_SOURCES_KEY = 'radar:sources'
 export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
 /** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
 export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
+/** The key of `go` on the row of the waiting session `session`. */
+export function sessionGoKey(session: string): string {
+  return `radar:session-go:${session}`
+}
+
 /** The key of `go` in the Cockpit's part. */
 export const GO_KEY = 'radar:cockpit-go'
 /** The key of `sweep` in the part `Sources`, and of the press it makes. */
@@ -973,9 +1044,9 @@ function originLine(ui: Pick<ElementTable, 'Box' | 'Text'>, key: string, row: Ra
 
 /**
  * A row that only says: its title, a link where it has an address, which the terminal or the
- * surface opens on a click, and where it comes from below.
+ * surface opens on a click, and where it comes from below; for a waiting session `go` below it.
  */
-function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>) {
+function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { kind: 'said' }>, actions: RadarActions) {
   const ui = $.ui.resolve(e)
   const { Box, Link, Text } = ui
   const title = plainLine(row.title)
@@ -985,8 +1056,37 @@ function saidRow($: EngineInterface, e: ResolveInput, row: Extract<RadarRow, { k
         {row.href === null ? title : <Link href={row.href}>{title}</Link>}
       </Text>
       {originLine(ui, row.key, row)}
+      {sessionGoLines(ui, row, actions)}
     </Box>
   )
+}
+
+/**
+ * `go` below a waiting session's row, where this session runs in herdr and the core named the pane
+ * that one runs in: not on this session's own row, nor on a row with this session's pane (after
+ * `/clear` the id is new, the pane the same), whose pane is the one in view. One jump to a session at
+ * a time: while it runs its row says so and the other rows draw no `go`; below a row what came of
+ * the last jump there, in the trouble color where it did not go.
+ */
+function sessionGoLines(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, row: Extract<RadarRow, { kind: 'said' }>, actions: RadarActions) {
+  const goTo = row.goTo
+  if (goTo === null || !cockpit.isInHerdr || goTo.session === ownSession || goTo.pane === cockpit.pane) {
+    return null
+  }
+  const lines: RenderChildren[] = []
+  if (goingToSession === goTo.session) {
+    lines.push(under(ui, 'going to the session…', 'quiet', `going:${row.key}`))
+  } else if (goingToSession === null) {
+    const go: ButtonSpec = { key: sessionGoKey(goTo.session), label: 'go', kind: 'accent', onPress: () => void actions.goToSession(goTo.session) }
+    lines.push(pressLine(ui, [go], 'to its pane', `go:${row.key}`))
+  }
+  const gone = lastGoneToSession?.session === goTo.session ? lastGoneToSession.gone : null
+  if (gone?.kind === 'answered') {
+    lines.push(under(ui, gone.message, gone.isInTheWay ? 'trouble' : 'quiet', `gone:${row.key}`))
+  } else if (gone?.kind === 'failed') {
+    lines.push(under(ui, `not gone: ${gone.error}`, 'trouble', `gone:${row.key}`))
+  }
+  return lines
 }
 
 /**
@@ -1133,20 +1233,24 @@ function listBody(
   const groups = GROUPS.flatMap(({ group, title }) => {
     const ofGroup = rows.flatMap(row => (row.kind === 'said' && row.group === group ? [row] : []))
     const older = ofGroup.filter(row => row.isOlder).length
-    const inGroup = ofGroup.filter(row => !row.isOlder).map(row => saidRow($, e, row))
+    const inGroup = ofGroup.filter(row => !row.isOlder).map(row => saidRow($, e, row, actions))
     const olderLine = older === 0 ? [] : [<Box key={`older:${group}`}>{said(ui, olderPulls(older), 'quiet')}</Box>]
     return ofGroup.length === 0 ? [] : [<Box key={`group:${group}`}>{said(ui, title, 'quiet')}</Box>, ...inGroup, ...olderLine]
   })
   return [...entries, ...groups]
 }
 
-/** Each source of the list on its line, and below it, indented, what its last reading failed on and each window not read. */
+/**
+ * Each source of the list on its line, and below it, indented, what its last reading failed on, that
+ * it names no tools where m2b says so, and each window not read.
+ */
 function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
   const { Box } = ui
   return (
     <Box key={`radar:source:${row.slug}`} flexDirection="column">
       {said(ui, plainLine(row.line), row.tone)}
       {row.failed !== null && under(ui, `last reading failed: ${plainLine(row.failed)}`, 'trouble', `failed:${row.slug}`)}
+      {row.toolsMissing !== null && under(ui, plainLine(row.toolsMissing), 'trouble', `tools:${row.slug}`)}
       {row.gaps.map((gap, at) => under(ui, plainLine(gap), 'quiet', `gap:${row.slug}:${at}`))}
     </Box>
   )

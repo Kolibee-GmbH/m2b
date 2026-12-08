@@ -3,7 +3,8 @@ import type { Engine } from 'claude-code/testing'
 
 import { beginGo, beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, noteSweepStarted, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
 import { ownersOffsetAt } from '../../hooks/moment'
-import { FakeM2b, HOME, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import { styleOf } from '../../hooks/look'
+import { FakeM2b, HOME, fail, inView, linesAt, lookOf, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
 import type { Files } from './harness'
 
 const PANE = 'm2b'
@@ -494,7 +495,7 @@ test('who and what, and what the last jump said, are dropped the moment the pane
     { kind: 'facts', press: 'p1', drawn: 0 },
     { kind: 'cockpit', press: 'p2', drawn: 0 },
   ] as const) {
-    beginRadar('p1', { folder: { path: '/home/alex/Cockpit', shown: '~/Cockpit' }, isInHerdr: true })
+    beginRadar('p1', { folder: { path: '/home/alex/Cockpit', shown: '~/Cockpit' }, isInHerdr: true, pane: 'w1-1' })
     fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, sweep: null, asOf: null, readFailed: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
     noteSweepStarted('p1')
     expect(beginGo('p1')).toBe(true)
@@ -645,6 +646,35 @@ test('each source of the list stands with its time, what is left to read and bel
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
   const keys = (await shownParts(ui)).map(part => part.key)
   expect(keys).toEqual(['radar:fills', 'radar:source-state', 'radar:promise', 'radar:ask', 'radar:wait', 'radar:not-read'])
+  await ui.unmount()
+})
+
+const TOOLS_MISSING =
+  'names no tools: a sweep that runs on its own reads it with Read, Glob and Grep alone; add a line Tools: to radar/sources.md with the tools of the connector it is read with'
+
+test("a source that names no tools says m2b's sentence below Claude Code's refusal, in the trouble color", async ($, on) => {
+  // Covers: B374, B406
+  const fake = aRadar()
+  fake.radarView = {
+    ...fake.radarView,
+    sources: [
+      aSource('mail', 'Mail', { failed: "Permission to use mcp__acme_mail__search has been denied in don't ask mode", tools_missing: TOOLS_MISSING }),
+      aSource('notes', 'Notes', { failed: 'the folder could not be opened', tools_missing: null }),
+    ],
+  }
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'part:radar:source-state')).toEqual([
+    'Sources',
+    'Mail: never read',
+    "last reading failed: Permission to use mcp__acme_mail__search has been denied in don't ask mode",
+    TOOLS_MISSING,
+    'Notes: never read',
+    'last reading failed: the folder could not be opened',
+    '[sweep]',
+  ])
+  expect((await lookOf(ui, TOOLS_MISSING))?.color).toBe(styleOf('trouble').color)
   await ui.unmount()
 })
 

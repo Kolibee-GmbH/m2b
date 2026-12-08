@@ -427,11 +427,16 @@ def _parser() -> argparse.ArgumentParser:
         "go to the Cockpit through herdr, starting it",
         json_flag=True,
     )
-    cockpit_go.add_argument(
+    # A jump to a session is not counted, so what asked for it means nothing there.
+    cockpit_target = cockpit_go.add_mutually_exclusive_group()
+    cockpit_target.add_argument(
         "--via",
         choices=("tab", "command", "terminal"),
         default="terminal",
         help="what asked for the jump, for the counts m2b status shows",
+    )
+    cockpit_target.add_argument(
+        "--session", help="go instead to this session that waits on you, by its id, in the pane it runs in"
     )
 
     # Named alone, `m2b radar` shows the radar rather than its help: what it is for.

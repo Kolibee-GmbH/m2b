@@ -35,6 +35,9 @@ the tab has `go`; elsewhere it names the folder and says the jump needs herdr.
 - **`/cockpit`** makes the same jump from any session, also while Claude works, and answers in one
   line. Text after it goes nowhere yet: ask your question in the Cockpit. Where you or another
   plugin have a command named `/cockpit`, m2b leaves the name to it, and `go` in the tab still works.
+- **`go` below a waiting session** under `Waits on you` takes you to the herdr pane that session runs
+  in (`m2b cockpit go --session`), also where two sessions share a folder: each session writes down
+  its own pane. A session outside herdr has no `go`, and neither has the session you look from.
 - **In the Cockpit folder itself** the Cockpit is the view the pane starts in: it opens there by
   itself, and `/m2b-pane`, `open` in the band and Escape lead back to it. Its top is what waits for
   your answer: the field `note`, `m2b asks you` with m2b's own questions and their buttons as the
