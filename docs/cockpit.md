@@ -5,22 +5,10 @@ shows the day (events, tasks due, follow-ups due), how far each source of your [
 read, what waits for your yes, and the radar's three lists. From any session, one press or
 `/cockpit` takes you to the Claude Code session in your Cockpit folder, where you plan and ask.
 
-```text
-m2b pane, tab Cockpit
-  Your Cockpit
-    [ go ] to the session in ~/Cockpit
-  Today
-    09:00-10:00  Planning with Acme
-    due today    Send the offer
-  Sources
-    Mail: read until 2026-03-14 17:00
-    [ sweep ]
-  You promised
-    Dana: Send the offer
-```
+![A Claude Code session in the fullscreen layout after /m2b-pane and the key c: the m2b pane sits beside the chat on the tab Cockpit. The part "Your Cockpit" names the demo machine's Cockpit folder and says the jump to it needs herdr. The part "How the radar fills" marks two steps as set, sessions add to the radar and a sweep reads the 1 source radar/sources.md names, and offers the button daily. The part "Today" names a task overdue, a task due today and a follow-up due today: Sam, the invoice for the marine plywood. The part "Sources" says Mail (home) was read until two hours earlier, with the button sweep. Below it the three lists, each entry with close: You promised, Dana: send Dana the photos of the shed, due in two days; Waits on you, Kim Lee: look over the rowing club's budget draft; You wait on, Sam: the invoice for the marine plywood. Last, "Not read" names sessions and github as turned off](images/cockpit.png)
 
-<sub>Invented lines on a demo machine; [the band](band.md#what-you-promised-what-waits-on-you) shows
-each part in full.</sub>
+<sub>The tab on a demo machine, outside herdr, so `Your Cockpit` names the folder in place of `go`;
+pull requests and waiting sessions are turned off there. All names and entries are invented.</sub>
 
 ## Setting it up
 

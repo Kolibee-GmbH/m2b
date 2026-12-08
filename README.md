@@ -46,8 +46,9 @@ What m2b adds to Claude Code's own memory, the notes Claude keeps for itself for
 - tasks from the same sentence: "remind me to call the plumber on Friday" lands in your task list;
 - facts that end on a known day, rewritten once the day has passed;
 - a radar of what you promised, what waits on you and what you wait on, each entry with the words
-  it stands on, closed with what became of it, kept true by a sweep of your mail and chat that runs
-  on its own once a day, fenced and only reading ([The radar](docs/radar.md)).
+  it stands on, closed with what became of it, kept true by a sweep of the mail and chat you set up
+  as its sources, fenced and only reading, which you start with a press or turn on for once a day
+  ([The radar](docs/radar.md)).
 
 m2b keeps what you know about people, agreements and your own life. It is no linked knowledge
 base: the only links lead from a fact to the notes and documents it rests on, and from a note to
@@ -221,7 +222,9 @@ due today, what m2b gave this session and how m2b itself stands, with the button
 on the machine that curates, which starts a curation run in the background. A row of tabs above
 every view leads to the others: `Proposals`, `Review`, `Tasks` with every open task of yours and
 a mark `○` to tick one, `Cockpit` with your day, what you promised, what waits on you and what
-you wait on, what a sweep found and waits for your yes, and how far each source was read,
+you wait on, what a sweep found and waits for your yes, and how far each source was read, and
+`go` to the Claude Code session in the folder you manage your day from (`cockpit.folder`), which
+needs herdr and which `/cockpit` reaches from any session ([The Cockpit](docs/cockpit.md)),
 `Facts` with what every session starts with and every topic, and `Settings`; each tab has its
 first letter as its key. In `Facts`, a field `search` searches the
 store, a press on a fact shows its file with the notes and documents it rests on,
@@ -242,6 +245,11 @@ with its values to press
 <sub>A fact's file, one press below the tab `Facts`: its lines, and the note and the document it
 rests on, each a row you press, and `correct` and `edit` under the title. All names and notes
 are invented.</sub>
+
+![A Claude Code session in the fullscreen layout after /m2b-pane and the key c: the m2b pane sits beside the chat on the tab Cockpit. The part "Your Cockpit" names the demo machine's Cockpit folder and says the jump to it needs herdr. The part "How the radar fills" marks two steps as set, sessions add to the radar and a sweep reads the 1 source radar/sources.md names, and offers the button daily. The part "Today" names a task overdue, a task due today and a follow-up due today: Sam, the invoice for the marine plywood. The part "Sources" says Mail (home) was read until two hours earlier, with the button sweep. Below it the three lists, each entry with close: You promised, Dana: send Dana the photos of the shed, due in two days; Waits on you, Kim Lee: look over the rowing club's budget draft; You wait on, Sam: the invoice for the marine plywood. Last, "Not read" names sessions and github as turned off](docs/images/cockpit.png)
+
+<sub>The tab `Cockpit` outside herdr: the folder you manage your day from, how the radar fills,
+the day, how far each source was read and the three lists. All names and entries are invented.</sub>
 
 **Proposals from your sessions.** A curation run can also read what you typed and pasted in Claude
 Code and propose what you said in passing, without "remember this", each proposal with the words
