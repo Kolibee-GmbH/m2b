@@ -126,7 +126,10 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
         return {"error": "not a session id"}
     noted = topic_state.session(context.machine, session_id)
     try:
-        folder = project_folder(context.environ).resolve()
+        # The Cockpit folder is compared as the hooks compare it, as a path writes it and through no
+        # link (B417); whether the distillate is off is read on the resolved folder, as before.
+        written = project_folder(context.environ)
+        folder = written.resolve()
         off_under = config.distillate.covering(folder)
     # A working directory that was removed, or a folder whose path does not resolve.
     except (OSError, RuntimeError) as error:
@@ -150,7 +153,7 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
         "cockpit": (
             {
                 "entries": len(cockpit.entries),
-                "changes": off_under is None and cockpit_start.is_cockpit_folder(config.cockpit.folder, folder),
+                "changes": off_under is None and cockpit_start.is_cockpit_folder(config.cockpit.folder, written),
             }
             if cockpit is not None
             else None

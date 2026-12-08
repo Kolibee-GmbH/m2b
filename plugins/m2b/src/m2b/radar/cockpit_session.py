@@ -67,7 +67,11 @@ class Seen:
 
 
 def seen_of(radar: cockpit_start.Read, day: str | None) -> Seen | None:
-    """What ``radar`` gives a session; None where the radar could not be read."""
+    """What ``radar`` gives a session; None where the radar could not be read.
+
+    Every open entry counts as given, also one the part's cap left out under ``+N more``: the part's
+    title counts it and points to ``m2b radar``, and noting only the lines shown would bring the rest
+    before the next prompt as ``new:``, entries that are not new."""
     if radar.shown is None:
         return None
     pending = None if radar.pending is None else frozenset(item.id for item in radar.pending)

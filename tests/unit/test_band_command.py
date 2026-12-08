@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -274,6 +275,22 @@ class BandSessionTest(test_runner.RunnerTest):
         self.assertEqual(self.session_part()["cockpit"], {"entries": 2, "changes": True})
         machine.set_machine_config_value(self.machine, "distillate.skip_under", [HERE])
         self.assertEqual(self.session_part()["cockpit"], {"entries": 2, "changes": False})
+
+    def test_a_cockpit_folder_reached_through_a_link_is_read_as_the_hooks_read_it(self) -> None:
+        """Covers: B422"""
+        self.curating()
+        self.start()
+        seen = cockpit_session.Seen({"wait-0000000000a1": False}, frozenset(), None)
+        cockpit_session.note(self.machine, SESSION, seen, STARTED)
+        with tempfile.TemporaryDirectory() as temporary:
+            real = Path(temporary, "real")
+            real.mkdir()
+            linked = Path(temporary, "Cockpit")
+            linked.symlink_to(real, target_is_directory=True)
+            machine.set_machine_config_value(self.machine, "cockpit.folder", str(linked))
+            self.environ["CLAUDE_PROJECT_DIR"] = str(linked)
+
+            self.assertEqual(self.session_part()["cockpit"], {"entries": 1, "changes": True})
 
     def test_a_folder_the_distillate_is_off_for_is_named_as_it_is_now(self) -> None:
         """Covers: B183"""
