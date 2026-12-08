@@ -138,7 +138,13 @@ export type FakeTopic = { name: string; facts: number | null; current: number | 
  * distillate is off. `folder` is the session's folder as the core names it; a core from before the
  * pane's button names none.
  */
-export type FakeGiven = { topics: FakeTopic[]; atStart: string | null; offUnder: string | null; folder?: string }
+export type FakeGiven = {
+  topics: FakeTopic[]
+  atStart: string | null
+  offUnder: string | null
+  folder?: string
+  cockpit?: { entries: number; changes: boolean }
+}
 
 /** A topic's lines as `m2b distillate topic --json` answers them; `files` the fact file each fact names, none where not given. */
 export type FakeTopicLines = { facts: string[]; current: string[]; files?: (string | null)[] }
@@ -825,6 +831,7 @@ export class FakeM2b {
         off_under: noted?.offUnder ?? null,
         ...(noted?.folder === undefined ? {} : { folder: noted.folder }),
       },
+      ...(noted?.cockpit === undefined ? {} : { cockpit: noted.cockpit }),
     }
     return ok(JSON.stringify({ version: this.version, session }))
   }

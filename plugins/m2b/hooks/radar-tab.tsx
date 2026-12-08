@@ -927,7 +927,7 @@ const SWEEP_LINE = 'A sweep reads them only when you start one; with daily, a se
 const ADD_SET = '✓ Sessions add to the radar.'
 const SWEEP_SET = '✓ A sweep reads them once a day, at a session start.'
 const FOLDER_LINE =
-  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.'
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab and is given every entry of your radar, and in herdr go takes you to it. Take no project\'s folder. None is set.'
 const FOLDER_COMMAND = 'Set it in a terminal of your own: m2b config set cockpit.folder <folder>'
 // What is set, said while another step is missing: the jump in herdr, the folder alone outside it.
 function folderSet(shown: string, isInHerdr: boolean): string {

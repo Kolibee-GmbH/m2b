@@ -371,7 +371,8 @@ def _of_this_machine() -> tuple[Setting, ...]:
             "cockpit.folder",
             "Your Cockpit's folder",
             "The folder where your management session runs. The tab Cockpit leads there with go, and so does "
-            "/cockpit: inside herdr to the session in that folder, started there where none runs. Not set, the "
+            "/cockpit: inside herdr to the session in that folder, started there where none runs. Every session "
+            "there is given every entry of your radar, of every topic, so take no project's folder. Not set, the "
             "tab has no row for it.",
             "m2b config set cockpit.folder <folder>",
         ),

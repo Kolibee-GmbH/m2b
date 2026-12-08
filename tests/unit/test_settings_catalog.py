@@ -339,5 +339,14 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual([setting.scope for setting in catalog.named("version")], [catalog.MACHINE, catalog.OWNER])
 
 
+class CockpitFolderTextTest(unittest.TestCase):
+    def test_the_cockpit_folders_text_says_every_session_there_is_given_the_radar(self) -> None:
+        """Covers: B422"""
+        (setting,) = catalog.named("cockpit.folder")
+
+        self.assertIn("Every session there is given every entry of your radar", setting.does)
+        self.assertIn("take no project's folder", setting.does)
+
+
 if __name__ == "__main__":
     unittest.main()

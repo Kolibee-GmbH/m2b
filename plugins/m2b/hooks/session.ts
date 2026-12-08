@@ -145,6 +145,16 @@ function isTopic(value: unknown): value is SessionTopic {
   return isObject(value) && typeof value['name'] === 'string' && isCountOrNull(value['facts']) && isCountOrNull(value['current'])
 }
 
+function cockpitPart(value: unknown): { entries: number; changes: boolean } | null {
+  if (!isObject(value)) {
+    return null
+  }
+  const { entries, changes } = value
+  return typeof entries === 'number' && Number.isInteger(entries) && entries >= 0 && typeof changes === 'boolean'
+    ? { entries, changes }
+    : null
+}
+
 /**
  * The session part of the answer, for the session with the id that was asked; a part of any other
  * shape is could not look, never "given nothing".
@@ -174,6 +184,8 @@ export function parseSession(part: unknown, id: string | null): BandSession {
     offUnder: distillate['off_under'],
     // A core from before the pane's button names no folder; the pane then offers no button for it.
     folder: typeof distillate['folder'] === 'string' ? distillate['folder'] : null,
+    // A core from before the Cockpit's part names none; a count of another shape is none either.
+    cockpit: cockpitPart(part['cockpit']),
     error: null,
   }
 }

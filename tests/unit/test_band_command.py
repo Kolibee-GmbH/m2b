@@ -12,7 +12,8 @@ import test_proposals_command
 import test_runner
 from m2b import cli, fact_edit, launcher, proposals, topic_state
 from m2b.commands import backends, band, doctor
-from m2b.radar import pending
+from m2b.config import machine
+from m2b.radar import cockpit_session, pending
 from m2b.store.base import StoreError
 from m2b.store.folder import FolderStore
 from m2b.store.guard import DatalessGuard
@@ -234,6 +235,7 @@ class BandSessionTest(test_runner.RunnerTest):
                     {"name": "Globex", "facts": 2, "current": 0},
                 ],
                 "distillate": {"at_start": "whole", "off_under": None, "folder": HERE},
+                "cockpit": None,
             },
         )
 
@@ -256,8 +258,22 @@ class BandSessionTest(test_runner.RunnerTest):
                 "known": False,
                 "topics": [],
                 "distillate": {"at_start": None, "off_under": None, "folder": HERE},
+                "cockpit": None,
             },
         )
+
+    def test_a_session_given_the_cockpits_part_counts_the_open_entries_it_holds(self) -> None:
+        """Covers: B422"""
+        self.curating()
+        self.start()
+        seen = cockpit_session.Seen({"wait-0000000000a1": False, "ask-0000000000a2": True}, frozenset(), None)
+        cockpit_session.note(self.machine, SESSION, seen, STARTED)
+
+        self.assertEqual(self.session_part()["cockpit"], {"entries": 2, "changes": False})
+        machine.set_machine_config_value(self.machine, "cockpit.folder", HERE)
+        self.assertEqual(self.session_part()["cockpit"], {"entries": 2, "changes": True})
+        machine.set_machine_config_value(self.machine, "distillate.skip_under", [HERE])
+        self.assertEqual(self.session_part()["cockpit"], {"entries": 2, "changes": False})
 
     def test_a_folder_the_distillate_is_off_for_is_named_as_it_is_now(self) -> None:
         """Covers: B183"""

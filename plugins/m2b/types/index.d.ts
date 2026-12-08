@@ -275,6 +275,8 @@ export type BandSession = {
   atStart: string | null
   offUnder: string | null
   folder?: string | null
+  /** In the Cockpit folder, how many open entries the session holds of the radar and whether changes still come; null where it was given none. */
+  cockpit?: { entries: number; changes: boolean } | null
   error: string | null
 }
 
