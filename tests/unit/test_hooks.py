@@ -432,7 +432,7 @@ class DistillateHookTest(HookFixture):
         self.set_up()
         self.write("memory/MEMORY.md", MEMORY)
 
-        for name in ("distillate", "start-notes", "nudge", "launcher"):
+        for name in ("distillate", "start-notes", "cockpit", "nudge", "launcher"):
             with self.subTest(name=name):
                 self.assertEqual(self.hook(name, M2B_CURATION_RUN="1"), (0, "", ""))
         self.assertFalse(self.machine.launcher.exists())
@@ -1421,16 +1421,17 @@ class HooksManifestTest(unittest.TestCase):
         commands = [hook["command"] for entry in hooks for hook in entry["hooks"]]
 
         self.assertEqual(
-            commands[:4],
+            commands[:5],
             [
                 '"${CLAUDE_PLUGIN_ROOT}"/bin/m2b hook distillate',
                 '"${CLAUDE_PLUGIN_ROOT}"/bin/m2b hook start-notes',
+                '"${CLAUDE_PLUGIN_ROOT}"/bin/m2b hook cockpit',
                 '"${CLAUDE_PLUGIN_ROOT}"/bin/m2b hook nudge',
                 '"${CLAUDE_PLUGIN_ROOT}"/bin/m2b hook launcher',
             ],
         )
         of_an_addon = tuple(f'"${{CLAUDE_PLUGIN_ROOT}}"/bin/m2b-{name} ' for name in addons.addon_names())
-        self.assertEqual([command for command in commands[4:] if not command.startswith(of_an_addon)], [])
+        self.assertEqual([command for command in commands[5:] if not command.startswith(of_an_addon)], [])
         self.assertTrue(all(hook["type"] == "command" for entry in hooks for hook in entry["hooks"]))
         self.assertEqual(manifest["modules"], ["./register.tsx"])
 

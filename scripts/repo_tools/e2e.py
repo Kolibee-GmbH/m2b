@@ -9,7 +9,8 @@ A scenario is a folder under ``tests/e2e/`` with:
 - ``steps.json``: ``{"steps": [{"run": [argv...], "exit": 0, "stdin": "...", "stdout": "<regex>", "env": {...}}]}``;
   ``env`` adds variables for one step, such as ``M2B_CURATION_RUN`` for a curator command the scenario calls
   in the model's place;
-  ``stdout``, when given, is a regular expression searched for in the step's standard output.
+  ``stdout``, when given, is a regular expression searched for in the step's standard output, and
+  ``stdout_at_most_bytes`` the most bytes that output may have in UTF-8 (what a hook may print).
   ``"save": {"task": "<regex with one group>"}`` keeps the group from the step's output, and a later
   step's ``{task}`` in its arguments is replaced by it (a generated id, for example). ``{core_plugin}``
   is always the core plugin's folder, for a step that starts a Claude Code session with it, and
@@ -725,6 +726,11 @@ def _run_steps(
         if pattern is not None and re.search(pattern, result.stdout) is None:
             got = _answer_or_start(shown_out)
             problems.append(f"step {number} {argv[0]}: standard output does not match {pattern!r}; got {got!r}")
+            break
+        at_most = step.get("stdout_at_most_bytes")
+        size = len(result.stdout.encode("utf-8"))
+        if at_most is not None and size > at_most:
+            problems.append(f"step {number} {argv[0]}: standard output has {size} bytes, more than {at_most}")
             break
         unsaved = _save(step.get("save", {}), result.stdout, saved)
         if unsaved:

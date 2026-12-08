@@ -110,6 +110,21 @@ class ScenarioTest(unittest.TestCase):
         self.assertIn("step 2", result.problems[0])
         self.assertIn("does not match", result.problems[0])
 
+    def test_a_step_whose_output_has_more_bytes_than_it_may_fails_the_scenario(self) -> None:
+        self._given_steps(
+            [
+                {**self._python_step("print('ä' * 5)"), "stdout_at_most_bytes": 11},
+                {**self._python_step("print('ä' * 6)"), "stdout_at_most_bytes": 11},
+            ]
+        )
+        self._expect({"inbox/note.md": "Dana likes maps.\n"})
+
+        result = e2e.run_scenario(self.scenario, self.environ)
+
+        self.assertEqual(len(result.problems), 1)
+        self.assertIn("step 2", result.problems[0])
+        self.assertIn("13 bytes, more than 11", result.problems[0])
+
     def test_the_model_runner_replays_the_scenarios_model_actions_under_its_rules(self) -> None:
         code = (
             "import json, os, pathlib, subprocess\n"

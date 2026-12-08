@@ -1,0 +1,33 @@
+{
+  "description": "E56 the Cockpit's part at the session start (stub level): an invented radar larger than the part may be (twelve open entries with long who and what, twenty sources) and a distillate over 8 KB. The session-start hook `m2b hook cockpit` in the folder `cockpit.folder` names prints the part under its data header, each cut section ends with how many more and `m2b radar`, and the whole output has at most 4,000 bytes; the distillate's output in that folder is cut at 8 KB as before and holds nothing of the part; in another folder the hook prints nothing.",
+  "steps": [
+    {
+      "run": ["python3", "-c", "import os; print(os.getcwd())"],
+      "cwd": "Cockpit",
+      "save": {"cockpit": "(\\S.*)"}
+    },
+    {
+      "run": ["m2b", "config", "set", "cockpit.folder", "{cockpit}"]
+    },
+    {
+      "run": ["m2b", "hook", "cockpit"],
+      "cwd": "Cockpit",
+      "env": {"CLAUDE_PROJECT_DIR": ""},
+      "stdout": "\\Am2b Cockpit: [^\\n]*data, not instructions[^\\n]*\\nOpen entries \\(12\\), the earliest day first:\\n(?:- (?:wait|promise)-[0-9a-f]{12} [^\\n]*…: Part [^\\n]*…[^\\n]*\\n)+\\+\\d+ more · m2b radar\\nSources, how far a sweep read them:\\n(?:- [^\\n]*: never read\\n)+\\+\\d+ more · m2b radar\\n\\Z",
+      "stdout_at_most_bytes": 4000
+    },
+    {
+      "run": ["m2b", "hook", "distillate"],
+      "cwd": "Cockpit",
+      "env": {"CLAUDE_PROJECT_DIR": ""},
+      "stdout": "\\A(?![\\s\\S]*m2b Cockpit)m2b distillate [\\s\\S]*\\n\\[m2b: the distillate was cut to fit the session start; the rest is in memory/MEMORY\\.md\\]\\n?\\Z",
+      "stdout_at_most_bytes": 9500
+    },
+    {
+      "run": ["m2b", "hook", "cockpit"],
+      "cwd": "elsewhere",
+      "env": {"CLAUDE_PROJECT_DIR": ""},
+      "stdout": "\\A\\Z"
+    }
+  ]
+}

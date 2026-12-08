@@ -77,6 +77,7 @@ Handler = Callable[[argparse.Namespace, Context], int]
 HOOKS: Mapping[str, Hook] = {
     "distillate": hooks.distillate,
     "start-notes": hooks.start_notes,
+    "cockpit": hooks.cockpit,
     "nudge": hooks.nudge,
     "launcher": hooks.launcher_hook,
 }

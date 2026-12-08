@@ -14,6 +14,7 @@ from unittest import mock
 
 import test_runner
 from m2b import hooks
+from m2b.config import machine
 from m2b.config.machine import load_machine_config
 from m2b.hook_input import HookInput
 from m2b.radar.entries import Radar
@@ -120,6 +121,31 @@ class StartSizeTest(test_runner.RunnerTest):
         for name, text in zip(("m2b distillate", "m2b notices, rule and lessons"), printed):
             with self.subTest(name=name):
                 self.assertAlmostEqual(parts[name]["kb"], len(text.encode("utf-8")) / 1024, delta=0.05)
+
+    def test_the_cockpit_folder_counts_the_cockpits_part_as_its_hook_prints_it(self) -> None:
+        """Covers: B268, B417"""
+        self.curating()
+        self.assertNotIn("m2b Cockpit", self.parts())
+        machine.set_machine_config_value(self.machine, "cockpit.folder", str(self.project))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            hooks.cockpit(load_machine_config(self.machine), self.machine, self.environ, HookInput())
+
+        part = self.parts()["m2b Cockpit"]
+
+        self.assertTrue(out.getvalue())
+        self.assertAlmostEqual(part["kb"], len(out.getvalue().encode("utf-8")) / 1024, delta=0.05)
+
+    def test_the_cockpit_folder_counts_the_cockpits_part_without_a_distillate_too(self) -> None:
+        """Covers: B268, B417"""
+        self.curating()
+        (self.store_root / "memory" / "MEMORY.md").unlink()
+        machine.set_machine_config_value(self.machine, "cockpit.folder", str(self.project))
+
+        parts = self.parts()
+
+        self.assertIn("m2b Cockpit", parts)
+        self.assertNotIn("m2b distillate", parts)
 
     def test_the_distillate_part_counts_the_radar_lines_of_a_topic_the_session_starts_in(self) -> None:
         """Covers: B337"""

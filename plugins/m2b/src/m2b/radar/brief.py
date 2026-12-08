@@ -37,7 +37,7 @@ def open_by_topic(store: Store) -> dict[str, list[Entry]]:
 
 def with_radar(block: TopicBlock, by_topic: Mapping[str, Sequence[Entry]]) -> TopicBlock:
     """The block with its topic's open entries below it, as many as fit."""
-    entries = sorted(by_topic.get(block.topic.name.casefold(), ()), key=_day)
+    entries = sorted(by_topic.get(block.topic.name.casefold(), ()), key=day_of)
     if not entries:
         return block
     text = block.text if block.text.endswith("\n") else block.text + "\n"
@@ -52,24 +52,38 @@ def with_radar(block: TopicBlock, by_topic: Mapping[str, Sequence[Entry]]) -> To
 
 def line(entry: Entry) -> str:
     """``- you promised Kim Lee: the slides (due 2026-12-04)``: kind, the other side, what, and a day."""
-    who, what = (_one_line(without_hidden(value)) for value in (entry.who, entry.text))
+    return f"- {said(entry)} ({day_text(entry)})\n"
+
+
+def said(entry: Entry, who_at_most: int | None = None, text_at_most: int | None = None) -> str:
+    """``you promised Kim Lee: the slides``: the kind, the other side and what, on one line, each cut
+    with ``…`` past its limit where one is given."""
+    who = at_most(_one_line(without_hidden(entry.who)), who_at_most)
+    what = at_most(_one_line(without_hidden(entry.text)), text_at_most)
     if entry.kind == PROMISE:
-        said = f"you promised {who}: {what}"
-    elif entry.kind == ASK:
-        said = f"{who} asked you: {what}"
-    else:
-        said = f"you wait on {who}: {what}"
+        return f"you promised {who}: {what}"
+    if entry.kind == ASK:
+        return f"{who} asked you: {what}"
+    return f"you wait on {who}: {what}"
+
+
+def day_text(entry: Entry) -> str:
+    """``due <day>``, else ``follow up <day>``, else ``since <day>`` it was found."""
     if entry.due is not None:
-        day = f"due {entry.due.isoformat()}"
-    elif entry.follow_up is not None:
-        day = f"follow up {entry.follow_up.isoformat()}"
-    else:
-        day = f"since {entry.at.date().isoformat()}"
-    return f"- {said} ({day})\n"
+        return f"due {entry.due.isoformat()}"
+    if entry.follow_up is not None:
+        return f"follow up {entry.follow_up.isoformat()}"
+    return f"since {entry.at.date().isoformat()}"
 
 
-def _day(entry: Entry) -> datetime.date:
+def day_of(entry: Entry) -> datetime.date:
+    """The day an entry is ordered by: its due day, else its follow-up day, else the day it was found."""
     return entry.due or entry.follow_up or entry.at.date()
+
+
+def at_most(text: str, limit: int | None) -> str:
+    """``text`` as it is, or cut to ``limit`` characters with ``…`` as the last."""
+    return text if limit is None or len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _one_line(text: str) -> str:

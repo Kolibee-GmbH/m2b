@@ -51,7 +51,7 @@ from m2b.notes.characters import without_hidden
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import TopicBlock, item_counts, split_topics
 from m2b.paths import MachinePaths
-from m2b.radar import brief, sweep_chain, sweep_run
+from m2b.radar import brief, cockpit_start, sweep_chain, sweep_run
 from m2b.radar.entries import Entry
 from m2b.radar.sources import Sources
 from m2b.run_record import FAILED, RUN_RECORD, RunRecord, RunRecordError, is_interrupted, load_run_record
@@ -216,6 +216,30 @@ def start_notes(
         with contextlib.suppress(OSError):
             action_lessons.note(machine, view.lessons)
     print(view.text, end="")
+
+
+def cockpit(
+    config: MachineConfig, machine: MachinePaths, environ: Mapping[str, str], hook_input: HookInput | None = None
+) -> None:
+    """The third output at the session start, in the Cockpit folder alone: the radar as the tab
+    ``Cockpit`` shows it (``cockpit_start``). A hook of its own, so the distillate and the lessons keep
+    their room (B287); nothing under a folder the distillate is off for, and nothing where the store
+    cannot be opened, which the distillate's output says already."""
+    folder = project_folder(environ, hook_input or HookInput())
+    if not is_cockpit_folder(config, folder) or config.distillate.covering(folder) is not None:
+        return
+    try:
+        store = open_store(config.store, machine.temp_dir)
+    except (StoreUnreachableError, StoreError, OSError):
+        return
+    print(cockpit_start.part(store, now().date()), end="")
+
+
+def is_cockpit_folder(config: MachineConfig, folder: Path) -> bool:
+    """Whether ``folder`` is ``cockpit.folder`` itself, both as a path writes them (``//`` and ``/./``
+    folded, no slash at the end): a folder below it is another project, and a link to it another
+    folder, as the band reads it too."""
+    return config.cockpit.folder is not None and folder == config.cockpit.folder
 
 
 @dataclass(frozen=True)
