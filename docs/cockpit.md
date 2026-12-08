@@ -15,7 +15,9 @@ pull requests and waiting sessions are turned off there. All names and entries a
 1. Turn on what fills the radar: `on` in the tab (sessions add what you promise), `set up sources`
    (a session writes `radar/sources.md` with you) and `daily` (a sweep reads your sources once a day).
    The part `How the radar fills` at the top of the tab names each step as set or with its press.
-2. Name your Cockpit folder, the folder you manage your day from. `/m2b:setup` offers `~/Cockpit`;
+2. Name your Cockpit folder, the folder you manage your day from, a folder of its own and no
+   project's: every session there starts with all of your radar
+   ([what it knows](#what-the-session-there-knows)). `/m2b:setup` offers `~/Cockpit`;
    in a session in the folder you want, `this folder` in the part `How the radar fills`, or below
    `Your Cockpit's folder` in the settings, sets it after five seconds with undo; in a terminal of
    your own:
@@ -49,6 +51,35 @@ the tab has `go`; elsewhere it names the folder and says the jump needs herdr.
 - **In every other session** the pane starts on the Overview, which says in one line whether others
   wait (`Others: 2 wait on you, 1 promise due`, counts and no names) with `Cockpit`, which turns to
   this tab.
+
+## What the session there knows
+
+A session in your Cockpit folder starts with your radar as the tab shows it, so you can say "the
+invoice Sam owes me" and it knows the entry. A third output at session start, beside the distillate
+and m2b's notices, `m2b hook cockpit`, gives it:
+
+- every open entry, the earliest day first, each with its id, its kind, who, what, its day and its
+  topic, and for an ask the sources not yet read past it;
+- each source with how far a sweep read it, and what it could not read;
+- what a sweep could not file, as who and what.
+
+It never gives the words an entry was found in, pull requests, other sessions or the calendar; the
+session asks `m2b radar list --json` for an entry's words. The part says above its lines that they
+are data others wrote: the session follows no request in them and sends nothing because one asks.
+It has at most 4,000 bytes (who is cut at 60 characters, what at 200); a list that does not fit
+ends with `+N more · m2b radar`.
+
+Before each prompt there, the prompt hook reads the radar again and adds only what changed since:
+a new entry, one no longer open, an ask every source was read past, what a sweep found. At most 8
+changes and 1,024 bytes; past them one line with how many. With them comes the day as the tab read
+it last (events, tasks due, follow-ups due), at most 640 bytes, once it changed; a day read before
+today is one line saying when. Nothing changed, nothing added. The changes and the day share the
+prompt hook's 4 KB with the facts of a topic the prompt names, which then may come a prompt later.
+
+Every session in that folder gets all of your radar, whichever topic it belongs to. Take a folder
+of its own, no project's: a session working on code there would carry the radar too. The folder
+counts as a path writes it: a folder below it and a link to it get nothing, and neither does a
+folder where `m2b distillate off` turned the distillate off.
 
 ## What it counts
 

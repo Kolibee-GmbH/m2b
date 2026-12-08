@@ -155,6 +155,10 @@ past it; until then it says which were not, as `not checked whether you answered
   lists, and the tab `Cockpit` shows them under `A sweep asks you` with `keep` and `drop`.
 - A session that starts in a topic gets its open entries under `#### Radar`: kind, other side,
   text and day, never the words, at most 8 a topic.
+- A session in your Cockpit folder starts with every open entry, of every topic, with its id, and
+  how far each source was read, at most 4,000 bytes, never the words; before each prompt it gets
+  what changed on the radar since and the day as the tab `Cockpit` read it
+  ([what the session there knows](cockpit.md#what-the-session-there-knows)).
 - Ask a session: "did I promise anyone something for this weekend?", "worauf warte ich?". It
   answers from the radar with the other side, the day and the words, says how far the sources were
   read, and on your word renames or moves an entry; it closes one only where `radar.add` gives it
@@ -177,7 +181,8 @@ store; `m2b radar reopen <id>` opens it again.
   holds, Claude asks you instead of adding.
 - **A mail written to steer you.** An entry is filed at once, unlike a proposal. That is why
   `radar.add` is off until you turn it on, a session adds at most 10, and a session start shows no
-  words of an entry.
+  words of an entry. In your Cockpit folder who and what of every entry reach the session, under
+  a header that tells it to follow no request in them and to send nothing because one asks.
 - **Which sessions wait** comes from the m2b band and from `claude agents --json`, neither a
   documented interface of Claude Code. When they change, the radar names `sessions (could not
   check which still run)` under `Sources not read`. The band can tell that a session waits from

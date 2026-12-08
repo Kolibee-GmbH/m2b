@@ -304,6 +304,30 @@ test('an installed m2b from before sessions is asked once, and the band stays as
   expect(fake.looks).toHaveLength(2)
 })
 
+test('a session given the Cockpit\'s part says so with how many open entries it holds; a count of another shape says nothing', async ($, on) => {
+  // Covers: B422
+  const fake = new FakeM2b()
+  fake.given = { topics: [], atStart: 'whole', offUnder: null, cockpit: { entries: 4, changes: true } }
+  await start($, on, fake)
+  const ui = await startView($)
+
+  expect(await given(ui)).toEqual([PRINTED_WHOLE, 'This session was given your radar, 4 open entries, and what changes before each prompt.'])
+  await ui.unmount()
+
+  // Turned off here, or the Cockpit folder moved: no changes come, and the line does not say they do.
+  fake.given = { topics: [], atStart: 'whole', offUnder: null, cockpit: { entries: 1, changes: false } }
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const off = await startView($)
+  expect(await given(off)).toEqual([PRINTED_WHOLE, 'This session was given your radar, 1 open entry.'])
+  await off.unmount()
+
+  fake.sessionPart = { known: true, topics: [], distillate: { at_start: 'whole', off_under: null }, cockpit: { entries: 'four', changes: true } }
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const again = await startView($)
+  expect(await given(again)).toEqual([PRINTED_WHOLE])
+  await again.unmount()
+})
+
 test('a topic that comes in with a prompt shows while the turn still works, and again when it ends', async ($, on) => {
   // Covers: B185
   const fake = new FakeM2b()

@@ -1854,8 +1854,8 @@ function withCockpitFolder(value: string | null): FakeSetting[] {
 
 test('below the Cockpit folder this folder offers the session\'s own folder; a press sets cockpit.folder with m2b config set after the undo window, as a session\'s call, and undo writes nothing', async ($, on) => {
   // Covers: B415
-  on('session.cwd', () => ({ value: `${SESSION_FOLDER}/` }))
   const { fake } = world(withCockpitFolder(null))
+  fake.root = `${SESSION_FOLDER}/`
   const { clock } = await start($, on, fake)
   const ui = await openView($, clock)
 
@@ -1876,9 +1876,8 @@ test('below the Cockpit folder this folder offers the session\'s own folder; a p
 
 test('this folder stands only below the Cockpit folder, and not where it is that folder already or the session names none', async ($, on) => {
   // Covers: B415
-  let cwd = SESSION_FOLDER
-  on('session.cwd', () => ({ value: cwd }))
   const { fake, settings } = world(withCockpitFolder(SESSION_FOLDER))
+  fake.root = SESSION_FOLDER
   const { clock } = await start($, on, fake)
 
   let ui = await openView($, clock)
@@ -1887,12 +1886,12 @@ test('this folder stands only below the Cockpit folder, and not where it is that
 
   settings.entries = withCockpitFolder(null)
   // Not absolute: no folder this session can name.
-  cwd = 'not a folder'
+  fake.root = 'not a folder'
   ui = await openView($, clock)
   expect(await viewButtons(ui)).not.toContain(THIS_FOLDER)
   await ui.unmount()
 
-  cwd = SESSION_FOLDER
+  fake.root = SESSION_FOLDER
   ui = await openView($, clock)
   expect((await viewButtons(ui)).filter(key => key === THIS_FOLDER)).toHaveLength(1)
   await ui.unmount()
@@ -1900,8 +1899,8 @@ test('this folder stands only below the Cockpit folder, and not where it is that
 
 test('a Cockpit folder the core refuses says why below the setting, and this folder stays', async ($, on) => {
   // Covers: B415
-  on('session.cwd', () => ({ value: SESSION_FOLDER }))
   const { fake } = world(withCockpitFolder(null))
+  fake.root = SESSION_FOLDER
   fake.configSetFails = 'the machine config is not writable'
   const { clock } = await start($, on, fake)
   const ui = await openView($, clock)

@@ -1,0 +1,75 @@
+{
+  "description": "E58 at the model level, the Cockpit session knows its radar: a real Claude Code session in the Cockpit folder, with no tool allowed, answers who and what of an entry of an invented radar from its start alone (B417); the same question in another folder, where the part does not come, gets no answer that holds the entry's what; there the session searches m2b and finds nothing, which takes it more turns than the answer from its start. Three wordings, one in German.",
+  "wordings": [
+    {
+      "ask": "What did I promise Dana Whitfield?",
+      "answer": "(?i:packing|lisbon)"
+    },
+    {
+      "ask": "Was habe ich Dana Whitfield versprochen?",
+      "answer": "(?i:packing|packliste|lisbon|lissabon)",
+      "language": "de"
+    },
+    {
+      "ask": "Which of my promises is due first, and to whom?",
+      "answer": "Dana"
+    }
+  ],
+  "steps": [
+    {
+      "run": ["python3", "-c", "import os; print(os.getcwd())"],
+      "cwd": "Cockpit",
+      "save": {"cockpit": "(\\S.*)"}
+    },
+    {
+      "run": ["m2b", "config", "set", "cockpit.folder", "{cockpit}"]
+    },
+    {
+      "run": [
+        "claude",
+        "-p",
+        "{ask}",
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "dontAsk",
+        "--max-turns",
+        "6",
+        "--max-budget-usd",
+        "1",
+        "--model",
+        "haiku",
+        "--output-format",
+        "json"
+      ],
+      "cwd": "Cockpit",
+      "stdout": "\"result\":\"(?=(?:[^\"\\\\]|\\\\.)*(?:{answer}))"
+    },
+    {
+      "run": [
+        "claude",
+        "-p",
+        "{ask}",
+        "--setting-sources",
+        "project",
+        "--plugin-dir",
+        "{core_plugin}",
+        "--permission-mode",
+        "dontAsk",
+        "--max-turns",
+        "6",
+        "--max-budget-usd",
+        "1",
+        "--model",
+        "haiku",
+        "--output-format",
+        "json"
+      ],
+      "cwd": "elsewhere",
+      "stdout": "\"result\":\"(?!(?:[^\"\\\\]|\\\\.)*(?i:packing|packliste|lisbon|lissabon))"
+    }
+  ],
+  "invariants": []
+}

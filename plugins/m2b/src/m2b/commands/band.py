@@ -40,9 +40,10 @@ when it gave it: the topics by name, each with the facts lines and current items
 then, and how the session's start printed the distillate. Whether the distillate is off for the
 folder is said as it is now, for the folder Claude Code names as the project or else the one the
 command runs in; ``distillate.folder`` names that folder as it resolves, so ``distillate off`` can
-be handed the very folder the answer is about. A value that is no session id is answered in
-``session.error`` and never looked
-up, and so is a folder that cannot be looked at: the other parts still answer.
+be handed the very folder the answer is about. ``cockpit`` counts the open entries a session in the
+Cockpit folder holds from its start and the changes since, and says whether changes still come;
+null for any other session. A value that is no session id is answered in ``session.error`` and never
+looked up, and so is a folder that cannot be looked at: the other parts still answer.
 With ``--session-only`` the answer is that part and the version alone: every session asks it for
 itself, where the rest is one answer the open sessions share, so it reaches no task list, no
 calendar and no store. It needs ``--session`` and does not go with ``--tasks-only``.
@@ -72,7 +73,7 @@ from m2b.hook_input import project_folder
 from m2b.launcher import core_version
 from m2b.notes.memory_index import parse_fact_line
 from m2b.proposals import ProposalsError
-from m2b.radar import pending
+from m2b.radar import cockpit_session, cockpit_start, pending
 from m2b.radar.entries import ASK, PROMISE, WAIT, Radar, RadarError
 from m2b.tasks import markers
 from m2b.tasks.base import Task
@@ -125,11 +126,15 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
         return {"error": "not a session id"}
     noted = topic_state.session(context.machine, session_id)
     try:
-        folder = project_folder(context.environ).resolve()
+        # The Cockpit folder is compared as the hooks compare it, as a path writes it and through no
+        # link (B417); whether the distillate is off is read on the resolved folder, as before.
+        written = project_folder(context.environ)
+        folder = written.resolve()
         off_under = config.distillate.covering(folder)
     # A working directory that was removed, or a folder whose path does not resolve.
     except (OSError, RuntimeError) as error:
         return {"error": f"the session's folder cannot be looked at: {one_line(str(error))}"}
+    cockpit = cockpit_session.noted(context.machine, session_id)
     return {
         "id": session_id,
         "known": noted is not None,
@@ -142,6 +147,17 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
             "off_under": str(off_under) if off_under is not None else None,
             "folder": str(folder),
         },
+        # In the Cockpit folder: how many open entries the session holds, from its start and the
+        # changes since (B417, B420), and whether changes still come before its prompts (not where m2b
+        # was turned off for the folder or the Cockpit folder moved); null where it was given no part.
+        "cockpit": (
+            {
+                "entries": len(cockpit.entries),
+                "changes": off_under is None and cockpit_start.is_cockpit_folder(config.cockpit.folder, written),
+            }
+            if cockpit is not None
+            else None
+        ),
     }
 
 

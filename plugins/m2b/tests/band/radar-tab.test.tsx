@@ -24,7 +24,7 @@ const COCKPIT_SET = { folder: '~/Cockpit' }
 const ADD_ON = JSON.stringify({ version: 1, radar: { add: true }, cockpit: COCKPIT_SET })
 /** The last step of How the radar fills while no Cockpit folder is set and the session names none of its own. */
 const FOLDER_STEP = [
-  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.',
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab and is given every entry of your radar, and in herdr go takes you to it. Take no project\'s folder. None is set.',
   'Set it in a terminal of your own: m2b config set cockpit.folder <folder>',
 ]
 const FOLDER_SET_LINE = '✓ Your Cockpit folder is ~/Cockpit.'
@@ -135,6 +135,8 @@ test('while radar.add is off the tab says above the lists how the radar fills, w
   // Covers: B352, B354
   const fake = aRadar()
   fake.machineConfigText = null
+  // No folder of its own to offer as the Cockpit's: the part holds the switch alone.
+  fake.root = null
   const sets: { args: readonly string[]; env: Record<string, string> | undefined }[] = []
   fake.onSettings = (args, env) => {
     sets.push({ args, env })
@@ -215,6 +217,8 @@ test('undo turns nothing on; a refusal stays below the line; on a surface the sw
   // Covers: B352
   const fake = aRadar()
   fake.machineConfigText = null
+  // No folder of its own to offer as the Cockpit's: the part holds the switch alone.
+  fake.root = null
   const sets: (readonly string[])[] = []
   fake.onSettings = args => {
     sets.push(args)

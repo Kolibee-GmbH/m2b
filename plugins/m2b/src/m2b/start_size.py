@@ -9,12 +9,14 @@ It only reads and starts no program and no model. A file that is there and canno
 with the reason and counts in no sum, so it never passes for an empty file; a file that is not there
 is left out, because Claude Code loads nothing from it either. A rule with ``paths`` in its
 frontmatter is listed but stays out of the sum: Claude Code loads it only when a matching file is
-read. m2b's part is what its session start prints after the notices, measured with the same code;
+read. m2b's part is what its session start prints after the notices, measured with the same code, with
+the Cockpit's part in the Cockpit folder;
 the notices themselves (a failed run, a fix to apply) come and go and are not counted.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
@@ -27,7 +29,7 @@ from m2b.hook_input import HookInput
 from m2b.notes.characters import without_hidden
 from m2b.notes.frontmatter import Note
 from m2b.paths import MachinePaths
-from m2b.radar import brief
+from m2b.radar import brief, cockpit_start
 from m2b.store.base import EvictedFileError, Store, StoreError
 from m2b.store.factory import open_store
 
@@ -357,13 +359,24 @@ def _m2b_parts(
         return [Part(f"m2b distillate ({OFF_IN_THIS_FOLDER})", 0, 0)]
     try:
         store: Store = open_store(config.store, machine.temp_dir)
-        text = without_hidden(store.read_bytes(hooks.MEMORY_INDEX_PATH).decode("utf-8", errors="replace"))
-    except EvictedFileError:
-        return [Part("m2b distillate", None, None, not_read="not downloaded to this machine")]
     except FileNotFoundError:
         return []
     except (OSError, StoreError) as error:
         return [Part("m2b distillate", None, None, not_read=str(error))]
+    # The Cockpit's hook reads no distillate, so its part comes whether the distillate can be read or not.
+    cockpit = (
+        [_part("m2b Cockpit", cockpit_start.part(store, datetime.date.today()))]
+        if cockpit_start.is_cockpit_folder(config.cockpit.folder, folder)
+        else []
+    )
+    try:
+        text = without_hidden(store.read_bytes(hooks.MEMORY_INDEX_PATH).decode("utf-8", errors="replace"))
+    except EvictedFileError:
+        return [Part("m2b distillate", None, None, not_read="not downloaded to this machine"), *cockpit]
+    except FileNotFoundError:
+        return cockpit
+    except (OSError, StoreError) as error:
+        return [Part("m2b distillate", None, None, not_read=str(error)), *cockpit]
     try:
         lessons.read_all(store)
         unread = None
@@ -375,7 +388,7 @@ def _m2b_parts(
     view = hooks.start_view(text, machine, environ, folder, lambda: brief.open_by_topic(store))
     place = hooks.place_of(environ, HookInput(cwd=str(folder)))
     notes = hooks.notes_view(store, config.machine_id, machine, environ, place)
-    parts = [_part("m2b distillate", view.distillate), _part("m2b notices, rule and lessons", notes.text)]
+    parts = [_part("m2b distillate", view.distillate), _part("m2b notices, rule and lessons", notes.text), *cockpit]
     return [*parts, unread] if unread is not None else parts
 
 

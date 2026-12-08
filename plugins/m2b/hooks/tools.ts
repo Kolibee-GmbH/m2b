@@ -567,7 +567,7 @@ export async function isRadarSweepDaily($: EngineInterface): Promise<boolean> {
  * `shown`, the same with the person's home written `~`; null where none is set, or one the core
  * refuses (neither absolute nor under `~`). `isInHerdr`: herdr named this session's pane
  * (`HERDR_PANE_ID`), which `m2b cockpit go` needs to jump; `pane` is that pane, null outside herdr.
- * `here` is this session's own folder, read the same way, which `this folder` sets as the Cockpit;
+ * `here` is this session's own folder (`sessionFolder`), read the same way, which `this folder` sets as the Cockpit;
  * null where Claude Code names none that is absolute.
  */
 export type Folder = { path: string; shown: string }
@@ -579,9 +579,7 @@ export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
     m2bHome($),
     $.env.get('HOME').catch(() => undefined),
     $.env.get('HERDR_PANE_ID').catch(() => undefined),
-    Promise.resolve()
-      .then((): Promise<unknown> => $.session.cwd())
-      .catch(() => undefined),
+    sessionFolder($),
   ])
   const path = typeof written === 'string' ? resolvedFolder(written, machineHome) : null
   const home = personsHome?.replace(/\/+$/, '')
@@ -593,6 +591,18 @@ export async function cockpitPlace($: EngineInterface): Promise<CockpitPlace> {
     pane: isInHerdr ? pane : null,
     here: here === null ? null : shownFolder(here, home),
   }
+}
+
+/**
+ * The session's own folder as the core counts it: its project root, which a `cd` in the shell does not
+ * move, as `CLAUDE_PROJECT_DIR` names it to the core's hooks; the directory it runs in only where Claude
+ * Code has no root to give (an engine before `$.session.root`).
+ */
+async function sessionFolder($: EngineInterface): Promise<unknown> {
+  return Promise.resolve()
+    .then((): Promise<unknown> => $.session.root())
+    .catch((): Promise<unknown> => $.session.cwd())
+    .catch(() => undefined)
 }
 
 /** A folder with the person's home written `~` for the eye; `path` stays as the core reads it. */

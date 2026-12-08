@@ -50,7 +50,9 @@ changed since the last check, a third call that can call nothing gets those less
 `~/.claude/CLAUDE.md`, its rules without `paths` and the output style chosen there; it may start in
 a run in which you typed nothing. With the worklog add-on, its step sees the period's prompts and last
 answers, commits and session folders, the inbox and memory (below). In every session:
-the distillate, the lessons you kept, the routing rule and the notices at session start; before a
+the distillate, the lessons you kept, the routing rule and the notices at session start; in your
+Cockpit folder also your radar's open entries with who and what, how far each source was read, and
+before each prompt what changed on it and the day; before a
 prompt that names a topic, that topic's facts; before a Bash call whose command holds a lesson's
 words, that lesson; and what you ask it to look up, search hits or a fact's file or a note
 read whole. Of a document in the archive, m2b's search tool and skill hand a session the note and

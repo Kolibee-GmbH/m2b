@@ -13,7 +13,7 @@ const IN_HERDR = { HERDR_PANE_ID: 'w1-2' }
 const FOLDER = `${HOME}/Cockpit`
 const GO_LINE = '[go] to the session in ~/Cockpit'
 const FOLDER_UNSET =
-  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab, and in herdr go takes you to it. None is set.'
+  'Your Cockpit folder is the folder you manage your day from: a session there opens the pane on this tab and is given every entry of your radar, and in herdr go takes you to it. Take no project\'s folder. None is set.'
 const THIS_FOLDER = 'radar:cockpit-folder'
 const THIS_FOLDER_LINE = '[this folder] ~/Cockpit'
 const FOLDER_SET_HERE = '✓ Your Cockpit folder is ~/Cockpit.'
@@ -155,8 +155,8 @@ test('the Cockpit stands while the radar is read and where its read fails: the j
 
 test('the folder is read as the core reads it: doubled slashes and ./ fold, as the session folder it is compared with', async ($, on) => {
   // Covers: B391, B394
-  on('session.cwd', () => ({ value: `${HOME}//Cockpit/./` }))
   const fake = aRadar(null)
+  fake.root = `${HOME}//Cockpit/./`
   fake.machineConfigText = config('~//home/alex/./Cockpit//')
   const { clock } = await start($, on, fake)
 
@@ -186,8 +186,8 @@ test('a folder outside the home folder is named whole; without cockpit.folder th
 
 test('in herdr, How the radar fills names the Cockpit folder as its last step: this folder with the session\'s folder while none is set, set with a check mark while another step is', async ($, on) => {
   // Covers: B392
-  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
+  fake.root = FOLDER
   await start($, on, fake, IN_HERDR)
   const ui = await cockpitTab($)
 
@@ -212,8 +212,8 @@ test('in herdr, How the radar fills names the Cockpit folder as its last step: t
 
 test('outside herdr the Cockpit folder is a step too: a session there opens the pane on the Cockpit', async ($, on) => {
   // Covers: B392
-  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
+  fake.root = FOLDER
   await start($, on, fake)
   const ui = await cockpitTab($)
 
@@ -227,8 +227,8 @@ test('outside herdr the Cockpit folder is a step too: a session there opens the 
 
 test('this folder sets cockpit.folder to the session\'s folder after the undo window, as a session\'s call; undo writes nothing, and once set the part goes', async ($, on) => {
   // Covers: B414
-  on('session.cwd', () => ({ value: `${FOLDER}/` }))
   const fake = aRadar(null)
+  fake.root = `${FOLDER}/`
   const { clock } = await start($, on, fake)
   const ui = await cockpitTab($)
 
@@ -250,8 +250,8 @@ test('this folder sets cockpit.folder to the session\'s folder after the undo wi
 
 test('one change of the machine config at a time: this folder starts nothing while daily waits; a turn of the pane away while it waits writes nothing', async ($, on) => {
   // Covers: B414
-  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
+  fake.root = FOLDER
   fake.machineConfigText = config(null, { add: true })
   const { clock } = await start($, on, fake)
   const ui = await cockpitTab($)
@@ -271,8 +271,8 @@ test('one change of the machine config at a time: this folder starts nothing whi
 
 test('a Cockpit folder the core refuses says why below the button, which stays; a session folder that cannot be read names the command instead', async ($, on) => {
   // Covers: B414
-  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar(null)
+  fake.root = FOLDER
   fake.configSetFails = 'the machine config is not writable'
   const { clock } = await start($, on, fake)
   const ui = await cockpitTab($)
@@ -286,8 +286,8 @@ test('a Cockpit folder the core refuses says why below the button, which stays; 
 
 test('where the session cannot name its folder, the step names the command that sets it, with no button', async ($, on) => {
   // Covers: B414
-  on('session.cwd', () => ({ value: 'not a folder' }))
   const fake = aRadar(null)
+  fake.root = 'not a folder'
   await start($, on, fake)
   const ui = await cockpitTab($)
 
@@ -350,8 +350,8 @@ async function openedByItself($: Engine, clock: { advance: (ms: number) => Promi
 
 test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, without the keyboard, and counts no visit', async ($, on) => {
   // Covers: B394, B397
-  on('session.cwd', () => ({ value: `${FOLDER}/` }))
   const fake = aRadar('~/Cockpit')
+  fake.root = `${FOLDER}/`
   const { clock, opened } = await start($, on, fake)
 
   const { band, ui } = await openedByItself($, clock)
@@ -367,8 +367,8 @@ test('in the folder of cockpit.folder the pane opens by itself on the Cockpit, w
 
 test('in the folder of cockpit.folder /m2b-pane and the band\'s open lead to the Cockpit, the tab Overview to the Overview, and none counts a visit', async ($, on) => {
   // Covers: B400
-  on('session.cwd', () => ({ value: FOLDER }))
   const fake = aRadar('~/Cockpit')
+  fake.root = FOLDER
   const { clock } = await start($, on, fake)
   const { band, ui } = await openedByItself($, clock)
 
@@ -393,9 +393,8 @@ test('in the folder of cockpit.folder /m2b-pane and the band\'s open lead to the
 
 test('in the folder of cockpit.folder the Cockpit begins with the field note, what m2b asks and what a sweep asks; elsewhere the tab begins with the Cockpit', async ($, on) => {
   // Covers: B402
-  let cwd = FOLDER
-  on('session.cwd', () => ({ value: cwd }))
   const fake = aRadar('~/Cockpit')
+  fake.root = FOLDER
   fake.candidate('c1', 'Remember? Dana prefers tea')
   fake.radarCounts = { asks: 1, promises_due: 0, follow_ups_due: 0, pending: 1 }
   fake.radarView = {
@@ -421,7 +420,7 @@ test('in the folder of cockpit.folder the Cockpit begins with the field note, wh
   expect(drawn.indexOf('note')).toBeGreaterThanOrEqual(0)
   expect(drawn.indexOf('note')).toBeLessThan(drawn.findIndex(key => key.startsWith('part:')))
 
-  cwd = `${FOLDER}/notes`
+  fake.root = `${FOLDER}/notes`
   await pressTab(ui, 'cockpit')
   await clock.advance(1)
   const elsewhere = await shownParts(ui)
@@ -433,8 +432,8 @@ test('in the folder of cockpit.folder the Cockpit begins with the field note, wh
 
 test('in another folder /m2b-pane and the band\'s open lead to the Overview', async ($, on) => {
   // Covers: B400
-  on('session.cwd', () => ({ value: `${FOLDER}/notes` }))
   const fake = aRadar(FOLDER)
+  fake.root = `${FOLDER}/notes`
   const { clock } = await start($, on, fake)
   const { band, ui } = await openedByItself($, clock)
   await pressTab(ui, 'cockpit')
@@ -447,10 +446,38 @@ test('in another folder /m2b-pane and the band\'s open lead to the Overview', as
   await band.unmount()
 })
 
-test('in any other folder, a folder below it among them, the pane opens by itself on the Overview', async ($, on) => {
+test('the session\'s folder is its project root: a cd in the shell to a folder below leaves it in the Cockpit folder', async ($, on) => {
   // Covers: B394
   on('session.cwd', () => ({ value: `${FOLDER}/notes` }))
   const fake = aRadar(FOLDER)
+  fake.root = FOLDER
+  const { clock } = await start($, on, fake)
+
+  const { band, ui } = await openedByItself($, clock)
+
+  expect(await shownTab(ui)).toBe('cockpit')
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('where Claude Code gives no project root, the folder the session runs in counts', async ($, on) => {
+  // Covers: B394
+  on('session.cwd', () => ({ value: FOLDER }))
+  const fake = aRadar(FOLDER)
+  fake.root = null
+  const { clock } = await start($, on, fake)
+
+  const { band, ui } = await openedByItself($, clock)
+
+  expect(await shownTab(ui)).toBe('cockpit')
+  await ui.unmount()
+  await band.unmount()
+})
+
+test('in any other folder, a folder below it among them, the pane opens by itself on the Overview', async ($, on) => {
+  // Covers: B394
+  const fake = aRadar(FOLDER)
+  fake.root = `${FOLDER}/notes`
   const { clock } = await start($, on, fake)
 
   const { band, ui } = await openedByItself($, clock)

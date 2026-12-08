@@ -35,6 +35,9 @@ Every hook always exits 0.
   the machine and prints the distillate, a summary of your notes of at most 8 KB.
 - `SessionStart`, `m2b hook start-notes`: prints m2b's notices, the routing rule and the lessons you
   kept.
+- `SessionStart`, `m2b hook cockpit`: in your Cockpit folder (`cockpit.folder`) alone, prints every
+  open entry of your radar with who and what, how far each source was read and what a sweep could
+  not file, at most 4,000 bytes; elsewhere nothing.
 - `SessionStart`, `m2b hook nudge`: starts a curation run in the background when one is due (a
   capture waits, or the last run is more than 20 hours old). The run is a `claude -p` of its own,
   with `haiku` by default, under your Claude Code login.
@@ -42,7 +45,9 @@ Every hook always exits 0.
 - `SessionStart`, `m2b-worklog hook session-start`: the worklog add-on's recording switch; prints
   nothing while the add-on is off, which it is until its own setup.
 - `UserPromptSubmit`, `m2b-prompt-hook`: when the prompt names a topic of the distillate, adds that
-  topic's facts and its open entries of the radar, at most 4 KB, once per session.
+  topic's facts and its open entries of the radar, at most 4 KB, once per session; in your Cockpit
+  folder, within the same 4 KB, what changed on your radar since the last prompt and the day as the
+  tab `Cockpit` read it.
 - `PreToolUse` on Bash, `m2b-tool-hook`: when the command holds the words of a lesson you kept about
   a command, stops the first such call of a session with the lesson as the reason, lets the next
   one through with it, or has Claude Code ask you first.
@@ -54,7 +59,8 @@ Every hook always exits 0.
 ## What runs and what leaves the machine
 
 m2b opens no network connection of its own and sends no telemetry. Your notes reach a model only
-through your Claude Code: the distillate and topic facts in a session, and in a curation run the
+through your Claude Code: the distillate and topic facts in a session, your radar's open entries in
+a session in your Cockpit folder, and in a curation run the
 captures and memory files it reads. A curation run reads your session prompts only after you said
 yes in setup, and a session hands in proposals by itself only after you turned that on. The full
 table, with

@@ -258,6 +258,17 @@ function printedLine(given: BandSession): string | null {
   return PRINTED.get(given.atStart) ?? `The distillate at the start: ${plainLine(given.atStart)}`
 }
 
+/** That the session holds the radar as the tab Cockpit shows it: in the Cockpit folder alone. */
+function cockpitLine(given: BandSession): string | null {
+  const cockpit = given.cockpit
+  if (cockpit === undefined || cockpit === null) {
+    return null
+  }
+  const radar = `This session was given your radar, ${count(cockpit.entries, 'open entry', 'open entries')}`
+  // Where m2b was turned off here or the Cockpit folder moved, no changes come: the session keeps what it holds.
+  return cockpit.changes ? `${radar}, and what changes before each prompt.` : `${radar}.`
+}
+
 /**
  * Whether m2b is on in the session's folder, and the folder a press acts on: the session's own
  * where m2b is on, the one it is off under where it is off, which may lie above the session's.
@@ -391,6 +402,7 @@ function sessionTexts(model: SessionModel): string[] | null {
     ...givenNotes(given).map(one => one.text),
     ...given.topics.map(topic => [plainLine(topic.name), topicCounts(topic)].filter(present).join(': ')),
     printedLine(given),
+    cockpitLine(given),
     folder === null ? null : folder.isOn ? `${ON_HERE.slice(0, -1)}: ${wholePath(folder.folder)}` : `m2b is off under ${wholePath(folder.folder)}`,
     keepsLine(given),
     model.folderNotice === null ? null : plainLine(model.folderNotice),
@@ -542,6 +554,7 @@ function sessionPart($: EngineInterface, e: ResolveInput, model: SessionModel, a
     return snapshot === null ? null : part(ui, spec, [said(ui, NOT_LOOKED, 'quiet')])
   }
   const printed = printedLine(given)
+  const cockpit = cockpitLine(given)
   const keeps = keepsLine(given)
   const notes = notesLine(model.notes)
   const body = [
@@ -551,6 +564,7 @@ function sessionPart($: EngineInterface, e: ResolveInput, model: SessionModel, a
       return pressLine(ui, [lead], topicCounts(topic), `row:topic:${index}`)
     }),
     printed !== null && said(ui, printed),
+    cockpit !== null && said(ui, cockpit),
     folderRow($, e, given, model.presses[FOLDER_PRESS], actions),
     keeps !== null && said(ui, keeps, 'quiet'),
     model.folderNotice !== null && said(ui, plainLine(model.folderNotice), 'trouble'),
