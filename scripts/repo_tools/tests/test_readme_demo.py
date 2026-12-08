@@ -130,7 +130,8 @@ class PicturesTest(unittest.TestCase):
             return sum(max(len(choices[held]) - 1, 0) for held in settings)
 
         at = in_sight.index(model)
-        to_the_model = readme_demo.PANE_TABS + values_to_press(in_sight[:at]) + 1
+        # From the tab Settings, the last of the tabs, where the command puts the focus.
+        to_the_model = values_to_press(in_sight[:at]) + 1
         # From the row of the folded group, the button after the last value.
         back_to_the_model = values_to_press(in_sight[at + 1 :]) + 1
 

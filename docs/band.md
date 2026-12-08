@@ -496,7 +496,7 @@ sets nothing, the tab `Overview` above the first setting or the row of `About th
 the last, so Enter pressed once more never sets a value. After a press on that row it is on the
 tab `Settings`. Escape hands the keyboard back to the prompt.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-settings, seventeen Tabs put the focus on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-settings the focus is on the tab "Settings", and thirteen Tabs put it on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-settings`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
@@ -830,7 +830,8 @@ pressed twice within half a second leads back once and closes nothing. Above the
 stays a dialog, and a later Escape closes the block.
 
 With the keyboard in the pane, the band asks Claude Code to put the focus where a second Enter
-writes nothing: after a press on a tab, on that tab, so the focus is the one mark in the row and
+writes nothing: once a command or `open` opened the pane, on the tab of the view it shows, or on
+`Overview` beside a search, so Enter there never turns the pane to the Cockpit; after a press on a tab, on that tab, so the focus is the one mark in the row and
 Enter pressed again reads the view again, and the view you left is its tab or its letter away;
 after a press on a topic's button on `Overview` above its lines; after a fact's row or a topic's
 button in the tab `Facts` on that tab; after an evidence entry's row on the tab of the fact's
@@ -974,7 +975,7 @@ curate, the line names the machine whose run the answers wait for
 (`1 answer waits for the next curation run on tower-1, which files what you kept`) and there is
 no button.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Seven Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-pane the overview, below its field "note", counts 3 proposals from your sessions; the letter p, the key of the tab "Proposals 3", turns the pane to them. Six Tabs reach "keep" of the first, "Send Dana the photos of the shed."; Enter puts "undo" and "keeping" where keep and drop stood, and Enter on "undo" brings them back. Kept again and left alone, the proposal is written after five seconds, the tab reads "Proposals 2", and below the two proposals left the view says "1 answer waits for the next curation run, which files what you kept" with the button "curate now". The letter o, the key of the tab "Overview", returns to the overview, which now counts 2 proposals and 4 things that wait, and the band left of the pane reads "4 wait for you"](images/pane-answers.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-answers`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
