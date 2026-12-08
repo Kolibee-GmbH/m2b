@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
-import { FakeM2b, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import { beginRadar, fillRadar, forgetRadarUnless, heldRadar, holdsRadar, noteSweepStarted, parseRadar, sourcesAsked } from '../../hooks/radar-tab'
+import { ownersOffsetAt } from '../../hooks/moment'
+import { FakeM2b, HOME, fail, inView, linesAt, ok, pane, pressTab, shownParts, shownText, start, viewButtons } from './harness'
+import type { Files } from './harness'
 
 const PANE = 'm2b'
 const UNDO_MS = 5_000
@@ -493,7 +495,8 @@ test('who and what are dropped the moment the pane turns away, to any other view
     { kind: 'radar', press: 'p2', drawn: 0 },
   ] as const) {
     beginRadar('p1')
-    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
+    fillRadar('p1', { state: 'read', lists: { promise: [], ask: [], wait: [] }, pending: [], sources: [], day: null, sweep: null, asOf: null, readFailed: null, notRead: [], isAddOn: true, hasSources: true, isSweepDaily: false })
+    noteSweepStarted('p1')
     expect(holdsRadar()).toBe(true)
 
     forgetRadarUnless(other)
@@ -623,7 +626,7 @@ function aSourcesRadar(): FakeM2b {
 }
 
 test('each source of the list stands with its time, what is left to read and below it each window not read; the sources not read name only the built-in ones', async ($, on) => {
-  // Covers: B374, B382
+  // Covers: B374, B382, B387
   const fake = aSourcesRadar()
   await start($, on, fake)
   const ui = await radarView($)
@@ -636,6 +639,7 @@ test('each source of the list stands with its time, what is left to read and bel
     'Shared: not read: its line Tools: names send_mail, which sends',
     'Notes: never read',
     'last reading failed: the folder could not be opened',
+    '[sweep]',
   ])
   expect(await linesAt(ui, 'part:radar:not-read')).toEqual(['Not read', 'github: gh not found'])
   const keys = (await shownParts(ui)).map(part => part.key)
@@ -855,5 +859,209 @@ test('a pull request nobody touched for 30 days is no row of its own: the older 
 
   const ask = await linesAt(ui, 'part:radar:ask')
   expect(ask?.slice(-3)).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal', '2 older pull requests, not touched for 30 days'])
+  await ui.unmount()
+})
+
+const KEPT = `${HOME}/.local/state/m2b/radar-day.json`
+const KEPT_AT = '2026-03-14T17:12:00+00:00'
+const SWEEP = 'radar:sweep'
+const SOURCES_PART = 'part:radar:source-state'
+const SWEEP_LOOK_MS = 20_000
+
+/** The time of day the owner's clock shows at `at`, as the tab says when what it shows was read. */
+function clockAt(at: string): string {
+  const ms = Date.parse(at)
+  return new Date(ms + ownersOffsetAt(ms) * 60_000).toISOString().slice(11, 16)
+}
+
+/** The last answer the core kept for the tab: `aRadar`'s, read at `KEPT_AT`. */
+function keptFiles(answer: Record<string, unknown> = aRadar().radarView): Files {
+  return new Map([[KEPT, JSON.stringify({ written: KEPT_AT, answer })]])
+}
+
+/** Opens the tab without waiting for its read, which `delayMs` holds back: what it shows first. */
+async function radarViewWhileReading($: Engine) {
+  await $.command.run({
+    command: 'm2b-pane',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+  const ui = await $.ui.mount({ ...pane(PANE, 80), surface: 'terminal' })
+  const opened = pressTab(ui, 'radar')
+  return { ui, opened }
+}
+
+test('the first lines come at once from the answer the core kept last, with the time it was read; the fresh read replaces them', async ($, on) => {
+  // Covers: B386
+  const fake = aRadar()
+  fake.radarView.topics = [{ ...(fake.radarView.topics[0] ?? {}), promise: [entry(OFFER, 'promise', 'Dana', 'Send the revised offer')] }]
+  fake.delayMs = args => (args[0] === 'radar' && args[1] === '--json' ? 3_000 : 0)
+  const { clock } = await start($, on, fake, {}, keptFiles())
+  const { ui, opened } = await radarViewWhileReading($)
+  await clock.advance(1)
+
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual([
+    'You promised',
+    `as of ${clockAt(KEPT_AT)} · reading the radar…`,
+    'Dana: Send the offer [close]',
+    'due 2030-03-08 · Acme portal · chat',
+  ])
+
+  await clock.advance(3_000)
+  await opened
+  expect(await linesAt(ui, 'part:radar:promise')).toEqual(['You promised', 'Dana: Send the revised offer [close]', 'Acme portal · session'])
+  await ui.unmount()
+})
+
+test('a fresh read that fails leaves the kept lines with their time and says why; without a kept answer, or one of another shape, the tab reads as before', async ($, on) => {
+  // Covers: B386
+  const fake = aRadar()
+  fake.radarViewFails = 'the store is not downloaded'
+  const files = keptFiles()
+  await start($, on, fake, {}, files)
+  let ui = await radarView($)
+  expect((await linesAt(ui, 'part:radar:promise'))?.slice(0, 2)).toEqual([
+    'You promised',
+    `as of ${clockAt(KEPT_AT)} · m2b could not read the radar now: the store is not downloaded`,
+  ])
+  await ui.unmount()
+
+  files.set(KEPT, '{"written": "yesterday", "answer": {}}')
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'm2b could not read the radar: the store is not downloaded'])
+  await ui.unmount()
+
+  files.delete(KEPT)
+  ui = await radarView($)
+  expect(await linesAt(ui, 'part:radar')).toEqual(['Open', 'm2b could not read the radar: the store is not downloaded'])
+  await ui.unmount()
+})
+
+test('sweep below the sources starts a sweep after the undo window; while it runs the part says sweeping and the tab reads again until it ends, the times moving', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+
+  await ui.press({ key: SWEEP })
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[undo] starting a sweep'])
+  await clock.advance(UNDO_MS + 1)
+
+  expect(fake.radarSweeps.map(call => call.args)).toEqual([['radar', 'sweep', '--detach']])
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  expect(await viewButtons(ui)).not.toContain(SWEEP)
+
+  fake.radarView.sources = [aSource('mail', 'Mail', { read_until: '2026-03-14T17:00:00+00:00', more: 4 }), aSource('chat', 'Chat')]
+  await clock.advance(SWEEP_LOOK_MS)
+  expect(await linesAt(ui, SOURCES_PART)).toEqual(['Sources', 'Mail: read until 2026-03-14 17:00, 4 more to read', 'Chat: never read', 'sweeping…'])
+
+  fake.radarView.sweep = { running: false, state: 'done', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:31:00+00:00' }
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
+  await clock.advance(SWEEP_LOOK_MS * 3)
+  expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
+  await ui.unmount()
+})
+
+test('undo starts no sweep, and a press that waits is taken back when the pane turns to another tab; a start the core refuses says why', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+
+  await ui.press({ key: SWEEP })
+  await ui.press({ key: `undo:${SWEEP}` })
+  await clock.advance(UNDO_MS + 1)
+  await ui.press({ key: SWEEP })
+  await pressTab(ui, 'tasks')
+  await clock.advance(UNDO_MS + 1)
+  expect(fake.radarSweeps).toEqual([])
+
+  await pressTab(ui, 'radar')
+  fake.radarSweepFails = 'radar/sources.md names no source a sweep can read'
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'not started: radar/sources.md names no source a sweep can read'])
+  await ui.unmount()
+})
+
+test('a sweep that runs when the tab opens is said, and how the last one ended where it failed or left sources to read; with no source a sweep reads there is no sweep', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:20:00+00:00', updated: '2026-03-14T17:25:00+00:00' }
+  const { clock } = await start($, on, fake)
+  let ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  await ui.unmount()
+
+  fake.radarView.sweep = { running: false, state: 'failed', reason: 'a usage limit was reached', started: null, updated: null }
+  await clock.advance(SWEEP_LOOK_MS)
+  ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'the last sweep failed: a usage limit was reached'])
+  await ui.unmount()
+
+  fake.radarView.sweep = { running: false, state: 'behind', reason: 'mail: 12 more to read', started: null, updated: null }
+  ui = await radarView($)
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-2)).toEqual(['[sweep]', 'the last sweep left sources to read: mail: 12 more to read'])
+  await ui.unmount()
+
+  fake.radarView.sources = [aSource('mail', 'Mail', { off: true })]
+  ui = await radarView($)
+  expect(await viewButtons(ui)).not.toContain(SWEEP)
+  await ui.unmount()
+})
+
+test('a read that fails while a sweep is followed keeps what the tab showed, says why, and the tab reads on', async ($, on) => {
+  // Covers: B386, B387
+  const fake = aSetUpRadar()
+  const { clock } = await start($, on, fake)
+  const ui = await radarView($)
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+
+  fake.radarViewFails = 'gh timed out'
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, FILLS))?.slice(0, 2)).toEqual(['How the radar fills', 'm2b could not read the radar now: gh timed out'])
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+
+  fake.radarViewFails = null
+  fake.radarView.sweep = { running: false, state: 'done', reason: null, started: null, updated: null }
+  await clock.advance(SWEEP_LOOK_MS)
+  expect((await linesAt(ui, FILLS))?.[1]).not.toContain('could not read')
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  await ui.unmount()
+})
+
+test('a read begun before the sweep was started does not take sweeping away when it lands after the start', async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.delayMs = args => (args[0] === 'radar' && args[1] === '--json' ? 10_000 : 0)
+  const { clock } = await start($, on, fake, {}, keptFiles(aSetUpRadar().radarView))
+  const { ui, opened } = await radarViewWhileReading($)
+  await clock.advance(1)
+
+  await ui.press({ key: SWEEP })
+  await clock.advance(UNDO_MS + 1)
+  await clock.advance(5_000)
+  await opened
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['sweeping…'])
+  await ui.unmount()
+})
+
+test("a kept answer that saw a sweep running says no sweeping on its own: it may have ended long since", async ($, on) => {
+  // Covers: B387
+  const fake = aSetUpRadar()
+  fake.radarViewFails = 'the store is not downloaded'
+  const kept = { ...aSetUpRadar().radarView, sweep: { running: true, state: 'running', reason: null, started: null, updated: null } }
+  const { clock } = await start($, on, fake, {}, keptFiles(kept))
+  const ui = await radarView($)
+
+  expect((await linesAt(ui, SOURCES_PART))?.slice(-1)).toEqual(['[sweep]'])
+  const reads = fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length
+  await clock.advance(SWEEP_LOOK_MS * 2)
+  expect(fake.calls.filter(call => call[0] === 'radar' && call[1] === '--json').length).toBe(reads)
   await ui.unmount()
 })

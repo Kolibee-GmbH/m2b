@@ -350,6 +350,7 @@ export class FakeM2b {
     pending?: Record<string, unknown>[]
     sources?: Record<string, unknown>[]
     day?: Record<string, unknown>
+    sweep?: Record<string, unknown>
   } = {
     topics: [],
     not_read: [],
@@ -366,6 +367,10 @@ export class FakeM2b {
   readonly radarPendings: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar pending keep` and `drop` fail with this as their message, and nothing changes. */
   radarPendingFails: string | null = null
+  /** What `m2b radar sweep --detach` was handed: its arguments and the variables, one entry per call. */
+  readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
+  radarSweepFails: string | null = null
   /**
    * How `m2b settings` and `m2b settings set` end, by the words after `settings` and the variables
    * the call was handed. Unset, the
@@ -531,6 +536,15 @@ export class FakeM2b {
       }
       this.radarView.pending = (this.radarView.pending ?? []).filter(item => item['id'] !== args[3])
       return ok(args[2] === 'keep' ? 'kept promise-9a8b7c6d5e4f\n' : `dropped ${args[3]}\n`)
+    }
+    if (args[0] === 'radar' && args[1] === 'sweep' && args[2] === '--detach') {
+      this.radarSweeps.push({ args: [...args], env })
+      if (this.radarSweepFails !== null) {
+        return fail(this.radarSweepFails)
+      }
+      // As the core's chain does: it holds the lock and says so in its progress file from its start.
+      this.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:30:05+00:00' }
+      return ok(`a sweep started in the background (process 4242); ${this.home}/.local/state/m2b/radar-sweep.json shows how it goes\n`)
     }
     if (args[0] === 'radar' && args[1] === 'from-session') {
       this.radarCalls.push({ stdin: stdin ?? '', env })

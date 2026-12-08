@@ -631,10 +631,15 @@ as long as the tab is shown, and never in the session's state, which other plugi
 ### What you promised, what waits on you
 
 The tab `Radar` shows the radar, read with `m2b radar --json --day` the moment you turn the
-pane to it. First comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due
+pane to it. Until that read comes, which waits on `gh`, the task list and the calendar, it shows
+the answer m2b kept from the last one, led by `as of 09:12 · reading the radar…`; where the read
+fails, those lines stay and say why. First comes `Today`: the day's events (`all day`, `09:00-10:00`), your tasks due
 (`overdue`, `due today`) and the follow-ups due (`follow up`), each label in a column of its own;
 where the task list or the calendar could not be read, it says so. Then `Sources`, how far each
-source was read, then what waits for your yes, then three parts: `You promised`, `Waits on you`
+source was read, with `sweep` below: after five seconds of `[ undo ] starting a sweep` it starts
+`m2b radar sweep --detach`, and while a sweep runs the part says `sweeping…` and the tab reads the
+radar again every 20 seconds, so the times move; a sweep that failed or left sources to read says
+why below. Then what waits for your yes, then three parts: `You promised`, `Waits on you`
 and `You wait on`. A part with nothing in it is left out, and under `Not read` come the built-in
 sources that were not read and why. A pull request nobody touched for 30 days is no row of its
 own: one line below the others says how many there are. Each row is its title

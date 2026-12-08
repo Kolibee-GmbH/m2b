@@ -56,6 +56,8 @@ ERRORS_FILE = "radar-sweep.err"
 PROGRESS_FILE = "radar-sweep.json"
 EVENTS_FOLDER = "radar-sweep-events"
 STOPPED_VARIABLE = "M2B_RADAR_SWEEP_STOPPED"
+# How a chain that was killed before it said how it ended reads: its file still says running.
+STOPPED_UNSAID = "the sweep stopped without saying how it ended"
 MAX_RUNS = 6
 CHAIN_SECONDS = 15 * 60
 MIN_RUN_SECONDS = 120
@@ -144,6 +146,31 @@ def is_due(machine: MachinePaths, now: datetime.datetime) -> bool:
     if last.utcoffset() is None:
         return True
     return now - last > DAILY_AFTER
+
+
+def sweep_state(machine: MachinePaths) -> dict[str, object]:
+    """How the sweep on this machine stands, for every surface that shows it: whether a chain runs now,
+    and how the last one ended and when, as its progress file says. ``running`` rests on the lock, not
+    on the file, which a chain killed before its end leaves at ``running``: that one reads as ``failed``
+    with ``STOPPED_UNSAID``. The lock is probed only where the file says ``running``, so a read beside
+    a chain that is just starting does not take the lock from it. None everywhere where no chain ever
+    ran or its file cannot be read."""
+    state: dict[str, object] = {"running": False, "state": None, "reason": None, "started": None, "updated": None}
+    try:
+        found = json.loads(progress_file(machine).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return state
+    if not isinstance(found, dict) or not isinstance(found.get("state"), str):
+        return state
+    for key in ("state", "reason", "started", "updated"):
+        value = found.get(key)
+        state[key] = value if isinstance(value, str) else None
+    if state["state"] == RUNNING:
+        if _lock_is_held(machine):
+            state["running"] = True
+        else:
+            state["state"], state["reason"] = FAILED, STOPPED_UNSAID
+    return state
 
 
 def _lock_is_held(machine: MachinePaths) -> bool:

@@ -220,6 +220,15 @@ import {
   MACHINE_PRESS_KEYS,
   SWEEP_DAILY_KEY,
   noteSweepRefusal,
+  beginRead,
+  failedOver,
+  isRadarOpen,
+  isSweeping,
+  noteSweepStarted,
+  noteSweepStartRefusal,
+  readKeptRadar,
+  SWEEP_KEY,
+  TAB_PRESS_KEYS,
 } from './radar-tab'
 import type { PendingRow, RadarActions, RadarRow, SourcesAsked } from './radar-tab'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
@@ -838,7 +847,7 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
   forgetTasksUnless(view)
   if (view?.kind !== 'radar') {
     // As the settings take back a press on a value: away from the tab, nobody could take it back.
-    for (const key of MACHINE_PRESS_KEYS) {
+    for (const key of TAB_PRESS_KEYS) {
       await takeBack($, key)
     }
   }
@@ -986,23 +995,65 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
 }
 
 /**
- * Turns the pane to the tab `Radar` and reads the radar as the store holds it now. As a task's
- * title, who and what are kept by the module that draws them, for this opening alone.
+ * Turns the pane to the tab `Radar` and reads the radar as the store holds it now. The first lines
+ * are the answer the core kept last, with when it was read, and the fresh read replaces them: it
+ * waits on `gh`, the task list and the calendar. As a task's title, who and what are kept by the
+ * module that draws them, for this opening alone.
  */
 async function showRadar($: EngineInterface, focusKey: string | null): Promise<void> {
   const opening = await newPressToken($)
   beginRadar(opening)
+  const kept = await readKeptRadar($)
+  if (kept !== null) {
+    fillRadar(opening, kept)
+  }
   await asDialog($, { kind: 'radar', press: opening, drawn: 0 })
   const focusMoved = focusInPane($, focusKey)
   await readRadarFor($, opening)
   await focusMoved
 }
 
-/** Reads the radar for the opening `opening` names and draws the tab again; an answer for a tab that was left is dropped. */
+/**
+ * Reads the radar for the opening `opening` names and draws the tab again; an answer for a tab that
+ * was left is dropped. A read that fails leaves the kept answer drawn, with why. While a sweep runs,
+ * the tab reads again until it ends, so the sources' times move as it reads them.
+ */
 async function readRadarFor($: EngineInterface, opening: string): Promise<void> {
-  if (fillRadar(opening, await readRadar($))) {
+  const read = beginRead()
+  const fresh = await readRadar($)
+  const shown = heldRadar(opening)
+  const look = fresh.state === 'failed' ? failedOver(shown, fresh.error) : fresh
+  if (fillRadar(opening, look, read)) {
     await drawRadar($, opening)
+    // A read that failed says nothing of the sweep and keeps what was drawn: one that was being followed still is.
+    if (look.state === 'read' && isSweeping(look)) {
+      followSweep($, opening)
+    }
   }
+}
+
+// How long the tab waits between two reads while a sweep runs: a run of it takes about a minute.
+const SWEEP_LOOK_MS = 20_000
+// The opening whose next read during a sweep is set: one at a time, and none once the tab turned away.
+let sweepFollowedFor: string | null = null
+
+/** Reads the radar once more after `SWEEP_LOOK_MS` for the opening `opening` names, while the tab stays turned to it. */
+function followSweep($: EngineInterface, opening: string): void {
+  if (sweepFollowedFor === opening) {
+    return
+  }
+  sweepFollowedFor = opening
+  $.clock.after(
+    SWEEP_LOOK_MS,
+    inBackground($, async () => {
+      if (sweepFollowedFor === opening) {
+        sweepFollowedFor = null
+      }
+      if (isRadarOpen(opening)) {
+        await readRadarFor($, opening)
+      }
+    }),
+  )
 }
 
 async function drawRadar($: EngineInterface, opening: string): Promise<void> {
@@ -1072,6 +1123,14 @@ function radarActions($: EngineInterface, opening: string): RadarActions {
       await undo($, SWEEP_DAILY_KEY)
       await drawRadar($, opening)
     },
+    sweep: async () => {
+      noteSweepStartRefusal(opening, null)
+      await press($, SWEEP_KEY, 'sweep', radarSweepOf($, opening), undoKey(SWEEP_KEY))
+    },
+    undoSweep: async () => {
+      await undo($, SWEEP_KEY)
+      await drawRadar($, opening)
+    },
     setUpSources: async () => {
       let asked: SourcesAsked
       try {
@@ -1130,6 +1189,32 @@ function radarSweepDailyOf($: EngineInterface, opening: string): PressWrite {
       return false
     }
     await readRadarFor($, opening)
+    return true
+  }
+}
+
+/**
+ * The write of a press on `sweep`: `m2b radar sweep --detach`, which starts the sweep in the
+ * background and returns at once, or says one runs already. Started, the part says `sweeping` and the
+ * tab reads again after a while, and so on until the sweep ends; refused, it says why.
+ */
+function radarSweepOf($: EngineInterface, opening: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      const done = await runM2b($, ['radar', 'sweep', '--detach'], WRITE_TIMEOUT_MS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteSweepStartRefusal(opening, refused)
+      await drawRadar($, opening)
+      return false
+    }
+    noteSweepStarted(opening)
+    await drawRadar($, opening)
+    followSweep($, opening)
     return true
   }
 }
@@ -2870,7 +2955,7 @@ export const register: Register = on => {
     forgetTopicUnless(null)
     forgetSettingsUnless(null)
     forgetTasksUnless(null)
-    for (const key of MACHINE_PRESS_KEYS) {
+    for (const key of TAB_PRESS_KEYS) {
       await takeBack($, key)
     }
     forgetRadarUnless(null)

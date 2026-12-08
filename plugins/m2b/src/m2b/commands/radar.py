@@ -37,7 +37,7 @@ from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteF
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
-from m2b.radar import entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
+from m2b.radar import cockpit, entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import (
     BUILT_IN,
@@ -142,32 +142,34 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     held = _pending_or_named(store)
     now = datetime.datetime.now(datetime.timezone.utc)
     if arguments.json:
-        print_json(
-            {
-                "topics": [
-                    {
-                        "topic": topic.topic,
-                        **{
-                            kind: [
-                                {**entry_json(one.entry), "not_checked": list(one.not_checked)}
-                                for one in topic.lists[kind]
-                            ]
-                            for kind, _ in LIST_TITLES
-                        },
-                        "sessions": [_session_json(session, now) for session in topic.sessions],
-                        "pull_requests": {
-                            "review_requested": [_pull_json(pull, today) for pull in topic.review_requested],
-                            "authored": [_pull_json(pull, today) for pull in topic.authored],
-                        },
-                    }
-                    for topic in shown.topics
-                ],
-                "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
-                "pending": [item.as_json() for item in held],
-                "sources": [_source_state_json(source, cursors.get(source.slug)) for source in listed or []],
-                **({"day": _day_json(config, context, today, radar.entries())} if arguments.day else {}),
-            }
-        )
+        answer = {
+            "topics": [
+                {
+                    "topic": topic.topic,
+                    **{
+                        kind: [
+                            {**entry_json(one.entry), "not_checked": list(one.not_checked)} for one in topic.lists[kind]
+                        ]
+                        for kind, _ in LIST_TITLES
+                    },
+                    "sessions": [_session_json(session, now) for session in topic.sessions],
+                    "pull_requests": {
+                        "review_requested": [_pull_json(pull, today) for pull in topic.review_requested],
+                        "authored": [_pull_json(pull, today) for pull in topic.authored],
+                    },
+                }
+                for topic in shown.topics
+            ],
+            "not_read": [{"source": item.source, "reason": item.reason} for item in shown.not_read],
+            "pending": [item.as_json() for item in held],
+            "sources": [_source_state_json(source, cursors.get(source.slug)) for source in listed or []],
+            **({"day": _day_json(config, context, today, radar.entries())} if arguments.day else {}),
+        }
+        # Last, after the day's task list and calendar: as close to the moment the answer is read as it can be.
+        answer["sweep"] = sweep_chain.sweep_state(context.machine)
+        print_json(answer)
+        if arguments.day and not arguments.topic:
+            cockpit.keep(context.machine, answer, datetime.datetime.now(datetime.timezone.utc))
         return 0
     if not shown.topics:
         print("Nothing open on the radar.")

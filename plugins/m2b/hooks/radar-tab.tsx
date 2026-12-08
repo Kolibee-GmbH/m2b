@@ -1,9 +1,10 @@
-import type { ElementTable, EngineInterface, ResolveInput } from 'claude-code'
+import type { ElementTable, EngineInterface, RenderChildren, ResolveInput } from 'claude-code'
 
 import type { BandPress, PaneView, RadarPending } from '../types'
 import { button, part, pressLine, said, styleOf, under } from './look'
-import type { ButtonSpec, Tone } from './look'
-import { runM2b } from './m2b'
+import type { ButtonSpec, PartSpec, Tone } from './look'
+import { m2bHome, runM2b } from './m2b'
+import { dayInWords, ownersOffsetAt } from './moment'
 import { plainLine } from './plain-text'
 import { undoKey } from './rows'
 import { pressTurnsSessionSwitchOn } from './settings'
@@ -85,6 +86,12 @@ export type DayLine = { kind: 'item'; key: string; label: string; tone: Tone; te
 /** The day as `m2b radar --json --day` gives it: its lines, none where nothing is due and nothing failed. */
 export type DayLook = { lines: DayLine[] }
 
+/**
+ * How the sweep on this machine stands, as the core says it: whether one runs now, and how the last
+ * one ended (`done`, `behind` with sources left to read, `failed`) and why.
+ */
+export type SweepLook = { isRunning: boolean; ended: string | null; reason: string | null }
+
 export type RadarLook =
   | { state: 'reading' }
   | {
@@ -94,6 +101,12 @@ export type RadarLook =
       sources: SourceRow[]
       // Null where the answer holds no day: a core from before the Cockpit.
       day: DayLook | null
+      // Null where the answer says nothing of a sweep: a core from before the Cockpit.
+      sweep: SweepLook | null
+      // When the answer drawn was read, in words, where it is the one the core kept last; null for a fresh read.
+      asOf: string | null
+      // Why the fresh read failed while the kept answer stands; null while it reads, and for a fresh read.
+      readFailed: string | null
       notRead: string[]
       isAddOn: boolean
       hasSources: boolean
@@ -130,6 +143,18 @@ export function noteRadarTool(offered: boolean): void {
 let turnOnRefusal: string | null = null
 let sweepRefusal: string | null = null
 let lastSourcesAsk: SourcesAsked | null = null
+// What the core refused on the last press on `sweep`; and, where a sweep was started from this
+// opening, the number of the last read begun before it, until a read begun after it says how it stands.
+let sweepStartRefusal: string | null = null
+let sweepStartedAfterRead: number | null = null
+// How many reads of the radar this module was told of: a read that began before a start says nothing of it.
+let readsBegun = 0
+
+/** The number of a read of the radar about to begin, for `fillRadar` to tell reads begun before a start from those after it. */
+export function beginRead(): number {
+  readsBegun += 1
+  return readsBegun
+}
 
 export function beginRadar(press: string): void {
   held = { press, look: { state: 'reading' } }
@@ -139,15 +164,30 @@ export function beginRadar(press: string): void {
   turnOnRefusal = null
   sweepRefusal = null
   lastSourcesAsk = null
+  sweepStartRefusal = null
+  sweepStartedAfterRead = null
 }
 
-/** Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned away. */
-export function fillRadar(press: string, look: RadarLook): boolean {
+/**
+ * Puts m2b's answer in place for the press that asked; false, and nothing kept, once the pane turned
+ * away. A fresh read begun after a sweep was started says how it stands, so the start noted is no
+ * longer needed; one begun before it does not know of it. `read` is the number `beginRead` gave.
+ */
+export function fillRadar(press: string, look: RadarLook, read?: number): boolean {
   if (held === null || held.press !== press) {
     return false
   }
+  const isAfterStart = sweepStartedAfterRead !== null && read !== undefined && read > sweepStartedAfterRead
+  if (look.state === 'read' && look.asOf === null && look.readFailed === null && isAfterStart) {
+    sweepStartedAfterRead = null
+  }
   held = { press, look }
   return true
+}
+
+/** Whether the tab is still turned to the opening `press` names, so a read for it is still wanted. */
+export function isRadarOpen(press: string): boolean {
+  return held !== null && held.press === press
 }
 
 export function heldRadar(press: string): RadarLook {
@@ -163,7 +203,9 @@ export function holdsRadar(): boolean {
     doing.size > 0 ||
     turnOnRefusal !== null ||
     sweepRefusal !== null ||
-    lastSourcesAsk !== null
+    lastSourcesAsk !== null ||
+    sweepStartRefusal !== null ||
+    sweepStartedAfterRead !== null
   )
 }
 
@@ -176,6 +218,8 @@ export function forgetRadarUnless(view: PaneView | null): void {
     turnOnRefusal = null
     sweepRefusal = null
     lastSourcesAsk = null
+    sweepStartRefusal = null
+    sweepStartedAfterRead = null
   }
 }
 
@@ -191,6 +235,28 @@ export function noteSweepRefusal(opening: string, reason: string | null): void {
   if (held !== null && held.press === opening) {
     sweepRefusal = reason
   }
+}
+
+/** Notes what `m2b radar sweep --detach` refused on a press on `sweep`, or clears it, for the opening `opening` names alone. */
+export function noteSweepStartRefusal(opening: string, reason: string | null): void {
+  if (held !== null && held.press === opening) {
+    sweepStartRefusal = reason
+  }
+}
+
+/** Notes that a press on `sweep` started one, so the part says `sweeping` until a fresh read says how it stands. */
+export function noteSweepStarted(opening: string): void {
+  if (held !== null && held.press === opening) {
+    sweepStartedAfterRead = readsBegun
+  }
+}
+
+/**
+ * Whether the part says `sweeping`: a fresh read says one runs, or one was just started from this
+ * opening. The kept answer's word on it is no news: a sweep it saw may have ended long since.
+ */
+export function isSweeping(look: Extract<RadarLook, { state: 'read' }>): boolean {
+  return (look.asOf === null && look.sweep?.isRunning === true) || sweepStartedAfterRead !== null
 }
 
 /** Notes what became of a press on `set up sources`, said below its line, for the opening `opening` names alone. */
@@ -297,6 +363,59 @@ export async function readRadar($: EngineInterface): Promise<RadarLook> {
     return { state: 'failed', error: outcome.error }
   }
   return outcome.isCut ? { state: 'failed', error: 'the radar was too long to read' } : parseRadar(outcome.stdout, isAddOn, isSweepDaily)
+}
+
+// Where the core keeps its last answer of `m2b radar --json --day`, in the machine's state folder.
+const KEPT_FILE = '.local/state/m2b/radar-day.json'
+
+/**
+ * The answer the core kept last, as the tab draws it while its own read runs, with when it was read;
+ * null where there is none, or none of the shape the tab draws. The core writes the file for the
+ * owner alone and the mod only reads it: who and what stay on this machine and in this module.
+ */
+export async function readKeptRadar($: EngineInterface): Promise<RadarLook | null> {
+  const home = await m2bHome($)
+  if (home === undefined) {
+    return null
+  }
+  let kept: unknown
+  try {
+    kept = JSON.parse(await $.fs.read(`${home}/${KEPT_FILE}`))
+  } catch {
+    return null
+  }
+  const written = isFields(kept) ? text(kept['written']) : null
+  const writtenMs = written === null ? Number.NaN : Date.parse(written)
+  if (!isFields(kept) || !isFields(kept['answer']) || Number.isNaN(writtenMs)) {
+    return null
+  }
+  const [isAddOn, isSweepDaily, nowMs] = await Promise.all([isRadarAddOn($), isRadarSweepDaily($), $.clock.now()])
+  const look = parseRadar(JSON.stringify(kept['answer']), isAddOn, isSweepDaily)
+  return look.state === 'read' ? { ...look, asOf: clockWords(writtenMs, nowMs) } : null
+}
+
+/**
+ * What the tab shows when a read failed: what it drew stays, with why, so the owner keeps what he saw
+ * (the kept answer with its time, or the last fresh read, as while a sweep is followed); with
+ * nothing drawn yet, that the radar could not be read.
+ */
+export function failedOver(shown: RadarLook, error: string): RadarLook {
+  return shown.state === 'read' ? { ...shown, readFailed: error } : { state: 'failed', error }
+}
+
+/** A moment as the owner's clock says it: `09:12` on today's date, `13 Mar 09:12` before. */
+function clockWords(ms: number, nowMs: number): string {
+  const [at, now] = [ms, nowMs].map(moment => new Date(moment + ownersOffsetAt(moment) * 60_000).toISOString())
+  const [day, time] = [at?.slice(0, 10) ?? '', at?.slice(11, 16) ?? '']
+  return day === now?.slice(0, 10) ? time : `${dayInWords(day, nowMs)} ${time}`
+}
+
+/** How the sweep stands in the answer, or null where it has another shape. */
+function sweepOf(value: unknown): SweepLook | null {
+  if (!isFields(value) || typeof value['running'] !== 'boolean') {
+    return null
+  }
+  return { isRunning: value['running'], ended: text(value['state']), reason: text(value['reason']) }
 }
 
 // How the core names, among the sources not read, a list of sources that names none.
@@ -559,6 +678,10 @@ export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false)
   if (parsed['day'] !== undefined && day === null) {
     return { state: 'failed', error: OTHER_SHAPE }
   }
+  const sweep = parsed['sweep'] === undefined ? null : sweepOf(parsed['sweep'])
+  if (parsed['sweep'] !== undefined && sweep === null) {
+    return { state: 'failed', error: OTHER_SHAPE }
+  }
   const listed = new Set((sources as SourceRow[]).map(source => source.slug).filter(slug => !BUILT_IN_NOT_READ.includes(slug)))
   const notSetUp = (item: Fields) => text(item['source']) === SOURCES && text(item['reason']) === NOT_SET_UP
   const hasSources = !parsed['not_read'].some(item => isFields(item) && notSetUp(item))
@@ -575,6 +698,9 @@ export function parseRadar(answer: string, isAddOn = true, isSweepDaily = false)
     pending: pendingItems as PendingRow[],
     sources: sources as SourceRow[],
     day,
+    sweep,
+    asOf: null,
+    readFailed: null,
     notRead,
     isAddOn,
     hasSources,
@@ -607,6 +733,9 @@ export type RadarActions = {
   /** `daily`: sets `radar.sweep` to `daily` after the undo window. */
   sweepDaily: () => Promise<void>
   undoSweepDaily: () => Promise<void>
+  /** `sweep`: starts a sweep in the background after the undo window. */
+  sweep: () => Promise<void>
+  undoSweep: () => Promise<void>
 }
 
 /** The key of `on` in the tab, and of the press it makes. */
@@ -616,6 +745,10 @@ const SET_UP_SOURCES_KEY = 'radar:sources'
 export const SWEEP_DAILY_KEY = 'radar:sweep-daily'
 /** The presses of the tab that write the machine config: one change of that file at a time, with the settings' own. */
 export const MACHINE_PRESS_KEYS: readonly string[] = [TURN_ON_KEY, SWEEP_DAILY_KEY]
+/** The key of `sweep` in the part `Sources`, and of the press it makes. */
+export const SWEEP_KEY = 'radar:sweep'
+/** The presses of the tab taken back when the pane turns away from it: nobody could take them back then. */
+export const TAB_PRESS_KEYS: readonly string[] = [...MACHINE_PRESS_KEYS, SWEEP_KEY]
 const FILLS_TITLE = 'How the radar fills'
 const ADD_LINE = 'Sessions add what you promise and what waits on you, each entry at once, without asking you.'
 const SOURCES_LINE = 'A sweep reads the mail, chats and other places radar/sources.md names; it names none yet.'
@@ -685,8 +818,7 @@ function fillsPart(
   look: Extract<RadarLook, { state: 'read' }>,
   presses: Record<string, BandPress>,
   actions: RadarActions,
-  columns: number,
-) {
+): { spec: Omit<PartSpec, 'columns'>; body: RenderChildren[] } | null {
   const ui = $.ui.resolve(e)
   const isOnForLaterSessions = look.isAddOn && toolOffered === false
   // Only a source a sweep reads makes a daily sweep worth setting: an older core's answer names none,
@@ -696,7 +828,7 @@ function fillsPart(
   if (look.isAddOn && look.hasSources && !isOnForLaterSessions && (look.isSweepDaily || !hasSweepStep)) {
     return null
   }
-  const body = []
+  const body: RenderChildren[] = []
   if (isOnForLaterSessions) {
     body.push(said(ui, NOT_HERE))
   } else if (look.isAddOn) {
@@ -742,7 +874,7 @@ function fillsPart(
       body.push(said(ui, `not set: ${plainLine(sweepRefusal)}`, 'trouble'))
     }
   }
-  return part(ui, { key: 'radar:fills', title: FILLS_TITLE, waits: false, columns }, body)
+  return { spec: { key: 'radar:fills', title: FILLS_TITLE, waits: false }, body }
 }
 
 /** The key of the field `outcome` of the open row: one row's field is open at a time. */
@@ -953,6 +1085,52 @@ function sourceRow(ui: Pick<ElementTable, 'Box' | 'Text'>, row: SourceRow) {
   )
 }
 
+/**
+ * Below the sources: `sweep`, which starts one in the background after the undo window, where a sweep
+ * reads at least one; `sweeping…` while one runs; what the core refused on the last press, and how the
+ * last sweep ended where it failed or left sources to read.
+ */
+function sweepLines(
+  ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>,
+  look: Extract<RadarLook, { state: 'read' }>,
+  presses: Record<string, BandPress>,
+  actions: RadarActions,
+) {
+  if (isSweeping(look)) {
+    return [said(ui, 'sweeping…', 'quiet')]
+  }
+  if (!look.sources.some(source => source.isSwept)) {
+    return []
+  }
+  const pressed = presses[SWEEP_KEY]
+  const lines =
+    pressed?.phase === 'writing'
+      ? [said(ui, 'starting a sweep…', 'quiet')]
+      : pressed?.phase === 'waiting'
+        ? [pressLine(ui, [{ key: undoKey(SWEEP_KEY), label: 'undo', kind: 'default', onPress: () => void actions.undoSweep() }], 'starting a sweep')]
+        : [pressLine(ui, [{ key: SWEEP_KEY, label: 'sweep', kind: 'default', onPress: () => void actions.sweep() }])]
+  if (sweepStartRefusal !== null) {
+    lines.push(said(ui, `not started: ${plainLine(sweepStartRefusal)}`, 'trouble'))
+  } else if (look.sweep?.ended === 'failed') {
+    lines.push(said(ui, `the last sweep failed: ${plainLine(look.sweep.reason ?? 'no reason given')}`, 'trouble'))
+  } else if (look.sweep?.ended === 'behind') {
+    lines.push(said(ui, `the last sweep left sources to read: ${plainLine(look.sweep.reason ?? 'no reason given')}`, 'quiet'))
+  }
+  return lines
+}
+
+/**
+ * The line above the first part: while the tab shows the answer the core kept, when it was read and
+ * that the fresh read runs; where the last read failed, why, after that time where there is one.
+ */
+function asOfLine(ui: Pick<ElementTable, 'Box' | 'Text'>, look: Extract<RadarLook, { state: 'read' }>) {
+  const since = look.asOf === null ? '' : `as of ${look.asOf} · `
+  if (look.readFailed !== null) {
+    return said(ui, `${since}m2b could not read the radar now: ${plainLine(look.readFailed)}`, 'trouble')
+  }
+  return look.asOf === null ? null : said(ui, `${since}reading the radar…`, 'quiet')
+}
+
 /** The tab's view: one part for each list that holds something, then the sources of the list, then the sources not read. */
 export function radarPane(
   $: EngineInterface,
@@ -968,41 +1146,48 @@ export function radarPane(
       look.state === 'reading' ? said(ui, READING, 'quiet') : said(ui, `m2b could not read the radar: ${plainLine(look.error)}`, 'trouble')
     return part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [line])
   }
-  const fills = fillsPart($, e, look, presses, actions, columns)
-  const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
-  const parts =
-    shown.length === 0
-      ? [part(ui, { key: 'radar', title: OPEN, waits: false, columns }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
-      : shown.map(({ list, title }) =>
-          part(
-            ui,
-            { key: `radar:${list}`, title, waits: false, columns },
-            listBody($, e, look.lists[list], presses, actions, columns),
-          ),
-        )
+  const lead = asOfLine(ui, look)
+  // The line that says when the kept answer was read leads the first part drawn, whichever it is.
+  let isLeadPlaced = false
+  const framed = (spec: Omit<PartSpec, 'columns'>, body: readonly RenderChildren[]) => {
+    const withLead = lead === null || isLeadPlaced ? body : [lead, ...body]
+    isLeadPlaced = true
+    return part(ui, { ...spec, columns }, withLead)
+  }
+  const fills = fillsPart($, e, look, presses, actions)
+  const fillsFramed = fills === null ? [] : [framed(fills.spec, fills.body)]
+  const todayPart =
+    look.day === null || look.day.lines.length === 0
+      ? []
+      : [framed({ key: 'radar:today', title: TODAY_TITLE, waits: false }, look.day.lines.map(line => dayLine(ui, line)))]
+  const sourcesPart =
+    look.sources.length === 0
+      ? []
+      : [
+          framed({ key: 'radar:source-state', title: SOURCES_TITLE, waits: false }, [
+            ...look.sources.map(row => sourceRow(ui, row)),
+            ...sweepLines(ui, look, presses, actions),
+          ]),
+        ]
   const pendingPart =
     look.pending.length === 0
       ? []
       : [
-          part(
-            ui,
-            { key: 'radar:pending', title: PENDING_TITLE, waits: false, columns },
+          framed(
+            { key: 'radar:pending', title: PENDING_TITLE, waits: false },
             look.pending.map(row => pendingRow($, e, row, presses[radarPressKey(pendingKey(row.id))], actions)),
           ),
         ]
-  const sourcesPart =
-    look.sources.length === 0
+  const shown = LISTS.filter(({ list }) => look.lists[list].length > 0)
+  const parts =
+    shown.length === 0
+      ? [framed({ key: 'radar', title: OPEN, waits: false }, [said(ui, NOTHING_OPEN, 'quiet'), ...(look.isAddOn ? [said(ui, EXAMPLE, 'quiet')] : [])])]
+      : shown.map(({ list, title }) => framed({ key: `radar:${list}`, title, waits: false }, listBody($, e, look.lists[list], presses, actions, columns)))
+  const notRead =
+    look.notRead.length === 0
       ? []
-      : [part(ui, { key: 'radar:source-state', title: SOURCES_TITLE, waits: false, columns }, look.sources.map(row => sourceRow(ui, row)))]
-  const todayPart =
-    look.day === null || look.day.lines.length === 0
-      ? []
-      : [part(ui, { key: 'radar:today', title: TODAY_TITLE, waits: false, columns }, look.day.lines.map(line => dayLine(ui, line)))]
-  // The day first, then where each source stands and what waits for a yes, then the three lists.
-  const above = [...(fills === null ? [] : [fills]), ...todayPart, ...sourcesPart, ...pendingPart, ...parts]
-  if (look.notRead.length === 0) {
-    return above
-  }
-  const notRead = part(ui, { key: 'radar:not-read', title: NOT_READ, waits: false, columns }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))
-  return [...above, notRead]
+      : [framed({ key: 'radar:not-read', title: NOT_READ, waits: false }, look.notRead.map(line => said(ui, plainLine(line), 'quiet')))]
+  // How the radar fills, the day, then where each source stands and what waits for a yes, then the
+  // three lists and the sources not read. Built in that order, so the lead lands in the first.
+  return [...fillsFramed, ...todayPart, ...sourcesPart, ...pendingPart, ...parts, ...notRead]
 }
