@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
 
 from m2b.notes.characters import without_hidden
 from m2b.radar import brief, view
-from m2b.radar.entries import Radar, RadarError
+from m2b.radar.entries import Radar, RadarError, is_entry_id
 from m2b.radar.pending import Item, Pending, PendingError
 from m2b.radar.sources import Cursor, Source, Sources, SourcesError
 from m2b.store.base import Store, StoreError
@@ -62,15 +64,63 @@ PENDING_NOT_READ = "What a sweep could not file could not be read; m2b radar pen
 MORE = "+{count} more · m2b radar"
 
 
+def is_cockpit_folder(cockpit_folder: Path | None, folder: Path) -> bool:
+    """Whether ``folder`` is the Cockpit folder itself, both as a path writes them (``//`` and ``/./``
+    folded, no slash at the end): a folder below it is another project, and a link to it another
+    folder, as the band reads it too."""
+    return cockpit_folder is not None and folder == cockpit_folder
+
+
+@dataclass(frozen=True)
+class Read:
+    """What the part is made of, read from the store once. ``shown`` is None where the radar could not
+    be read, ``pending`` where the list of what a sweep could not file could not; ``unreadable`` names
+    the radar's files left out (not downloaded, broken, a conflict copy), ``unreadable_ids`` the
+    entries among them; ``sources_line`` stands in for the sources where none are listed or the list
+    could not be read."""
+
+    shown: list[view.Shown] | None
+    unreadable: int
+    unreadable_ids: frozenset[str]
+    sources: list[Source]
+    cursors: dict[str, Cursor]
+    sources_line: str
+    pending: list[Item] | None
+
+
+def read(store: Store, today: datetime.date) -> Read:
+    """The open entries as ``view.build`` gives them, the earliest day first, the sources and what waits."""
+    sources, cursors, sources_line = _sources(store)
+    radar = Radar(store)
+    try:
+        open_entries = radar.entries()
+        unreadable = [path for path, _ in radar.unreadable()]
+    except (RadarError, StoreError, OSError):
+        return Read(None, 0, frozenset(), sources, cursors, sources_line, _pending_items(store))
+    shown = [
+        one
+        for topic in view.build(open_entries, sources, cursors, today).topics
+        for kind in topic.lists.values()
+        for one in kind
+    ]
+    shown.sort(key=lambda one: (brief.day_of(one.entry), one.entry.at, one.entry.id))
+    names = (path.rsplit("/", 1)[-1].removesuffix(".md") for path in unreadable)
+    ids = frozenset(name for name in names if is_entry_id(name))
+    return Read(shown, len(unreadable), ids, sources, cursors, sources_line, _pending_items(store))
+
+
 def part(store: Store, today: datetime.date) -> str:
     """The part as the hook prints it; it only reads, so ``status`` can measure it."""
-    sources, cursors, sources_line = _sources(store)
-    return (
-        HEADER
-        + _entries(store, sources, cursors, today)
-        + (section(SOURCES_TITLE, _source_lines(sources, cursors), SOURCES_BYTES) if sources else f"{sources_line}\n")
-        + _pending(store)
+    return text(read(store, today))
+
+
+def text(radar: Read) -> str:
+    sources = (
+        section(SOURCES_TITLE, _source_lines(radar.sources, radar.cursors), SOURCES_BYTES)
+        if radar.sources
+        else f"{radar.sources_line}\n"
     )
+    return HEADER + _entries(radar) + sources + _pending(radar.pending)
 
 
 def section(title: str, lines: Sequence[str], budget: int) -> str:
@@ -83,27 +133,13 @@ def section(title: str, lines: Sequence[str], budget: int) -> str:
     return ""
 
 
-def _entries(store: Store, sources: list[Source], cursors: dict[str, Cursor], today: datetime.date) -> str:
-    radar = Radar(store)
-    try:
-        open_entries = radar.entries()
-        unreadable = len(radar.unreadable())
-    except (RadarError, StoreError, OSError):
+def _entries(radar: Read) -> str:
+    if radar.shown is None:
         return f"{NOT_READ}\n"
-    shown = [
-        one
-        for topic in view.build(open_entries, sources, cursors, today).topics
-        for kind in topic.lists.values()
-        for one in kind
-    ]
-    shown.sort(key=lambda one: (brief.day_of(one.entry), one.entry.at, one.entry.id))
-    lines = [_entry_line(one) for one in shown]
+    lines = [entry_line(one) for one in radar.shown]
     # Within the section's room, so the cap holds however many files could not be read.
-    said = (
-        UNREADABLE.format(count=unreadable, entries="entry" if unreadable == 1 else "entries") + "\n"
-        if unreadable
-        else ""
-    )
+    count = radar.unreadable
+    said = UNREADABLE.format(count=count, entries="entry" if count == 1 else "entries") + "\n" if count else ""
     listed = (
         section(ENTRIES_TITLE.format(count=len(lines)), lines, ENTRIES_BYTES - _size(said))
         if lines
@@ -112,12 +148,13 @@ def _entries(store: Store, sources: list[Source], cursors: dict[str, Cursor], to
     return listed + said
 
 
-def _entry_line(one: view.Shown) -> str:
+def entry_line(one: view.Shown) -> str:
+    """An open entry's line: id, kind, who, what, day, topic, and for an ask the sources not read past it."""
     entry = one.entry
-    topic = _at_most(entry.topic, MAX_TOPIC) if entry.topic else "no topic"
+    topic = cut(entry.topic, MAX_TOPIC) if entry.topic else "no topic"
     line = f"- {entry.id} {brief.said(entry, MAX_WHO, MAX_TEXT)} ({brief.day_text(entry)}) · {topic}"
     if one.not_checked:
-        named = [_at_most(slug, MAX_SOURCE) for slug in one.not_checked[:MAX_NOT_CHECKED]]
+        named = [cut(slug, MAX_SOURCE) for slug in one.not_checked[:MAX_NOT_CHECKED]]
         rest = len(one.not_checked) - len(named)
         line += f" · not checked whether you answered: {', '.join(named)}" + (f" and {rest} more" if rest else "")
     return line + "\n"
@@ -138,7 +175,7 @@ def _sources(store: Store) -> tuple[list[Source], dict[str, Cursor], str]:
 def _source_lines(sources: Sequence[Source], cursors: dict[str, Cursor]) -> list[str]:
     lines: list[str] = []
     for source in sources:
-        name = _at_most(source.slug, MAX_SOURCE)
+        name = cut(source.slug, MAX_SOURCE)
         if source.off:
             lines.append(f"- {name}: turned off\n")
             continue
@@ -151,25 +188,32 @@ def _source_lines(sources: Sequence[Source], cursors: dict[str, Cursor]) -> list
     return lines
 
 
-def _pending(store: Store) -> str:
+def _pending_items(store: Store) -> list[Item] | None:
     try:
-        items = Pending(store).items()
+        return Pending(store).items()
     except (PendingError, StoreError, OSError):
+        return None
+
+
+def _pending(items: list[Item] | None) -> str:
+    if items is None:
         return f"{PENDING_NOT_READ}\n"
-    return section(PENDING_TITLE, [_pending_line(item) for item in items], PENDING_BYTES) if items else ""
+    return section(PENDING_TITLE, [pending_line(item) for item in items], PENDING_BYTES) if items else ""
 
 
-def _pending_line(item: Item) -> str:
+def pending_line(item: Item) -> str:
+    """What a sweep could not file, as who and what alone, or the source of a message it kept nothing of."""
     if item.who is None or item.text is None:
-        return f"- a message in {_at_most(_clean(item.source), MAX_SOURCE)}\n"
-    return f"- {_at_most(_clean(item.who), MAX_WHO)}: {_at_most(_clean(item.text), MAX_PENDING_TEXT)}\n"
+        return f"- a message in {cut(_clean(item.source), MAX_SOURCE)}\n"
+    return f"- {cut(_clean(item.who), MAX_WHO)}: {cut(_clean(item.text), MAX_PENDING_TEXT)}\n"
 
 
 def _clean(text: str) -> str:
     return " ".join(without_hidden(text).split())
 
 
-def _at_most(text: str, limit: int) -> str:
+def cut(text: str, limit: int) -> str:
+    """``text`` on one line without the characters that draw nothing, cut at ``limit`` with ``…``."""
     return brief.at_most(_clean(text), limit)
 
 

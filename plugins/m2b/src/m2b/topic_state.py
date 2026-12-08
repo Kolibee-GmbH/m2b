@@ -68,7 +68,7 @@ def start_session(
     path = _path(machine, session_id)
     if path is None:
         return
-    _prune(path.parent, now)
+    prune(path.parent, now)
     before = _noted(path).topics if source == RESUME else ()
     _write(machine, path, Session(_merged(before, shown), distillate))
 
@@ -155,7 +155,8 @@ def _write(machine: MachinePaths, path: Path, noted: Session) -> None:
     write_text_atomically(path, json.dumps(written, ensure_ascii=False) + "\n", machine.temp_dir)
 
 
-def _prune(folder: Path, now: datetime.datetime) -> None:
+def prune(folder: Path, now: datetime.datetime) -> None:
+    """Removes the notes in ``folder`` older than ``KEEP_FOR``."""
     if not folder.is_dir():
         return
     oldest = (now - KEEP_FOR).timestamp()

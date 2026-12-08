@@ -8,7 +8,9 @@ larger than the cap by itself comes with no prompt; lint reports it as an action
 from captures that may hold someone else's text, so they come under the same framing as the
 distillate, and without the characters that draw nothing (B143). A project topic's repository line
 comes with the folder that repository lies in on this machine (B247), and a topic with its open
-entries of the radar (B337).
+entries of the radar (B337). In the Cockpit folder it adds what changed on the radar since the
+session was last given it, and the day as the tab read it last (``cockpit_session``); the topics then
+get what room that leaves.
 
 It never fails or slows a prompt: no model, no network, nothing printed on any error, since a
 line on every prompt would cost more than a missing topic. It does nothing inside a curation run
@@ -21,6 +23,7 @@ up to the topics and says what went wrong; ``m2b doctor`` starts it that way (B1
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import sys
@@ -34,7 +37,7 @@ from m2b.notes.characters import without_hidden
 from m2b.notes.layout import MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import TopicBlock, item_counts, split_topics
 from m2b.paths import MachinePaths, machine_paths
-from m2b.radar import brief
+from m2b.radar import brief, cockpit_session
 from m2b.store.base import Store
 from m2b.store.factory import open_store
 from m2b.topic_match import names_topic, names_topic_in_path, project_place
@@ -62,16 +65,28 @@ def main(
     try:
         hook_input = read_hook_input(sys.stdin if stdin is None else stdin)
         machine = machine_paths(environ)
-        due = due_topics(load_machine_config(machine), machine, environ, hook_input)
-        if not due:
+        config = load_machine_config(machine)
+        now = datetime.datetime.now().astimezone()
+        changed = _cockpit_changes(config, machine, environ, hook_input, now)
+        room = MAX_ADDED_BYTES - (len(changed[0].encode("utf-8")) if changed is not None else 0)
+        try:
+            due = due_topics(config, machine, environ, hook_input, room)
+        # No distillate yet, or one that cannot be read: the Cockpit's changes still come.
+        except Exception:
+            due = []
+        parts = [f"{TOPIC_HEADER}\n\n" + "\n".join(block.text for block in due).rstrip("\n") + "\n"] if due else []
+        if changed is not None:
+            parts.append(changed[0])
+        if not parts:
             return 0
-        added = f"{TOPIC_HEADER}\n\n" + "\n".join(block.text for block in due).rstrip("\n") + "\n"
-        answer = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": added}}
+        answer = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(parts)}}
         # ASCII with escapes, which any terminal encoding can carry and Claude Code decodes.
         print(json.dumps(answer), flush=True)
         # Noted only once written, so a topic that never reached the session can still come.
         given = [topic_state.Given(block.topic.name, *item_counts(block)) for block in due]
         topic_state.add_shown(machine, hook_input.session_id, given)
+        if changed is not None:
+            cockpit_session.note(machine, hook_input.session_id, changed[1], now)
     # Whatever went wrong, the prompt goes on without topic facts.
     except Exception:
         return 0
@@ -79,9 +94,13 @@ def main(
 
 
 def due_topics(
-    config: MachineConfig, machine: MachinePaths, environ: Mapping[str, str], hook_input: HookInput
+    config: MachineConfig,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    hook_input: HookInput,
+    room: int = MAX_ADDED_BYTES,
 ) -> list[TopicBlock]:
-    """The topics to add before this prompt: named, not shown in this session yet, within the cap."""
+    """The topics to add before this prompt: named, not shown in this session yet, within ``room`` bytes."""
     folder = project_folder(environ, hook_input)
     if config.distillate.covering(folder) is not None:
         return []
@@ -100,7 +119,22 @@ def due_topics(
         return []
     # Read only where a topic comes: most prompts name none.
     radar = brief.open_by_topic(store)
-    return _within_cap([(brief.with_radar(block, radar), block) for block in due])
+    return _within_cap([(brief.with_radar(block, radar), block) for block in due], room)
+
+
+def _cockpit_changes(
+    config: MachineConfig,
+    machine: MachinePaths,
+    environ: Mapping[str, str],
+    hook_input: HookInput,
+    now: datetime.datetime,
+) -> tuple[str, cockpit_session.Seen] | None:
+    """In the Cockpit folder, what changed on the radar since the session was last given it; whatever
+    goes wrong there, the topics still come."""
+    try:
+        return cockpit_session.before_prompt(config, machine, environ, hook_input, now)
+    except Exception:
+        return None
 
 
 def check(environ: Mapping[str, str]) -> int:
@@ -126,7 +160,7 @@ def _distillate(store: Store) -> str:
     return without_hidden(store.read_bytes(f"{MEMORY}/{MEMORY_INDEX}").decode("utf-8", errors="replace"))
 
 
-def _within_cap(blocks: list[tuple[TopicBlock, TopicBlock]]) -> list[TopicBlock]:
+def _within_cap(blocks: list[tuple[TopicBlock, TopicBlock]], room: int = MAX_ADDED_BYTES) -> list[TopicBlock]:
     """Whole topics in file order while they fit; a topic is never cut. The topics are taken first as
     they are; then each gets its radar's lines while the whole still fits, so the radar keeps no
     topic out."""
@@ -134,13 +168,13 @@ def _within_cap(blocks: list[tuple[TopicBlock, TopicBlock]]) -> list[TopicBlock]
     size = 0
     for with_radar, plain in blocks:
         block_size = _size(plain)
-        if size + block_size > MAX_ADDED_BYTES:
+        if size + block_size > room:
             continue
         taken.append((with_radar, plain))
         size += block_size
     chosen = [plain for _, plain in taken]
     for index, (with_radar, plain) in enumerate(taken):
-        if size - _size(plain) + _size(with_radar) <= MAX_ADDED_BYTES:
+        if size - _size(plain) + _size(with_radar) <= room:
             size += _size(with_radar) - _size(plain)
             chosen[index] = with_radar
     return chosen

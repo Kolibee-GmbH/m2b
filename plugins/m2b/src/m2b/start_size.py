@@ -366,7 +366,7 @@ def _m2b_parts(
     # The Cockpit's hook reads no distillate, so its part comes whether the distillate can be read or not.
     cockpit = (
         [_part("m2b Cockpit", cockpit_start.part(store, datetime.date.today()))]
-        if hooks.is_cockpit_folder(config, folder)
+        if cockpit_start.is_cockpit_folder(config.cockpit.folder, folder)
         else []
     )
     try:
