@@ -1,4 +1,4 @@
-import type { CommandSpec, EngineInterface, ResolveInput } from 'claude-code'
+import type { CommandSpec, ElementTable, EngineInterface, ResolveInput } from 'claude-code'
 
 import type {
   BandDueTask,
@@ -36,7 +36,7 @@ import { plainLine, wholePath } from './plain-text'
 import { HANDED_IN_NOT_COUNTED, couldNotLookLine, countLine, errorBesideTasks, waitingForRunLine } from './proposals'
 import { CURATE_PRESS, CURATE_ROW, REVIEW, candidateRow, changesSummary, curateButton, reviewRow } from './rows'
 import type { CurateActions, RowActions } from './rows'
-import { isNotWorking, lessonCorrections, lessonStanding, lessonTitle } from './status-line'
+import { isMarked, lessonsSummary } from './status-line'
 import type { LessonWords } from './status-line'
 
 export { CURATE_NOW, CURATE_PRESS, UNDO_CURATE } from './rows'
@@ -155,6 +155,8 @@ export type SessionActions = RowActions &
   CurateActions & {
     /** Turns the pane to the tab `Cockpit`, as its tab does. */
     showCockpit: () => void
+    /** Turns the pane to the view of the lessons, beside the seven tabs. */
+    showLessons: () => void
     showTopic: (name: string) => Promise<void>
     switchFolder: (change: FolderSwitch, folder: string) => Promise<void>
     undoFolder: () => Promise<void>
@@ -310,36 +312,32 @@ function editsNotKept(model: SessionModel): Line[] {
 
 /**
  * How m2b itself stands, as lines: what is wrong first, the edited copies not kept, then the line
- * about curation, which steps back, where curation runs, and how each lesson does, its standing
- * indented below it.
+ * about curation, which steps back, where curation runs, and the one line of the lessons.
  */
 function healthLines(model: SessionModel): Line[] {
   const { health } = model
+  const lessons = lessonsLine(model)
   return [
     ...troubleLines(model),
     ...editsNotKept(model),
     ...(health?.curation ? [line(plainLine(health.curation), 'quiet')] : []),
     ...curatesElsewhere(model),
-    ...lessonLines(model).flatMap(lesson => [
-      lesson.title,
-      { ...lesson.standing, text: `  ${lesson.standing.text}` },
-      ...lesson.correctedBy.map(said => ({ ...said, text: `  ${said.text}` })),
-    ]),
+    ...(lessons === null ? [] : [lessons]),
   ]
 }
 
 /**
- * Each lesson the owner kept: its sentence, and how it does since it was kept, which steps back,
- * or for one corrected again waits for them, and below that what they typed each time, which
- * steps back.
+ * How many lessons the owner kept and how many of them were corrected lately, which waits for them
+ * where one was and steps back otherwise; the lessons themselves stand in a view of their own.
  */
-function lessonLines(model: SessionModel): { title: Line; standing: Line; correctedBy: Line[] }[] {
-  return (model.health?.lessons ?? []).map(lesson => ({
-    title: line(lessonTitle(lesson, model.lessonWords)),
-    standing: line(lessonStanding(lesson, model.nowMs), isNotWorking(lesson) ? 'waits' : 'quiet'),
-    correctedBy: lessonCorrections(lesson, model.lessonWords).map(said => line(said, 'quiet')),
-  }))
+function lessonsLine(model: SessionModel): Line | null {
+  const lessons = model.health?.lessons ?? []
+  const summary = lessonsSummary(lessons)
+  return summary === null ? null : line(summary, lessons.some(isMarked) ? 'waits' : 'quiet')
 }
+
+/** The key of `show` beside the line of the lessons. */
+export const SHOW_LESSONS_KEY = 'lessons:show'
 
 /**
  * Whether "Waits for you" and "Today" are one quiet line: m2b read both, neither has a row, and m2b
@@ -610,13 +608,24 @@ function healthPart($: EngineInterface, e: ResolveInput, model: SessionModel, ac
     ...editsNotKept(model).map(one => said(ui, one.text, one.tone)),
     ...(health === null ? [] : curationLines($, e, model, health, actions)),
     ...curatesElsewhere(model).map(one => said(ui, one.text, one.tone)),
-    ...lessonLines(model).flatMap(({ title, standing, correctedBy }) => [
-      said(ui, title.text, title.tone),
-      under(ui, standing.text, standing.tone),
-      ...correctedBy.map(words => under(ui, words.text, words.tone)),
-    ]),
+    lessonsRow(ui, model, actions),
   ].filter(present)
   return body.length === 0 ? null : part(ui, { key: 'm2b', title: M2B_ITSELF, waits: false, columns }, body)
+}
+
+/** The line of the lessons with `show`, which turns the pane to their view; nothing where there is none. */
+function lessonsRow(ui: Pick<ElementTable, 'Box' | 'Button' | 'Text'>, model: SessionModel, actions: SessionActions) {
+  const lessons = lessonsLine(model)
+  if (lessons === null) {
+    return null
+  }
+  const { Box } = ui
+  return (
+    <Box key="lessons" flexDirection="column">
+      {said(ui, lessons.text, lessons.tone)}
+      {pressLine(ui, [{ key: SHOW_LESSONS_KEY, label: 'show', kind: 'quiet', onPress: () => actions.showLessons() }], 'each lesson and how it does')}
+    </Box>
+  )
 }
 
 /**

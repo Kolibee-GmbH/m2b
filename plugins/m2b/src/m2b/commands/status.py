@@ -20,6 +20,7 @@ import contextlib
 import dataclasses
 import datetime
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from m2b import (
@@ -27,6 +28,7 @@ from m2b import (
     cockpit_counts,
     fixes,
     handed_in,
+    kept_lessons,
     lesson_counts,
     lessons,
     proposal_answers,
@@ -139,11 +141,19 @@ def _lessons(store: Store, machine: MachinePaths) -> dict[str, Any]:
         as_fixes = []
     kept = {**{lesson.name: lesson.kept for lesson in found}, **{fix.name: fix.kept for fix in as_fixes}}
     said: dict[str, list[str]] = {}
+    last: dict[str, str] = {}
     try:
         again: dict[str, int] | None = lesson_counts.corrected_again(store, kept)
         said = lesson_counts.said_again(store, kept)
+        last = lesson_counts.last_corrected(store, kept)
     except (lesson_counts.LessonCountsError, ConfigError, StoreError):
         again = None
+    # What the owner asked of a lesson that waits for the next run: a drop, or a lesson kept in its place.
+    waits = {
+        **{name: WAITS_REWRITE for name in kept_lessons.waiting_replaces(store)},
+        **{name: WAITS_DROP for name in kept_lessons.waiting_drops(store)},
+    }
+    counts = _Counts(again, said, last, waits, datetime.date.today())
     return {
         "in_every_session": len(lessons.fitting(found)[0]),
         "kept_at_source": [
@@ -151,37 +161,84 @@ def _lessons(store: Store, machine: MachinePaths) -> dict[str, Any]:
             for lesson in lessons.kept_at_source(found)
         ],
         "each": [
-            *(_how_it_does(lesson, machine, again, said) for lesson in found),
-            *(_how_the_fix_does(fix, again, said) for fix in as_fixes),
+            *(_how_it_does(lesson, machine, counts) for lesson in found),
+            *(_how_the_fix_does(fix, counts) for fix in as_fixes),
         ],
     }
 
 
-def _how_the_fix_does(fix: fixes.Fix, again: dict[str, int] | None, said: dict[str, list[str]]) -> dict[str, Any]:
+WAITS_DROP, WAITS_REWRITE = "drop", "rewrite"
+
+
+@dataclass(frozen=True)
+class _Counts:
+    """What the counts file says of the lessons, ``again`` None where it could not be read, and what
+    waits for the next run of each."""
+
+    again: dict[str, int] | None
+    said: dict[str, list[str]]
+    last: dict[str, str]
+    waits: dict[str, str]
+    today: datetime.date
+
+    def of(self, name: str) -> dict[str, Any]:
+        """How often the owner corrected Claude on it again since it was kept, the words, the day of the
+        last run that counted one (``last_corrected``), whether that makes it one that does not work
+        (``marked``), and what waits (``waits``: drop, rewrite, none)."""
+        again = None if self.again is None else self.again.get(name, 0)
+        last = self.last.get(name)
+        return {
+            "corrected_again": again,
+            "corrected_by": _words_of(self.said.get(name, [])),
+            "last_corrected": last,
+            "marked": _is_marked(again or 0, last, self.today),
+            "waits": self.waits.get(name),
+        }
+
+
+# A lesson corrected again within these days of the run that counted it, or this often since it was
+# kept, does not work yet and is marked. Once, longer ago, it steps back: a mark that never faded would
+# in time mark every lesson. Twice stays marked: that is a pattern, not a slip.
+MARKED_WITHIN_DAYS = 14
+MARKED_FROM_TIMES = 2
+
+
+def _is_marked(again: int, last: str | None, today: datetime.date) -> bool:
+    if again >= MARKED_FROM_TIMES:
+        return True
+    if again == 0 or last is None:
+        return False
+    try:
+        return 0 <= (today - datetime.date.fromisoformat(last)).days <= MARKED_WITHIN_DAYS
+    except ValueError:
+        return False
+
+
+def _how_the_fix_does(fix: fixes.Fix, counts: _Counts) -> dict[str, Any]:
     """A lesson kept as a fix of its source (B289), by the fix's name: how often the owner corrected
     Claude on it again since, which shows whether the fix works."""
     return {
         "name": fix.name,
         "kind": FIX_KIND,
         "kept": with_hidden_written_out(fix.kept),
-        "corrected_again": None if again is None else again.get(fix.name, 0),
-        "corrected_by": _words_of(said.get(fix.name, [])),
+        **counts.of(fix.name),
         # The lesson's sentence the fix was kept from: what the owner kept, in their words.
         "sentence": with_unseen_written_out(fix.lesson or fix.wording),
     }
 
 
-def _how_it_does(
-    lesson: lessons.Lesson, machine: MachinePaths, again: dict[str, int] | None, said: dict[str, list[str]]
-) -> dict[str, Any]:
+def _how_it_does(lesson: lessons.Lesson, machine: MachinePaths, counts: _Counts) -> dict[str, Any]:
     """A lesson's counts since it was kept; ``corrected_again`` is None where the counts could not be read.
     ``corrected_by`` holds the words of each correction counted, where they were kept."""
     counted: dict[str, Any] = {
         "name": with_hidden_written_out(lesson.name),
         "kind": lesson.kind,
         "kept": with_hidden_written_out(lesson.kept),
-        "corrected_again": None if again is None else again.get(lesson.name, 0),
-        "corrected_by": _words_of(said.get(lesson.name, [])),
+        # What a rewrite keeps unless the owner changes it: for whom, and for an action its words.
+        "for": with_unseen_written_out(lesson.target),
+        "words": [with_unseen_written_out(word) for word in lesson.words],
+        "unless": [with_unseen_written_out(word) for word in lesson.unless],
+        **counts.of(lesson.name),
     }
     if lesson.kind == lessons.ACTION:
         since = _day_of(lesson.kept)
@@ -413,8 +470,13 @@ def _lesson_line(each: dict[str, Any]) -> str:
         parts.append(f"fired {_times(each['fired'])} in {each['calls']} Bash calls{share}")
     again = each["corrected_again"]
     parts.append("corrections not counted" if again is None else f"corrected again {_times(again)}")
-    verdict = ": not working" if again else ""
-    return f"lesson {each['name']} ({each['kind']}, kept {each['kept']}): {', '.join(parts)}{verdict}"
+    if each.get("last_corrected"):
+        parts.append(f"last {each['last_corrected']}")
+    verdict = ": not working" if each.get("marked") else ""
+    waits = {WAITS_DROP: "; dropped, waits for the next run", WAITS_REWRITE: "; rewritten, waits for the next run"}
+    return f"lesson {each['name']} ({each['kind']}, kept {each['kept']}): {', '.join(parts)}{verdict}" + waits.get(
+        each.get("waits") or "", ""
+    )
 
 
 def _times(number: int) -> str:

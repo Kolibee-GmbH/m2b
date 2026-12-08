@@ -360,7 +360,7 @@ describe('what m2b knows of curation on this machine, for the button that starts
     expect('lessons' in healthOf(answer({ lessons: { each: [] } }), NOW)).toBe(false)
     // A share that ends in a half is rounded to the even number, as `m2b status` rounds it.
     const action = { name: 'proof.md', kind: 'action', kept: '2026-11-20', correctedAgain: 0 }
-    expect(lessonStanding({ ...action, fired: 1, calls: 40 }, NOW)).toBe('kept 20 Nov, fired 1 time in 40 Bash calls (2%), not corrected again')
+    expect(lessonStanding({ ...action, fired: 1, calls: 40 }, NOW)).toBe('kept 20 Nov, fired 1 time in 40 Bash calls (2%), not corrected since')
     expect(lessonStanding({ ...action, fired: 3, calls: 40 }, NOW)).toContain('in 40 Bash calls (8%)')
     expect(isLessonStanding({ ...action, fired: 'x', calls: 'y' })).toBe(false)
     expect(isLessonStanding({ ...action, fired: 1, calls: 40 })).toBe(true)
@@ -375,12 +375,12 @@ describe('what m2b knows of curation on this machine, for the button that starts
 
     expect(words).toEqual(new Map([['once.md', { sentence: 'Say it\u001b[2J once.', correctedBy: [] }]]))
     expect(lessonTitle(once, words ?? new Map())).toBe('Say it once.')
-    expect(lessonStanding(once, NOW)).toBe('kept 20 Nov, not corrected again')
-    expect(lessonStanding({ ...once, correctedAgain: 2 }, NOW)).toBe('kept 20 Nov, corrected again 2 times: not working')
+    expect(lessonStanding(once, NOW)).toBe('kept 20 Nov, not corrected since')
+    expect(lessonStanding({ ...once, correctedAgain: 2 }, NOW)).toBe('kept 20 Nov, corrected 2 times')
     expect(lessonStanding({ ...once, correctedAgain: null }, NOW)).toBe('kept 20 Nov, corrections not counted')
     // A day of another year bears its year, and a day m2b wrote in no known form stands as written.
-    expect(lessonStanding({ ...once, kept: '2025-12-01' }, NOW)).toBe('kept 1 Dec 2025, not corrected again')
-    expect(lessonStanding({ ...once, kept: 'soon' }, NOW)).toBe('kept soon, not corrected again')
+    expect(lessonStanding({ ...once, kept: '2025-12-01' }, NOW)).toBe('kept 1 Dec 2025, not corrected since')
+    expect(lessonStanding({ ...once, kept: 'soon' }, NOW)).toBe('kept soon, not corrected since')
     // The counts a session shares hold no sentence: the standing has none of it.
     expect(healthOf(answer({ lessons: { each: [{ name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: 'Say it once.' }] } }), NOW).lessons).toEqual([once])
     // An answer without the part says nothing of the lessons; one with the part and none, that there are none.
@@ -409,7 +409,7 @@ describe('what m2b knows of curation on this machine, for the button that starts
     const [lesson] = healthOf(answer({ lessons: { each } }), NOW).lessons ?? []
 
     expect(lesson).toEqual({ name: 'fix-3f9c2a71b0de', kind: 'fix', kept: '2026-11-20', correctedAgain: 1 })
-    expect(lessonStanding(lesson!, NOW)).toBe('kept 20 Nov, corrected again 1 time: not working')
+    expect(lessonStanding(lesson!, NOW)).toBe('kept 20 Nov, corrected 1 time')
   })
 
   test('where m2b gave no answer about itself nothing is known of curation and nothing is said', () => {

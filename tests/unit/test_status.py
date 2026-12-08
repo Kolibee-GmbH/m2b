@@ -16,10 +16,12 @@ from m2b import (
     fixes,
     glean,
     handed_in,
+    kept_lessons,
     lesson_counts,
     proposal_answers,
     proposals,
 )
+from m2b.commands import status as status_commands
 from m2b.curate import machine_state
 from m2b.run_record import RUN_RECORD
 from m2b.store.base import StoreError
@@ -109,11 +111,75 @@ class StatusTest(test_runner.RunnerTest):
                     "kept": "2026-11-20",
                     "corrected_again": 1,
                     "corrected_by": [],
+                    "last_corrected": None,
+                    "marked": False,
+                    "waits": None,
                     "sentence": "Run only the quick checks.",
                 }
             ],
         )
-        self.assertIn(f"lesson {fix.name} (fix, kept 2026-11-20): corrected again 1 time: not working\n", out)
+        self.assertIn(f"lesson {fix.name} (fix, kept 2026-11-20): corrected again 1 time\n", out)
+
+    def test_each_lesson_says_the_day_it_was_last_corrected_and_what_waits_for_the_next_run(self) -> None:
+        """Covers: B410"""
+        self.curating()
+        for name in ("proof.md", "once.md", "quiet.md"):
+            self.write(
+                f"memory/lessons/{name}",
+                "---\nkind: knowledge\ntarget: every project\nkept: 2026-11-20\n---\n# T\n\nSay it once.\n",
+            )
+        self.write(
+            lesson_counts.COUNTS_FILE,
+            json.dumps(
+                {
+                    "format": 1,
+                    "lessons": {
+                        "proof.md": {"kept": "2026-11-20", "corrected_again": ["a1b2c3d4e5f6"], "last": "2026-12-05"}
+                    },
+                }
+            ),
+        )
+        kept_lessons.drop(self.store, "once.md")
+        kept_lessons.permit_rewrite(self.store, "proof.md", datetime.date.today().isoformat())
+        kept_lessons.keep(
+            self.store,
+            kept_lessons.KeptLesson(
+                "Proof",
+                "Run the proof only with a reason.",
+                "knowledge",
+                "every project",
+                "2026-12-08",
+                replaces="proof.md",
+            ),
+        )
+
+        each = {lesson["name"]: lesson for lesson in self.run_json("status")["lessons"]["each"]}
+
+        self.assertEqual((each["proof.md"]["last_corrected"], each["proof.md"]["waits"]), ("2026-12-05", "rewrite"))
+        self.assertEqual((each["once.md"]["last_corrected"], each["once.md"]["waits"]), (None, "drop"))
+        self.assertEqual((each["quiet.md"]["last_corrected"], each["quiet.md"]["waits"]), (None, None))
+        self.assertEqual([each[name]["marked"] for name in ("proof.md", "once.md", "quiet.md")], [True, False, False])
+        out = self.run_command("status")[1]
+        self.assertIn(
+            "lesson proof.md (knowledge, kept 2026-11-20): corrected again 1 time, last 2026-12-05: not working; "
+            "rewritten, waits for the next run\n",
+            out,
+        )
+        self.assertIn("lesson once.md (knowledge, kept 2026-11-20): corrected again 0 times; dropped, waits", out)
+
+    def test_a_lesson_is_marked_corrected_within_14_days_of_the_counting_run_or_at_least_twice(self) -> None:
+        """Covers: B410"""
+        today = datetime.date(2026, 12, 8)
+        cases = [
+            (1, "2026-11-24", True),
+            (1, "2026-11-23", False),
+            (1, None, False),
+            (2, "2026-01-02", True),
+            (0, None, False),
+        ]
+        for again, last, marked in cases:
+            with self.subTest(again=again, last=last):
+                self.assertEqual(status_commands._is_marked(again, last, today), marked)
 
     def test_it_says_nothing_of_corrections_remembered_by_an_earlier_m2b(self) -> None:
         """Covers: B297"""
@@ -176,16 +242,28 @@ class StatusTest(test_runner.RunnerTest):
                     "name": "once.md",
                     "kind": "knowledge",
                     "kept": "2026-11-20",
+                    "for": "every project",
+                    "words": [],
+                    "unless": [],
                     "corrected_again": 0,
                     "corrected_by": [],
+                    "last_corrected": None,
+                    "marked": False,
+                    "waits": None,
                     "sentence": "Say it once.",
                 },
                 {
                     "name": "proof.md",
                     "kind": "action",
                     "kept": "2026-11-20",
+                    "for": "every project",
+                    "words": ["scripts/check"],
+                    "unless": [],
                     "corrected_again": 1,
                     "corrected_by": [],
+                    "last_corrected": None,
+                    "marked": False,
+                    "waits": None,
                     "fired": 1,
                     "calls": 40,
                     "sentence": "Run the whole proof only with a reason.",
@@ -193,8 +271,7 @@ class StatusTest(test_runner.RunnerTest):
             ],
         )
         self.assertIn(
-            "lesson proof.md (action, kept 2026-11-20): fired 1 time in 40 Bash calls (2%), "
-            "corrected again 1 time: not working\n",
+            "lesson proof.md (action, kept 2026-11-20): fired 1 time in 40 Bash calls (2%), corrected again 1 time\n",
             out,
         )
         self.assertIn("lesson once.md (knowledge, kept 2026-11-20): corrected again 0 times\n", out)

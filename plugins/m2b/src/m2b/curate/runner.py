@@ -699,6 +699,10 @@ class _Run:
                 )
                 for name in result.replaced
             ]
+            self.findings += [
+                report.Finding(HARVEST, report.INFO, f"the lesson {name} is removed: you dropped it")
+                for name in result.lessons_dropped
+            ]
         current_check.settle(self.store, tasks, self.clock().date(), task_list=self._task_list())
         removed = lesson_check.settle(self.store, tasks, self.clock().date(), task_list=self._task_list())
         self.findings += [

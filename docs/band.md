@@ -324,12 +324,14 @@ what you can press.
   fact file on this machine differs from its fact file and you have not kept it
   ([What m2b knows](#what-m2b-knows)), a line says `1 edited copy not kept yet` in the color of
   what waits, above the line about curation, since `curate now` does nothing for it; it names no
-  file, and you find the copy in its fact file's view. Below it stands each lesson
-  you kept, as its sentence, and below that, dim, the day you kept it and how it does since, as
-  `m2b status` counts it (`kept 20 Nov, not corrected again`); a lesson you corrected Claude on
-  again says `corrected again 2 times: not working` in the color of what waits, and below that,
-  dim and in quotes, what you typed each time, so you can tell whether each correction belongs to
-  this lesson or to one near it.
+  file, and you find the copy in its fact file's view. Below it one line
+  counts your lessons (`Lessons: 2 of 7 corrected lately`), in the color of what waits where you
+  corrected Claude on one within 14 days or at least twice, with `show`. That opens the view of
+  the lessons: each as its sentence, and below that, dim, the day you kept it and how it does since,
+  as `m2b status` counts it (`kept 20 Nov, corrected 2 times, last 5 Dec`), and dim and in quotes
+  what you typed each time, so you can tell whether each correction belongs to this lesson or to
+  one near it. `rewrite` puts a request in your prompt to word it anew with you; `drop`, after five
+  seconds of undo, asks the next curation run to remove it.
 
   On the machine that curates the store, the button `curate now` stands below the line about
   curation. A press writes nothing for five seconds: the row offers `undo` beside

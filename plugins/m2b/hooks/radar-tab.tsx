@@ -950,7 +950,7 @@ export function sourcesAsked(isFilled: boolean, refusal: string | undefined): Pr
 }
 
 /** Why the prompt box took nothing, in words, from the cause Claude Code gives. */
-function notFilled(refusal: string | undefined): string {
+export function notFilled(refusal: string | undefined): string {
   return refusal === 'dialog' ? 'a dialog holds the keys' : refusal === 'no_composer' ? 'this surface has no prompt box' : 'the prompt box took nothing'
 }
 

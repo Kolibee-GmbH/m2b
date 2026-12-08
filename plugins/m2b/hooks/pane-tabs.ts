@@ -31,6 +31,7 @@ const LABELS: Readonly<Record<TabId, string>> = {
   settings: 'Settings',
 }
 const SEARCH = 'Search'
+const LESSONS = 'Lessons'
 // The letter of each tab that stays: its first, all different.
 const HOTKEYS: Readonly<Record<TabId, string>> = { overview: 'o', proposals: 'p', review: 'r', tasks: 't', cockpit: 'c', facts: 'f', settings: 's' }
 
@@ -38,7 +39,7 @@ export function shownOf(view: PaneView | null): Shown {
   if (view === null) {
     return 'overview'
   }
-  if (view.kind === 'topic' || view.kind === 'search' || view.kind === 'fact' || view.kind === 'source') {
+  if (view.kind === 'topic' || view.kind === 'search' || view.kind === 'fact' || view.kind === 'source' || view.kind === 'lessons') {
     return 'aside'
   }
   return view.kind === 'settings' && view.aside !== null ? 'aside' : view.kind
@@ -82,6 +83,9 @@ function asideLabel(view: PaneView | null): string | null {
   }
   if (view?.kind === 'settings' && view.aside !== null) {
     return topicLabel(view.aside.title)
+  }
+  if (view?.kind === 'lessons') {
+    return LESSONS
   }
   return view?.kind === 'search' ? SEARCH : null
 }

@@ -240,6 +240,8 @@ import {
   noteGoneToSession,
 } from './radar-tab'
 import type { PendingRow, RadarActions, RadarRow, PromptFillOutcome } from './radar-tab'
+import { forgetLessonsUnless, isLessonPressKey, lessonPressKey, lessonsPane, noteDropRefusal, noteRewriteAsked, rewriteAsked, rewriteText } from './lessons-view'
+import type { LessonActions } from './lessons-view'
 import { beginNote, beginSource, evidenceIndexOf, fillSource, forgetSourceUnless, noteOpening, openFile, openingOf, readSource, sourcePane } from './source-view'
 import type { SourceActions } from './source-view'
 import { beginTopic, fillTopic, forgetTopicUnless, heldTopic, readTopic, topicFactKey, topicNameOf, topicOriginOf, topicPane } from './topic'
@@ -894,6 +896,10 @@ async function turnTo($: EngineInterface, view: PaneView | null): Promise<void> 
     }
   }
   forgetRadarUnless(view)
+  if (view?.kind !== 'lessons') {
+    await takeBackLessonDrops($)
+  }
+  forgetLessonsUnless(view)
   forgetFactsUnless(view)
   forgetSourceUnless(view)
   await update($, paneViewAtom, () => view)
@@ -1781,6 +1787,11 @@ async function viewOfPane(
     }
     case 'source':
       return sourcePane($, e, view.press, sourceActions($, view.press), bodyColumns)
+    case 'lessons': {
+      const model = await sessionModel($)
+      const lessons = { lessons: model.health?.lessons ?? [], words: model.lessonWords, nowMs: model.nowMs }
+      return lessonsPane($, e, lessons, presses, lessonActions($), bodyColumns)
+    }
     case 'review': {
       const model = {
         snapshot: await read($, snapshotAtom),
@@ -1955,6 +1966,69 @@ function sessionActions($: EngineInterface): SessionActions {
     showCockpit: () => {
       turnByTab($, 'cockpit').catch(() => undefined)
     },
+    showLessons: () => {
+      asDialog($, { kind: 'lessons', drawn: 0 }).catch(() => undefined)
+    },
+  }
+}
+
+/** A drop that waits in its undo window, taken back as the pane turns away: nobody could take it back then. */
+async function takeBackLessonDrops($: EngineInterface): Promise<void> {
+  for (const key of Object.keys(await read($, pressesAtom)).filter(isLessonPressKey)) {
+    await takeBack($, key)
+  }
+}
+
+async function drawLessons($: EngineInterface): Promise<void> {
+  await update($, paneViewAtom, view => (view !== null && view.kind === 'lessons' ? { ...view, drawn: view.drawn + 1 } : view))
+}
+
+/**
+ * The presses in the view of the lessons: `rewrite` puts a request in the prompt box, writing
+ * nothing; `drop` waits five seconds for `undo`, then runs `m2b lesson drop <name>` as the owner's
+ * own press, and the band reads again, so the lesson says it waits for the next run.
+ */
+function lessonActions($: EngineInterface): LessonActions {
+  return {
+    rewrite: async lesson => {
+      // The owner's press is what lets a kept lesson replace this one: the core refuses `replaces` without it.
+      const permitted = await runM2b($, ['lesson', 'rewrite', '--', lesson.name], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      if (!permitted.ok) {
+        noteRewriteAsked(lesson.name, { line: `m2b could not ask for a rewrite: ${plainLine(permitted.error)}`, isFilled: false })
+        await drawLessons($)
+        return
+      }
+      const model = await sessionModel($)
+      noteRewriteAsked(lesson.name, await fillAfterTyped($, rewriteText(lesson, model.lessonWords), rewriteAsked))
+      await drawLessons($)
+    },
+    drop: async name => {
+      noteDropRefusal(name, null)
+      await press($, lessonPressKey(name), 'drop lesson', lessonDropOf($, name), undoKey(lessonPressKey(name)))
+    },
+    undo: async name => {
+      await undo($, lessonPressKey(name))
+      await drawLessons($)
+    },
+  }
+}
+
+function lessonDropOf($: EngineInterface, name: string): PressWrite {
+  return async () => {
+    let refused: string | null
+    try {
+      // `--`: a lesson is handed on as it is named, whatever it begins with.
+      const done = await runM2b($, ['lesson', 'drop', '--', name], WRITE_TIMEOUT_MS, undefined, BY_THE_PERSONS_PRESS)
+      refused = done.ok ? null : done.error
+    } catch (error) {
+      refused = String(error)
+    }
+    if (refused !== null) {
+      noteDropRefusal(name, refused)
+      await drawLessons($)
+      return false
+    }
+    return true
   }
 }
 
@@ -3108,6 +3182,8 @@ export const register: Register = on => {
       await takeBack($, key)
     }
     forgetRadarUnless(null)
+    await takeBackLessonDrops($)
+    forgetLessonsUnless(null)
     forgetFactsUnless(null)
     forgetSourceUnless(null)
     paneSeats.clear()

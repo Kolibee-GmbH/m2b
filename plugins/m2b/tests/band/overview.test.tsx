@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { part, pathLine, row, said, topicLabel } from '../../hooks/look'
 import type { ButtonSpec } from '../../hooks/look'
-import { OTHERS_COCKPIT, glanceLines, othersLine, sessionLines, sessionPane } from '../../hooks/session-view'
+import { OTHERS_COCKPIT, SHOW_LESSONS_KEY, glanceLines, othersLine, sessionLines, sessionPane } from '../../hooks/session-view'
 import type { SessionActions, SessionModel } from '../../hooks/session-view'
 import type { BandHealth, BandProposal, BandSession, BandSnapshot } from '../../types'
 import {
@@ -79,6 +79,7 @@ const NO_ACTIONS: SessionActions = {
   curateNow: async () => undefined,
   undoCurate: async () => undefined,
   showCockpit: () => undefined,
+  showLessons: () => undefined,
   note: { keep: async () => undefined, undo: async () => undefined, chooseDay: async () => undefined },
 }
 
@@ -612,8 +613,8 @@ const PROOF = 'Run the whole proof only with a reason.'
 const ONCE = 'Say it once.'
 const AGAIN = 'why the whole proof again'
 
-test("the part about m2b lists each lesson as its sentence, and below it the day it was kept and how it does, one corrected again as not working in the color of what asks", async ($, on) => {
-  // Covers: B282
+test('the part about m2b says the lessons in one line, how many were corrected lately among how many, with show; in the color of what asks where one was', async ($, on) => {
+  // Covers: B282, B411
   const fake = new FakeM2b()
   fake.status = {
     inbox: { count: 0, evicted: 0 },
@@ -623,9 +624,8 @@ test("the part about m2b lists each lesson as its sentence, and below it the day
       in_every_session: 1,
       kept_at_source: [],
       each: [
-        { name: 'proof.md', kind: 'action', kept: '2026-11-20', corrected_again: 1, corrected_by: [AGAIN], fired: 3, calls: 40, sentence: PROOF },
+        { name: 'proof.md', kind: 'action', kept: '2026-11-20', corrected_again: 1, corrected_by: [AGAIN], last_corrected: '2026-03-10', marked: true, fired: 3, calls: 40, sentence: PROOF },
         { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', corrected_again: 0, sentence: ONCE },
-        // An m2b before the sentences names none: the lesson is said by its file's name.
         { name: 'quiet.md', kind: 'action', kept: '2026-11-21', corrected_again: null, fired: 0, calls: 0 },
       ],
     },
@@ -639,21 +639,11 @@ test("the part about m2b lists each lesson as its sentence, and below it the day
 
   const ui = await startView($)
 
-  const notWorking = 'kept 20 Nov, fired 3 times in 40 Bash calls (8%), corrected again 1 time: not working'
-  const once = 'kept 20 Nov, not corrected again'
-  const quiet = 'kept 21 Nov, fired 0 times in 0 Bash calls, corrections not counted'
-  expect(await partLines(ui, 'm2b')).toEqual([PROOF, notWorking, `"${AGAIN}"`, ONCE, once, 'quiet.md', quiet])
-  // The sentence is the owner's, at full strength; how it does steps back below it, or asks where it is not working.
-  expect(await lookOf(ui, PROOF)).toEqual(PLAIN)
-  expect(await lookOf(ui, notWorking)).toEqual(ASKS)
-  expect(await lookOf(ui, once)).toEqual(DIM)
-  // What the owner typed when they corrected Claude again steps back below how the lesson does.
-  expect(await lookOf(ui, `"${AGAIN}"`)).toEqual(DIM)
-  expect((await insetsAt(ui, 'part:m2b')).length).toBe(4)
+  expect(await partLines(ui, 'm2b')).toEqual(['Lessons: 1 of 3 corrected lately', '[show] each lesson and how it does'])
+  expect(await lookOf(ui, 'Lessons: 1 of 3 corrected lately')).toEqual(ASKS)
   // The sentences are the module's: the session's state, which every plugin can read, holds the counts alone.
   expect(writes.join('\n')).toContain('"name":"proof.md"')
   expect(writes.join('\n')).not.toContain(PROOF)
-  expect(writes.join('\n')).not.toContain(ONCE)
   expect(writes.join('\n')).not.toContain(AGAIN)
   await ui.unmount()
 })
@@ -665,22 +655,12 @@ test('where no pane can be shown, the part about m2b counts the edited copies no
   expect(sessionLines(modelWith({ health: healthWith({}) }))).not.toContain('m2b')
 })
 
-test('where no pane can be shown, the part about m2b says each lesson and below it, indented, how it does', () => {
-  // Covers: B282
-  const once = { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', correctedAgain: 2 }
-  const words = new Map([['once.md', { sentence: ONCE, correctedBy: ['say it once, I asked'] }]])
-  const lines = sessionLines(modelWith({ health: healthWith({ lessons: [once] }), lessonWords: words }))
+test('where no pane can be shown, the part about m2b says the line of the lessons', () => {
+  // Covers: B411
+  const once = { name: 'once.md', kind: 'knowledge', kept: '2026-11-20', correctedAgain: 2, marked: true }
+  const lines = sessionLines(modelWith({ health: healthWith({ lessons: [once] }) }))
 
-  // Below how it does, what the owner typed each time, indented as it is.
-  expect(lines.slice(lines.indexOf('m2b'))).toEqual([
-    'm2b',
-    `  ${ONCE}`,
-    '    kept 20 Nov, corrected again 2 times: not working',
-    '    "say it once, I asked"',
-  ])
-  // Without a sentence this session read, the file's name stands.
-  const unread = sessionLines(modelWith({ health: healthWith({ lessons: [once] }) }))
-  expect(unread.slice(unread.indexOf('m2b') + 1, unread.indexOf('m2b') + 2)).toEqual(['  once.md'])
+  expect(lines.slice(lines.indexOf('m2b'))).toEqual(['m2b', '  Lessons: 1 of 1 corrected lately'])
 })
 
 const SHARED_ANSWER = `${HOME}/.local/state/m2b/band-answer.json`
@@ -693,8 +673,9 @@ test("the answer the sessions share holds a lesson's counts and never its senten
   await start($, on, fake, {}, files)
   const ui = await startView($)
 
-  // This session read the answer itself: the sentence is drawn, and the shared file holds the counts alone.
-  expect(await partLines(ui, 'm2b')).toContain(ONCE)
+  // This session read the answer itself: the sentence is drawn in the view of the lessons, and the shared file holds the counts alone.
+  await ui.press({ key: SHOW_LESSONS_KEY })
+  expect(await partLines(ui, 'lessons')).toContain(ONCE)
   const written = files.get(SHARED_ANSWER) ?? ''
   expect(written).toContain('"name":"once.md"')
   expect(written).not.toContain(ONCE)
@@ -714,7 +695,9 @@ test("a session that takes another session's fresh answer draws the lesson by it
 
   // m2b was not asked: the answer is the other session's, which carries the counts alone.
   expect(fake.calls.filter(call => call[0] === 'band' && !call.includes('--session-only'))).toEqual([])
-  expect(await partLines(ui, 'm2b')).toEqual([CURATE_NOW_LINE, 'once.md', 'kept 20 Nov, not corrected again'])
+  expect(await partLines(ui, 'm2b')).toEqual([CURATE_NOW_LINE, 'Lessons: 1 kept, none corrected lately', '[show] each lesson and how it does'])
+  await ui.press({ key: SHOW_LESSONS_KEY })
+  expect((await partLines(ui, 'lessons'))?.slice(0, 2)).toEqual(['once.md', 'kept 20 Nov, not corrected since'])
 })
 
 test('a trouble the answer gives no reason for is a sentence that ends with a full stop', async ($, on) => {

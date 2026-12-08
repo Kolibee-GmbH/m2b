@@ -50,7 +50,15 @@ export function healthOf(answer: unknown, nowMs: number): BandHealth {
 }
 
 /** A lesson in the owner's words: its sentence, and the words of each correction counted since it was kept. */
-export type LessonWords = { sentence: string; correctedBy: readonly string[] }
+/**
+ * What the session read of a lesson and keeps to itself: its sentence, the words of its corrections,
+ * and how it is kept (`for`, `words`, `unless`) where `m2b status` gave it, for a rewrite that keeps it so.
+ */
+export type LessonWords = {
+  sentence: string
+  correctedBy: readonly string[]
+  kept?: { for: string; words: readonly string[]; unless: readonly string[] }
+}
 
 /**
  * The words of each lesson `m2b status --json` names in its part `lessons`, by the lesson's name:
@@ -66,11 +74,16 @@ export function lessonWordsOf(status: unknown): ReadonlyMap<string, LessonWords>
   const named = each.filter(isObject).filter(lesson => typeof lesson['name'] === 'string' && typeof lesson['sentence'] === 'string')
   return new Map(
     named.map(lesson => {
-      const said = lesson['corrected_by']
-      const correctedBy = Array.isArray(said) ? said.filter((words): words is string => typeof words === 'string') : []
-      return [String(lesson['name']), { sentence: String(lesson['sentence']), correctedBy }]
+      const correctedBy = texts(lesson['corrected_by'])
+      const target = lesson['for']
+      const kept = typeof target === 'string' ? { kept: { for: target, words: texts(lesson['words']), unless: texts(lesson['unless']) } } : {}
+      return [String(lesson['name']), { sentence: String(lesson['sentence']), correctedBy, ...kept }]
     }),
   )
+}
+
+function texts(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
 }
 
 function lessonsPart(part: unknown): { lessons?: LessonStanding[] } {
@@ -83,7 +96,7 @@ function lessonOf(value: unknown): LessonStanding | null {
   if (!isObject(value)) {
     return null
   }
-  const { name, kind, kept, corrected_again: again, fired, calls } = value
+  const { name, kind, kept, corrected_again: again, fired, calls, last_corrected: last, waits } = value
   if (typeof name !== 'string' || typeof kind !== 'string' || typeof kept !== 'string') {
     return null
   }
@@ -91,8 +104,13 @@ function lessonOf(value: unknown): LessonStanding | null {
     return null
   }
   const counted = isCount(fired) && isCount(calls) ? { fired, calls } : {}
-  return { name, kind, kept, correctedAgain: again, ...counted }
+  const lastCorrected = typeof last === 'string' && DAY.test(last) ? { lastCorrected: last } : {}
+  const waiting: { waits?: 'drop' | 'rewrite' } = waits === 'drop' || waits === 'rewrite' ? { waits } : {}
+  const marking = value['marked'] === true ? { marked: true } : {}
+  return { name, kind, kept, correctedAgain: again, ...counted, ...lastCorrected, ...waiting, ...marking }
 }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -104,7 +122,7 @@ export function isLessonStanding(value: unknown): value is LessonStanding {
     isObject(value) &&
     (value['fired'] === undefined || isCount(value['fired'])) &&
     (value['calls'] === undefined || isCount(value['calls'])) &&
-    lessonOf({ ...value, corrected_again: value['correctedAgain'] }) !== null
+    lessonOf({ ...value, corrected_again: value['correctedAgain'], last_corrected: value['lastCorrected'] }) !== null
   )
 }
 
@@ -119,8 +137,9 @@ function halfToEven(exact: number): number {
 
 /**
  * How one lesson does since it was kept, in words, for the line below its sentence: "kept 20 Nov,
- * not corrected again", and for a lesson about a command "kept 20 Nov, fired 1 time in 40 Bash
- * calls (2%), corrected again 1 time: not working". `nowMs` is the moment the year is said against.
+ * not corrected since", and for a lesson about a command "kept 20 Nov, fired 1 time in 40 Bash
+ * calls (2%), corrected 2 times, last 5 Dec". What waits for the next run comes last. `nowMs` is the
+ * moment the year is said against.
  */
 export function lessonStanding(lesson: LessonStanding, nowMs: number): string {
   const parts = [`kept ${dayInWords(lesson.kept, nowMs)}`]
@@ -130,10 +149,33 @@ export function lessonStanding(lesson: LessonStanding, nowMs: number): string {
   }
   if (lesson.correctedAgain === null) {
     parts.push('corrections not counted')
+  } else if (lesson.correctedAgain === 0) {
+    parts.push('not corrected since')
   } else {
-    parts.push(lesson.correctedAgain === 0 ? 'not corrected again' : `corrected again ${times(lesson.correctedAgain)}: not working`)
+    const last = lesson.lastCorrected === undefined ? '' : `, last ${dayInWords(lesson.lastCorrected, nowMs)}`
+    parts.push(`corrected ${times(lesson.correctedAgain)}${last}`)
   }
-  return parts.join(', ')
+  const waits = lesson.waits === undefined ? '' : `; ${WAITS[lesson.waits]}, waits for the next run`
+  return `${parts.join(', ')}${waits}`
+}
+
+const WAITS: Readonly<Record<NonNullable<LessonStanding['waits']>, string>> = { drop: 'dropped', rewrite: 'rewritten' }
+
+/** Whether a lesson is marked as not working, as `m2b status` says: corrected lately or often. */
+export function isMarked(lesson: LessonStanding): boolean {
+  return lesson.marked === true
+}
+
+/**
+ * The one line the Overview says of the lessons: how many are marked among how many there are, or
+ * that none is; null where there is none.
+ */
+export function lessonsSummary(lessons: readonly LessonStanding[]): string | null {
+  if (lessons.length === 0) {
+    return null
+  }
+  const marked = lessons.filter(isMarked).length
+  return marked === 0 ? `Lessons: ${lessons.length} kept, none corrected lately` : `Lessons: ${marked} of ${lessons.length} corrected lately`
 }
 
 /** What a lesson says: its sentence among `words`, where this session read it, else its file's name. */
@@ -148,11 +190,6 @@ export function lessonTitle(lesson: LessonStanding, words: ReadonlyMap<string, L
  */
 export function lessonCorrections(lesson: LessonStanding, words: ReadonlyMap<string, LessonWords>): string[] {
   return (words.get(lesson.name)?.correctedBy ?? []).map(said => `"${plainLine(said)}"`)
-}
-
-/** A lesson the owner corrected Claude on again since it was kept. */
-export function isNotWorking(lesson: LessonStanding): boolean {
-  return (lesson.correctedAgain ?? 0) > 0
 }
 
 function times(count: number): string {

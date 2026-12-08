@@ -371,6 +371,13 @@ export class FakeM2b {
   readonly radarPendings: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar pending keep` and `drop` fail with this as their message, and nothing changes. */
   radarPendingFails: string | null = null
+  /** What `m2b lesson drop` was handed: its arguments and the variables, one entry per call. */
+  readonly lessonDrops: { args: string[]; env: Record<string, string> | undefined }[] = []
+  /** When set, `m2b lesson drop` fails with this as its message. */
+  lessonDropFails: string | null = null
+  /** What `m2b lesson rewrite` was handed, one entry per call; and, when set, why it fails. */
+  readonly lessonRewrites: { args: string[]; env: Record<string, string> | undefined }[] = []
+  lessonRewriteFails: string | null = null
   /** What `m2b radar sweep --detach` was handed: its arguments and the variables, one entry per call. */
   readonly radarSweeps: { args: string[]; env: Record<string, string> | undefined }[] = []
   /** When set, `m2b radar sweep --detach` fails with this as its message, and no sweep runs. */
@@ -555,6 +562,23 @@ export class FakeM2b {
       // As the core's chain does: it holds the lock and says so in its progress file from its start.
       this.radarView.sweep = { running: true, state: 'running', reason: null, started: '2026-03-14T17:30:05+00:00', updated: '2026-03-14T17:30:05+00:00' }
       return ok(`a sweep started in the background (process 4242); ${this.home}/.local/state/m2b/radar-sweep.json shows how it goes\n`)
+    }
+    if (args[0] === 'lesson' && args[1] === 'rewrite') {
+      this.lessonRewrites.push({ args: [...args], env })
+      return this.lessonRewriteFails === null ? ok(`Rewrite of ${args.at(-1) ?? ''}: for 2 days …\n`) : fail(this.lessonRewriteFails)
+    }
+    if (args[0] === 'lesson' && args[1] === 'drop') {
+      this.lessonDrops.push({ args: [...args], env })
+      if (this.lessonDropFails !== null) {
+        return fail(this.lessonDropFails)
+      }
+      // As the core does: the status names the lesson as waiting for the next run's drop.
+      // A new list of copies: a test's lessons may be constants another test reads too.
+      const lessons = (this.status as { lessons?: { each?: Record<string, unknown>[] } }).lessons
+      if (lessons?.each !== undefined) {
+        lessons.each = lessons.each.map(lesson => (lesson['name'] === args.at(-1) ? { ...lesson, waits: 'drop' } : lesson))
+      }
+      return ok(`Dropped: ${args.at(-1) ?? ''}; the next curation run removes it.\n`)
     }
     if (args[0] === 'cockpit' && args[1] === 'go') {
       return this.cockpitGoFails === null ? ok(`${JSON.stringify(this.cockpitGo)}\n`) : fail(this.cockpitGoFails)
@@ -1647,6 +1671,7 @@ export function isTheOverview(lines: readonly string[]): boolean {
  */
 export type PartKey =
   | keyof typeof PARTS
+  | 'lessons'
   | 'proposals'
   | 'run'
   | 'search'

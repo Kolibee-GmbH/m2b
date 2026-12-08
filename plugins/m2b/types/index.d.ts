@@ -80,6 +80,12 @@ export type LessonStanding = {
   correctedAgain: number | null
   fired?: number
   calls?: number
+  /** The day of the last run that counted a correction of it, `YYYY-MM-DD`; absent where none did. */
+  lastCorrected?: string
+  /** What the owner asked of it that waits for the next run: a drop, or a lesson kept in its place. */
+  waits?: 'drop' | 'rewrite'
+  /** Corrected lately or often, as `m2b status` judges it: a lesson that does not work yet. */
+  marked?: boolean
 }
 
 /** What a press on keep or drop asks the task list for. */
@@ -121,6 +127,9 @@ export type RadarSweep = 'sweep'
 /** A press in the tab `Cockpit` that keeps or drops an item a sweep could not file. Who, what and its words are never in a press. */
 export type RadarPending = 'keep' | 'drop'
 
+/** What a press on `drop` in the view of the lessons asks for: the next run removes the lesson. */
+export type LessonDrop = 'drop lesson'
+
 /** The day below the overview's field `note`: none, or the day a task for the note is due. */
 export type NoteDay = 'none' | 'today' | 'tomorrow' | 'week'
 
@@ -138,7 +147,7 @@ export type CurateRefusal = 'running' | 'not-curating' | 'not-downloaded' | 'fai
  * are the proposals a press on keep all stands for: those the pane showed when it was pressed.
  */
 export type BandPress = {
-  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarSweepDaily | RadarSweep | RadarPending
+  action: BandSettle | KeepForEveryProject | FolderSwitch | CurateNow | NoteKeep | CorrectFact | EditCopy | TaskChange | RadarClose | RadarTurnOn | RadarSweepDaily | RadarSweep | RadarPending | LessonDrop
   phase: 'waiting' | 'writing'
   token: string
   deadlineMs?: number
@@ -239,6 +248,7 @@ export type PaneView =
   | { kind: 'fact'; press: string; drawn: number }
   | { kind: 'source'; press: string; from: string | null; drawn: number }
   | { kind: 'settings'; press: string; aside: { name: string; title: string } | null; drawn: number }
+  | { kind: 'lessons'; drawn: number }
 
 /**
  * A topic whose facts m2b gave this session, with the facts lines and current items its block held

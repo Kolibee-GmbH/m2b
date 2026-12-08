@@ -384,6 +384,20 @@ def _parser() -> argparse.ArgumentParser:
         "keep a lesson, read as JSON from standard input",
     )
     lesson_add.add_argument("input", nargs="?", choices=("-",), default="-", help="-: read standard input")
+    lesson_drop = _command(
+        lesson_group,
+        lesson_commands.DROP,
+        lesson_commands.lesson_drop_command,
+        "drop a lesson that does not work: the next curation run removes it",
+    )
+    lesson_drop.add_argument("name", help="the lesson's file name, such as proof.md, as m2b status names it")
+    lesson_rewrite = _command(
+        lesson_group,
+        lesson_commands.REWRITE,
+        lesson_commands.lesson_rewrite_command,
+        "let a lesson kept with replaces take this one's place, for two days",
+    )
+    lesson_rewrite.add_argument("name", help="the lesson's file name, such as proof.md, as m2b status names it")
 
     refresh_group = _group(commands, "refresh", "memory lines past their day or gone quiet")
     refresh_due = _command(refresh_group, "due", refresh_commands.refresh_due, "what is due, for the refresh", True)
