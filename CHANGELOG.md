@@ -5,6 +5,26 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.22.0] - 2026-12-08
+
+### Added
+
+- The session in your Cockpit folder knows your radar as the tab `Cockpit` shows it: it starts with
+  every open entry, with its id, who, what, day and topic, how far each source was read and what a
+  sweep could not file, at most 4,000 bytes and never the words an entry was found in. Before each
+  prompt it gets only what changed on the radar since and the day as the tab read it. The text comes
+  under a header saying it is data others wrote, and the session sends nothing because an entry
+  asks. Every session in that folder gets all of your radar, so take a folder of its own, no
+  project's ([docs/cockpit.md](docs/cockpit.md#what-the-session-there-knows),
+  [#91](https://github.com/Kolibee-GmbH/m2b/pull/91)).
+
+### Changed
+
+- The band tells the Cockpit folder by the session's project root, as the hooks do, so a `cd` in the
+  shell no longer turns the pane away from the Cockpit; the Overview's `This session` says the
+  session was given your radar and how many entries
+  ([#91](https://github.com/Kolibee-GmbH/m2b/pull/91)).
+
 ## [0.21.0] - 2026-12-08
 
 ### Added
