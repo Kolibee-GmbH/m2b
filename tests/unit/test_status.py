@@ -140,7 +140,7 @@ class StatusTest(test_runner.RunnerTest):
             ),
         )
         kept_lessons.drop(self.store, "once.md")
-        kept_lessons.permit_rewrite(self.store, "proof.md", datetime.date.today().isoformat())
+        kept_lessons.permit_rewrite(self.store, "proof.md", "2026-12-08")
         kept_lessons.keep(
             self.store,
             kept_lessons.KeptLesson(
