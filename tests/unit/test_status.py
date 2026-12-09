@@ -128,19 +128,19 @@ class StatusTest(test_runner.RunnerTest):
                 f"memory/lessons/{name}",
                 "---\nkind: knowledge\ntarget: every project\nkept: 2026-11-20\n---\n# T\n\nSay it once.\n",
             )
+        # Status marks a lesson corrected once only within 14 days of today, so the day follows the clock.
+        last = (datetime.date.today() - datetime.timedelta(days=3)).isoformat()
         self.write(
             lesson_counts.COUNTS_FILE,
             json.dumps(
                 {
                     "format": 1,
-                    "lessons": {
-                        "proof.md": {"kept": "2026-11-20", "corrected_again": ["a1b2c3d4e5f6"], "last": "2026-12-05"}
-                    },
+                    "lessons": {"proof.md": {"kept": "2026-11-20", "corrected_again": ["a1b2c3d4e5f6"], "last": last}},
                 }
             ),
         )
         kept_lessons.drop(self.store, "once.md")
-        kept_lessons.permit_rewrite(self.store, "proof.md", datetime.date.today().isoformat())
+        kept_lessons.permit_rewrite(self.store, "proof.md", "2026-12-08")
         kept_lessons.keep(
             self.store,
             kept_lessons.KeptLesson(
@@ -155,13 +155,13 @@ class StatusTest(test_runner.RunnerTest):
 
         each = {lesson["name"]: lesson for lesson in self.run_json("status")["lessons"]["each"]}
 
-        self.assertEqual((each["proof.md"]["last_corrected"], each["proof.md"]["waits"]), ("2026-12-05", "rewrite"))
+        self.assertEqual((each["proof.md"]["last_corrected"], each["proof.md"]["waits"]), (last, "rewrite"))
         self.assertEqual((each["once.md"]["last_corrected"], each["once.md"]["waits"]), (None, "drop"))
         self.assertEqual((each["quiet.md"]["last_corrected"], each["quiet.md"]["waits"]), (None, None))
         self.assertEqual([each[name]["marked"] for name in ("proof.md", "once.md", "quiet.md")], [True, False, False])
         out = self.run_command("status")[1]
         self.assertIn(
-            "lesson proof.md (knowledge, kept 2026-11-20): corrected again 1 time, last 2026-12-05: not working; "
+            f"lesson proof.md (knowledge, kept 2026-11-20): corrected again 1 time, last {last}: not working; "
             "rewritten, waits for the next run\n",
             out,
         )
