@@ -60,11 +60,13 @@ Every hook always exits 0.
 
 m2b sends no telemetry. It opens no network connection of its own, with one exception that you set up
 yourself: where `radar.bitbucket_url` names a Bitbucket Data Center, `m2b radar` asks that server for
-your pull requests, with your token and nothing of your notes. For those on GitHub it starts `gh`,
-which asks GitHub as you are logged in there. Your notes reach a model only
+your pull requests, with your token and nothing of your notes. Two programs it starts reach a host for
+you: `gh` asks GitHub for your pull requests as you are logged in there, and Claude Code reads the
+mail and chat you listed for a sweep of your radar. Your notes reach a model only
 through your Claude Code: the distillate and topic facts in a session, your radar's open entries in
 a session in your Cockpit folder, and in a curation run the
-captures and memory files it reads. A curation run reads your session prompts only after you said
+captures and memory files it reads. In a sweep of your radar, which you start or set to daily, what is
+new in the mail and chat you listed reaches the model the same way. A curation run reads your session prompts only after you said
 yes in setup, and a session hands in proposals by itself only after you turned that on. The full
 table, with
 how to turn each part off, is in

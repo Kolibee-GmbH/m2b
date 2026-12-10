@@ -7,8 +7,8 @@ In short:
   `~/.local/state/m2b/` on each machine ([What m2b handles](#what-m2b-handles)).
 - **No network connection of its own, with one exception you set up.** m2b opens none, until you
   name a Bitbucket Data Center: then `m2b radar` asks that server, and only it, for your pull
-  requests. What a curation run reads reaches a model through Claude Code, on your login, like the
-  text of any session.
+  requests. What a curation run reads, and what a sweep of your radar reads in the mail and chat you
+  listed, reaches a model through Claude Code, on your login, like the text of any session.
 - **What a hostile note can do at most.** A capture written to steer the model that files it can
   put lines into your memory, create tasks in your list and move waiting captures into the archive
   with misleading notes. It cannot run another command, read outside the store or delete the
@@ -78,7 +78,19 @@ a command is set. The titles and authors of the pull requests lie, like those of
 address or the command in the shell of a Claude Code session, so a session that may run `m2b`
 unasked cannot send your token elsewhere. A session you let write `~/.config/m2b/config.json`
 itself can: the token is worth what the server lets it read, so give it read permission only.
-`radar.bitbucket` set to `false` turns the source off. With
+`radar.bitbucket` set to `false` turns the source off.
+
+A sweep of the radar reads the sources `radar/sources.md` lists, your mail and chat among them, in a
+Claude Code session: the one you ask for it, or runs of their own that m2b starts with
+`m2b radar sweep --detach` and, where `radar.sweep` is `daily`, in the background at a session start.
+What a sweep reads reaches the model like the text of any session, and the requests to your mail and
+chat are Claude Code's, through the connectors of your claude.ai account. m2b opens none of them. A
+run of its own loads none of your settings, plugins or MCP servers. Of the connectors it gets only
+the reading tools your `Tools:` lines name, and their sending tools, which are in the session, are
+denied. It has no tool that writes, sends or starts another agent, and adds to the radar only
+through the radar tool. Claude Code keeps what such a run read in its transcript. m2b removes it
+once the run ended well, and a failed run's when a sweep starts seven days later or more, unless
+`radar.keep_sweep_transcripts` keeps them ([the radar](docs/radar.md#sources)). With
 `radar.add` on, which only you turn on, a session adds to the radar through its tool, on words that
 stand in it (what you typed or pasted, or a tool's result, never only Claude's own answer) or on
 your yes, which Claude Code asks you for before the call runs; an entry is filed at once, and one
