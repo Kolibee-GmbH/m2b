@@ -5,6 +5,36 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/), with tags `vX.Y.Z`. How a release is made is in
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## [0.23.0] - 2026-12-10
+
+### Added
+
+- The radar lists the open pull requests of a Bitbucket Data Center beside those of GitHub: those
+  that wait on your review under `Waits on you` and your own under `You wait on`, each under the
+  topic of its repository. Code reads them whenever the radar is read, without a sweep and without a
+  model. You name the server with `radar.bitbucket_url` and a command that prints your HTTP access
+  token with `radar.bitbucket_token_command`; m2b keeps no token, and `radar.bitbucket` turns the
+  source off. Not set up, it does nothing and says nothing. Bitbucket Cloud is not read
+  ([docs/radar.md](docs/radar.md#a-bitbucket-data-center),
+  [#95](https://github.com/Kolibee-GmbH/m2b/pull/95)).
+- A review asked of several people says how many: `waits on your review (8 reviewers, 2 approved)`
+  ([#95](https://github.com/Kolibee-GmbH/m2b/pull/95)).
+- Where the lists cannot be read, the radar names `bitbucket` with why, such as `server not reached`,
+  `token refused` or `token command failed`. After `server not reached` the tab `Cockpit` keeps the
+  pull requests of the last read, only those of the host that failed
+  ([#95](https://github.com/Kolibee-GmbH/m2b/pull/95)).
+
+### Changed
+
+- m2b opens a network connection of its own for the first time, to the Bitbucket server you name.
+  The token goes to that server only: the address must be https, a redirect is not followed, and
+  `m2b config set` refuses to change the address or the command in the shell of a Claude Code
+  session. The README and `SECURITY.md` name this exception, and the README's table of what runs and
+  what leaves the machine has a row for the pull requests and one for the radar sweep
+  ([#95](https://github.com/Kolibee-GmbH/m2b/pull/95)).
+- The setting for GitHub's pull requests is titled `GitHub pull requests in the radar`
+  ([#95](https://github.com/Kolibee-GmbH/m2b/pull/95)).
+
 ## [0.22.0] - 2026-12-08
 
 ### Added
