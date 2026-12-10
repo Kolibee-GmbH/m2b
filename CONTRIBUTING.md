@@ -196,8 +196,8 @@ not logged in is reported as that, not as a failed scenario, and the run ends th
 never shows in the report. After each scenario the runner looks in your Claude Code folder for
 transcripts of its sessions and fails the scenario when it finds one. The test config pauses
 curation, so a run comes only from a step that starts one, never from a session's start. `gh` runs
-logged out, in a config folder of the scenario's own and without a GitHub token, so `m2b radar`
-names none of your pull requests in a transcript; a scenario that needs one brings a stand-in.
+logged out, in a config folder of the scenario's own and without a GitHub token, and no scenario's
+config names a Bitbucket server, so `m2b radar` names none of your pull requests in a transcript; a scenario that needs one brings a stand-in.
 
 A `model.json` can hold three `wordings` of what the owner says, one marked `"language": "de"`;
 a run plays one of them (`--wording 2`), its texts put in for `{name}` in the steps and invariants.

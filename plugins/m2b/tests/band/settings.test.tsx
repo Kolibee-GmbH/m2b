@@ -1814,7 +1814,7 @@ test('the group Radar sources holds the pull requests and each source of the lis
   settings.groups?.splice(2, 0, { name: 'radar-sources', title: 'Radar sources', folded: false })
   const inList = { file: 'radar/sources.md', scope: 'store', default: true, changed_by: 'command' }
   settings.entries.push(
-    fakeSetting('radar.github', 'Pull requests in the radar', 'radar-sources', 1, onOff('radar.github', true)),
+    fakeSetting('radar.github', 'GitHub pull requests in the radar', 'radar-sources', 1, onOff('radar.github', true)),
     fakeSetting('radar.sources.mail', 'Mail', 'radar-sources', 2, { ...onOff('radar.sources.mail', true), ...inList, does: 'A sweep reads it.' }),
     fakeSetting('radar.sources.chat', 'Chat', 'radar-sources', 3, { ...onOff('radar.sources.chat', false), ...inList, does: 'A sweep reads it.' }),
   )

@@ -127,7 +127,8 @@ radar.sources.<source> false` writes that line and `true` removes it, and the pa
 each source with on and off under **Radar sources**; `radar.sessions`, `radar.github` and
 `radar.bitbucket` turn the built-in waiting sessions and [pull requests](#pull-requests) off. The tab `Cockpit` shows each source with its time
 and its windows not read. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
-`gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
+`gh`, which `radar.github` turns off) and `capture` (the filing). The pull requests of a Bitbucket
+Data Center need none either ([Pull requests](#pull-requests)). A source that was not read is
 named under the lists, with why.
 
 An `ask` is shown as yours to answer only when every source where your own answers lie was read

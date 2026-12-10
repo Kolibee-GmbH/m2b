@@ -19,7 +19,7 @@ import type { Gone } from './cockpit'
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
  * are listed where they belong and close nothing: they are no entries, and what ends them is the
- * session or GitHub; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
+ * session or the pull request's host; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
  * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
  * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
  * Each source of the owner's list stands in a part of its own with how far it was read, and below it
@@ -610,7 +610,8 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   }
 }
 
-// The one kind of address a pull request's title links to: what gh gives. Any other scheme a
+// The one kind of address a pull request's title links to: what gh gives, and a Bitbucket Data Center
+// at its https address. Any other scheme a
 // terminal would open as it stands, so it is drawn as no link.
 const LINKED_SCHEME = 'https://'
 

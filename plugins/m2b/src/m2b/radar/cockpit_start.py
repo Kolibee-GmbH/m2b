@@ -3,11 +3,11 @@ session in the owner's Cockpit folder (``cockpit.folder``) alone.
 
 The owner speaks of an entry or of his radar in that session as he sees it in the tab; without this
 part the session would ask the radar first. So every open entry of every topic comes, each with its
-id, as ``view.build`` gives it from the store, without sessions and pull requests (they need ``gh``
-and other programs, which a session start does not wait for); how far each source was read; and
-what a sweep could not file, as who and what alone. Never the words an entry stands on, never why a
-reading failed: both can hold what others wrote, and the header names the part data. The words of
-an entry are one command away, ``m2b radar list --json``.
+id, as ``view.build`` gives it from the store, without sessions and pull requests (they need ``gh``,
+other programs and a Bitbucket server where one is named, none of which a session start waits for);
+how far each source was read; and what a sweep could not file, as who and what alone. Never the
+words an entry stands on, never why a reading failed: both can hold what others wrote, and the
+header names the part data. The words of an entry are one command away, ``m2b radar list --json``.
 
 The part is an output of its own, measured by Claude Code on its own, so it takes no room from the
 distillate. Its cap is fixed per section, the sum below the 9,500 characters at which Claude Code

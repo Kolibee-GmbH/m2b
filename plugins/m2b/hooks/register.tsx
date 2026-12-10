@@ -1050,7 +1050,7 @@ async function whyNotOpen($: EngineInterface, task: OpenTask): Promise<string | 
 /**
  * Turns the pane to the tab `Cockpit` and reads the radar as the store holds it now. The first lines
  * are the answer the core kept last, with when it was read, and the fresh read replaces them: it
- * waits on `gh`, the task list and the calendar. As a task's title, who and what are kept by the
+ * waits on `gh`, a Bitbucket Data Center where one is named, the task list and the calendar. As a task's title, who and what are kept by the
  * module that draws them, for this opening alone.
  */
 async function showRadar($: EngineInterface, focusKey: string | null, isDialog = true): Promise<void> {
@@ -1078,7 +1078,7 @@ async function turnToRadar($: EngineInterface, isDialog: boolean): Promise<strin
 /**
  * The view the pane starts in: in the Cockpit folder, the owner's management session, the tab
  * `Cockpit`, where everything that waits for an answer stands; anywhere else the Overview. The
- * radar is read behind the pane, so neither Escape nor a command waits on `gh` or the calendar,
+ * radar is read behind the pane, so neither Escape nor a command waits on `gh`, a Bitbucket server or the calendar,
  * and no visit is counted: the owner did not turn to the tab.
  */
 async function turnToStart($: EngineInterface): Promise<void> {

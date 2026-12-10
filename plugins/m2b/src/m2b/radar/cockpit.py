@@ -1,9 +1,10 @@
 """The last answer of ``m2b radar --json --day``, kept in the machine's state folder for the Cockpit.
 
 The tab draws its first lines from it the moment it is turned to, with when it was read, and replaces
-them when its own read comes: the read waits on ``gh``, the task list and the calendar, and takes
-seconds. The file holds who and what as the store does, so it is the owner's alone (0600) and lies on
-this machine, never in the store. The core writes it, the mod only reads it.
+them when its own read comes: the read waits on ``gh``, on a Bitbucket Data Center where one is named,
+on the task list and on the calendar, and takes seconds. The file holds who and what as the store
+does, so it is the owner's alone (0600) and lies on this machine, never in the store. The core writes
+it, the mod only reads it.
 """
 
 from __future__ import annotations

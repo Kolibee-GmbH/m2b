@@ -325,7 +325,7 @@ def _of_this_machine() -> tuple[Setting, ...]:
         _switch(
             MACHINE,
             "radar.github",
-            "Pull requests in the radar",
+            "GitHub pull requests in the radar",
             "m2b radar asks gh, where it is installed and logged in, for the open pull requests that wait on your "
             "review and your own. It reads and shows them; nothing is written to GitHub.",
             True,
