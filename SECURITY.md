@@ -5,8 +5,10 @@ In short:
 - **What m2b touches.** Your notes, your task list and, with the worklog add-on, a record of when
   you work in which folder. They stay in folders you chose: the store, and `~/.config/m2b/` and
   `~/.local/state/m2b/` on each machine ([What m2b handles](#what-m2b-handles)).
-- **No network connection of its own.** m2b opens none. What a curation run reads reaches a model
-  through Claude Code, on your login, like the text of any session.
+- **No network connection of its own, with one exception you set up.** m2b opens none, until you
+  name a Bitbucket Data Center: then `m2b radar` asks that server, and only it, for your pull
+  requests. What a curation run reads, and what a sweep of your radar reads in the mail and chat you
+  listed, reaches a model through Claude Code, on your login, like the text of any session.
 - **What a hostile note can do at most.** A capture written to steer the model that files it can
   put lines into your memory, create tasks in your list and move waiting captures into the archive
   with misleading notes. It cannot run another command, read outside the store or delete the
@@ -23,8 +25,8 @@ In short:
 
 Your notes, your task list and, with the worklog add-on, a record of when you work in which
 folder. All of it stays in folders you chose: the store, `~/.config/m2b/` and `~/.local/state/m2b/`
-on each machine. m2b makes no network calls of its own; the model steps go
-through Claude Code like any session.
+on each machine. m2b makes no network calls of its own, except to a Bitbucket Data Center you
+name for the radar's pull requests. The model steps go through Claude Code like any session.
 
 What goes into the store is yours to decide, also from work: a session keeps what you ask it to,
 a customer's document or what someone told you in confidence among it. A file you name with its
@@ -59,7 +61,36 @@ say what a session asked you. Nothing of what you typed is in it. `m2b radar` re
 session Claude Code no longer lists, and nothing of it reaches the store. Where `gh` is installed and
 logged in, `m2b radar` asks it for the open pull requests that wait on your review and your own
 (`gh search prs`, as you are logged in there); it reads them to show them and writes nothing, to
-GitHub or to the store. `radar.github` set to `false` in the machine config turns that off. With
+GitHub or to the store. `radar.github` set to `false` in the machine config turns that off.
+
+Where `radar.bitbucket_url` names a Bitbucket Data Center, `m2b radar` asks that server itself, the
+one place where m2b opens a network connection: two `GET` requests for the open pull requests that
+wait on your review and your own. It sends your HTTP access token and nothing of your notes, and
+writes nothing, to the server or to the store. m2b keeps no token: it starts the command
+`radar.bitbucket_token_command` names, without a shell and with nothing to read from, and holds what
+that prints in memory for the two requests. The token is sent to the named server only. The address
+must be `https` (`http` only for an address of this machine itself) and may hold no user name or
+password, the certificate is checked and no setting turns that off, and a redirect is not followed.
+No message of m2b repeats the token, the command line, what the command printed or what the server
+answered: the reason a read failed is one of a fixed list, and the list of settings says only whether
+a command is set. The titles and authors of the pull requests lie, like those of GitHub, in
+`~/.local/state/m2b/radar-day.json`, which only you can read. `m2b config set` refuses to write the
+address or the command in the shell of a Claude Code session, so a session that may run `m2b`
+unasked cannot send your token elsewhere. A session you let write `~/.config/m2b/config.json`
+itself can: the token is worth what the server lets it read, so give it read permission only.
+`radar.bitbucket` set to `false` turns the source off.
+
+A sweep of the radar reads the sources `radar/sources.md` lists, your mail and chat among them, in a
+Claude Code session: the one you ask for it, or runs of their own that m2b starts with
+`m2b radar sweep --detach` and, where `radar.sweep` is `daily`, in the background at a session start.
+What a sweep reads reaches the model like the text of any session, and the requests to your mail and
+chat are Claude Code's, through the connectors of your claude.ai account. m2b opens none of them. A
+run of its own loads none of your settings, plugins or MCP servers. Of the connectors it gets only
+the reading tools your `Tools:` lines name, and their sending tools, which are in the session, are
+denied. It has no tool that writes, sends or starts another agent, and adds to the radar only
+through the radar tool. Claude Code keeps what such a run read in its transcript. m2b removes it
+once the run ended well, and a failed run's when a sweep starts seven days later or more, unless
+`radar.keep_sweep_transcripts` keeps them ([the radar](docs/radar.md#sources)). With
 `radar.add` on, which only you turn on, a session adds to the radar through its tool, on words that
 stand in it (what you typed or pasted, or a tool's result, never only Claude's own answer) or on
 your yes, which Claude Code asks you for before the call runs; an entry is filed at once, and one

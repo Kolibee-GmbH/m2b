@@ -298,7 +298,7 @@ what you can press.
   promises and follow-ups due today or before and what a sweep could not file, as counts and never
   who, so no name from your mail stands beside a chat. `Cockpit` turns the pane to the tab where
   they stand. m2b counts them from the radar's files in your store, in the same minute's read as the
-  band, without asking GitHub or the calendar; where nothing waits there is no line.
+  band, without asking GitHub, a Bitbucket server or the calendar; where nothing waits there is no line.
 - **Today** lists your own tasks due today, then the overdue ones, the most recent first,
   whatever the band shows of them: `due today` in the warning color, `overdue` in the error
   color, each title at full strength. The tab `Tasks` lists
@@ -472,7 +472,7 @@ A value the file holds that is none of the switch's own, such as a `curation.mod
 machine and the folders m2b is left out of: each shows its value, marked, and below it the
 command that changes it (`change: m2b curate take-over`).
 
-**About this setup** is one row: the button `23 settings` and beside it `that only inform or are
+**About this setup** is one row: the button `25 settings` and beside it `that only inform or are
 changed by a command`. A press on it turns the view to that group alone, under an eighth tab that
 bears its title: each setting as its title with its value, and below it what changes it, the
 command, the setup skill, where it is edited by hand, or that m2b keeps it.
@@ -496,14 +496,14 @@ sets nothing, the tab `Overview` above the first setting or the row of `About th
 the last, so Enter pressed once more never sets a value. After a press on that row it is on the
 tab `Settings`. Escape hands the keyboard back to the prompt.
 
-![The pane beside the chat, driven with the keyboard. After /m2b-settings the focus is on the tab "Settings", and thirteen Tabs put it on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "23 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "23 settings" again. Enter there opens the eighth tab "About this setup" with 23 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
+![The pane beside the chat, driven with the keyboard. After /m2b-settings the focus is on the tab "Settings", and fourteen Tabs put it on "sonnet" beside the marked "haiku" under "Model of curation"; Enter puts "undo" and "changing to sonnet" where the values stood, and Enter on "undo" takes the press back, with the focus on "25 settings", the row of "About this setup" below the settings. Five Shift+Tabs lead back to "sonnet"; pressed again and left alone, it is written after five seconds: the row reads "haiku" as a button and "sonnet" marked, and the focus is on "25 settings" again. Enter there opens the eighth tab "About this setup" with 25 settings that only inform or are changed by a command, the store folder, the kind of store and the machine's name among them, each with what changes it](images/pane-settings.gif)
 
 <sub>One real Claude Code session on a demo machine with invented notes, recorded by `scripts/readme-demo --only pane-settings`. Only keys are typed and no model is asked; the five seconds a press waits run as recorded.</sub>
 
-Twelve settings are switches: `curation.read_sessions`, `curation.paused`,
-`curation.run_after_answers`, `curation.git_commit`,
-`band.place`, `band.due_tasks`, `band.topics`, `sessions.propose`, `radar.github`, `radar.add`, `curation.model` and your
-`language`. Their
+Sixteen settings are switches: `band.place`, `band.due_tasks`, `band.topics`, `curation.read_sessions`,
+`sessions.propose`, `radar.add`, `radar.sweep`, `radar.keep_sweep_transcripts`, `radar.github`,
+`radar.sessions`, `radar.bitbucket`, `curation.model`, `curation.paused`, `curation.run_after_answers`,
+`curation.git_commit` and your `language`. Their
 values are the buttons. A press on one writes nothing for five seconds: where the values stood
 is `undo` and what the press does, as after keep and drop.
 
@@ -640,7 +640,8 @@ as long as the tab is shown, and never in the session's state, which other plugi
 ### What you promised, what waits on you
 
 The tab `Cockpit` shows the radar, read with `m2b radar --json --day` the moment you turn the
-pane to it. Until that read comes, which waits on `gh`, the task list and the calendar, it shows
+pane to it. Until that read comes, which waits on `gh`, on a Bitbucket Data Center where you named
+one, on the task list and on the calendar, it shows
 the answer m2b kept from the last one, led by `as of 09:12 · reading the radar…`; where the read
 fails, those lines stay and say why. Where `cockpit.folder` names your Cockpit folder, the folder you
 manage your day from, the tab begins with `Your Cockpit`: inside herdr `[ go ] to the session in
@@ -665,10 +666,11 @@ and what it is about, with `ask` and `close`, and below it its day (`due 2030-03
 2030-03-01`), its topic and the source it was read in. A session that waits on you and a pull
 request that waits on your review stand under `Waits on you`, your own pull requests under `You
 wait on`, after the entries, under a line `Sessions` and `Pull requests`, and without a button:
-what ends them is the session or GitHub. A session is its folder's name and what it waits on; a
+what ends them is the session or the pull request's host. A session is its folder's name and what it waits on; a
 pull request is its title, and below it the repository without its owner and the number
-(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`). The
-title is a link to the pull request on GitHub: a click opens it, in a terminal that draws links
+(`portal#12`), `draft` for a draft and, where it waits on your review, who asks (`by dana`) and,
+where a Bitbucket Data Center says that several were asked, how many (`9 reviewers`). The
+title is a link to the pull request on its host, GitHub or your Bitbucket Data Center: a click opens it, in a terminal that draws links
 (in some with Cmd or Ctrl held), and in the desktop app. A terminal that draws none shows the
 address after the title.
 

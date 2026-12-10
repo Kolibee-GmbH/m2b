@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shlex
+import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,11 +83,22 @@ DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST = "off", "count", "list"
 DUE_TASKS_CHOICES = (DUE_TASKS_OFF, DUE_TASKS_COUNT, DUE_TASKS_LIST)
 DEFAULT_DUE_TASKS = DUE_TASKS_COUNT
 SESSIONS_KEYS = ("propose",)
-RADAR_KEYS = ("github", "add", "keep_sweep_transcripts", "sweep", "sessions")
+RADAR_KEYS = (
+    "github",
+    "add",
+    "keep_sweep_transcripts",
+    "sweep",
+    "sessions",
+    "bitbucket",
+    "bitbucket_url",
+    "bitbucket_token_command",
+)
 COCKPIT_KEYS = ("folder",)
 # When a sweep of the owner's sources starts on its own: never, or at a session start once a day.
 SWEEP_OFF, SWEEP_DAILY = "off", "daily"
 SWEEP_CHOICES = (SWEEP_OFF, SWEEP_DAILY)
+# The hosts that are this machine itself, the only ones a Bitbucket address reaches over http.
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 # The sections whose keys are each a setting of its own. ``executables`` is one setting, the
 # programs it names, and ``addons`` holds one per add-on.
 SECTION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -209,6 +222,13 @@ class RadarSettings:
     sweep: str = SWEEP_OFF
     # Whether m2b radar lists the sessions that wait on the owner, from the band's files.
     sessions: bool = True
+    # Whether ``m2b radar`` asks the Bitbucket Data Center ``bitbucket_url`` names for the pull requests
+    # that wait on the owner and his own. On, and it does nothing until an address is set.
+    bitbucket: bool = True
+    # The server's address, https; None where the source is not set up.
+    bitbucket_url: str | None = None
+    # The command line that prints the owner's access token, started without a shell. m2b keeps no token.
+    bitbucket_token_command: str | None = None
 
 
 @dataclass(frozen=True)
@@ -365,7 +385,59 @@ def _radar(fields: Fields) -> RadarSettings:
         keep_sweep_transcripts=fields.boolean("keep_sweep_transcripts", default=False),
         sweep=fields.choice("sweep", SWEEP_CHOICES, default=SWEEP_OFF),
         sessions=fields.boolean("sessions", default=True),
+        bitbucket=fields.boolean("bitbucket", default=True),
+        bitbucket_url=_bitbucket_url(fields),
+        bitbucket_token_command=_bitbucket_token_command(fields),
     )
+
+
+def _bitbucket_url(fields: Fields) -> str | None:
+    """The server's address, where one is set. The owner's token is sent there, so it is https, and
+    http only to this machine itself. A person may try the address with the token in it, and it would
+    then be shown with the settings: no error here repeats what was written."""
+    written = fields.optional_string("bitbucket_url")
+    if written is None:
+        return None
+    no_address = "must be the server's https address, like https://git.example.com"
+    try:
+        parts = urllib.parse.urlsplit(written)
+        host, _ = parts.hostname, parts.port
+    except ValueError:
+        raise fields.error("bitbucket_url", no_address) from None
+    if not host or parts.scheme not in ("https", "http"):
+        raise fields.error("bitbucket_url", no_address)
+    if any(sign.isspace() or not sign.isprintable() for sign in written):
+        raise fields.error("bitbucket_url", no_address)
+    if parts.username is not None or parts.password is not None:
+        raise fields.error(
+            "bitbucket_url",
+            "must not hold a user name or a password; the token comes from radar.bitbucket_token_command",
+        )
+    if "?" in written or "#" in written:
+        raise fields.error("bitbucket_url", "must end with the server's path, without ? or #")
+    if parts.scheme == "http" and host not in LOOPBACK_HOSTS:
+        raise fields.error(
+            "bitbucket_url",
+            "must be https, so the token is never sent in the clear; http reaches this machine itself only",
+        )
+    return written
+
+
+def _bitbucket_token_command(fields: Fields) -> str | None:
+    """The command line that prints the token, where one is set: one a shell would take, since it is
+    split as a shell splits it and started without one. No error repeats it."""
+    written = fields.optional_string("bitbucket_token_command")
+    if written is None:
+        return None
+    try:
+        names_a_program = bool(shlex.split(written))
+    except ValueError:
+        raise fields.error(
+            "bitbucket_token_command", "must be a command line as a shell takes it; a quote in it is not closed"
+        ) from None
+    if not names_a_program:
+        raise fields.error("bitbucket_token_command", "must name a program")
+    return written
 
 
 def _cockpit(fields: Fields, home: Path) -> CockpitSettings:

@@ -242,9 +242,10 @@ def answering_beats() -> tuple[Beat, ...]:
 # the tab ``Settings``, which the command puts the focus on, the last of the tabs: every value that
 # is not in force of the settings above it (two each of where the band stands and of the tasks in the band,
 # one each of the topics, of reading the sessions, of handing in, of sessions adding to the radar, of
-# the daily sweep, of keeping the transcripts of sweeps, of the pull requests in the radar and of the
-# waiting sessions in it; the demo store lists no radar source), then it.
-TABS_TO_THE_MODEL = 13
+# the daily sweep, of keeping the transcripts of sweeps, of GitHub's pull requests in the radar, of the
+# waiting sessions in it and of the pull requests of a Bitbucket Data Center; the demo store lists no
+# radar source), then it.
+TABS_TO_THE_MODEL = 14
 # How many Shift+Tabs lead back to it from the row of "About this setup", the last button of the
 # view: every value that is not in force of the settings below the model (one each of the pause,
 # of the run after the answers, of the git commit and of the language), then it.

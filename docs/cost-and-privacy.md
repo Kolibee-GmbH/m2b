@@ -1,6 +1,7 @@
 # Cost and privacy
 
-What a curation run costs, which steps call a model, and what each of them hands it.
+What a curation run and a sweep of your radar cost, which steps call a model, and what each of them
+hands it.
 [What runs on your machine](../README.md#what-runs-on-your-machine) is the overview of what m2b
 starts and when; [SECURITY.md](../SECURITY.md) says what a hostile note can do and how a model
 step is fenced.
@@ -22,7 +23,7 @@ the runs that start by themselves ([Configuration](configuration.md)).
 
 ## Which steps call a model, and what reaches it
 
-**The model.** Only a curation run calls a model, and only for a step with something to read:
+**The model.** A curation run calls a model, and only for a step with something to read:
 ingest for new captures, refresh for a fact past its day, lint for a broken link in memory with
 exactly one candidate, the reading of your sessions once in a run while it is on and you typed
 something since the last reading, the check of your lessons against the files every session loads
@@ -31,6 +32,13 @@ unless the day had no sessions. Each step runs with `curation.model` (`haiku` by
 for more careful filing at a higher cost) and stops after `curation.max_turns` turns;
 `curation.max_budget_usd`, unset by default, caps its spending. It runs on your Claude Code login
 and is billed like your sessions.
+
+A sweep of your radar calls a model too, where you start one or set `radar.sweep` to `daily`
+([the radar](radar.md#sources)). In a session it is that session's model. A sweep on its own is
+Claude Code sessions of its own with `sonnet`, each at most 120 turns and US$3 by Claude Code's
+estimate, at most 6 runs or 15 minutes a sweep. Measured on 2026-12-07: a day of one mailbox and one
+chat took 65 seconds, 16 turns and US$0.98 at API prices. The pull requests in the radar cost no
+model: code reads them.
 
 **What reaches the model.** In a curation step: what the step's rules allow, nothing else. Ingest
 and lint read the captures and memory files, ingest also a picture or a document in the inbox, a
@@ -49,7 +57,10 @@ At every reading, when the lessons every session starts with or the files every 
 changed since the last check, a third call that can call nothing gets those lessons with
 `~/.claude/CLAUDE.md`, its rules without `paths` and the output style chosen there; it may start in
 a run in which you typed nothing. With the worklog add-on, its step sees the period's prompts and last
-answers, commits and session folders, the inbox and memory (below). In every session:
+answers, commits and session folders, the inbox and memory (below). In a sweep of your radar: what
+is new in the sources `radar/sources.md` lists, your mail and chat among it, at most 30 items a
+source in a run, read by Claude Code from files or with the connectors of your claude.ai account. In
+every session:
 the distillate, the lessons you kept, the routing rule and the notices at session start; in your
 Cockpit folder also your radar's open entries with who and what, how far each source was read, and
 before each prompt what changed on it and the day; before a

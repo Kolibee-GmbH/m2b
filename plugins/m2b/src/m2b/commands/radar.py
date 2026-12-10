@@ -37,7 +37,19 @@ from m2b.notes.frontmatter import FROM_PROPOSAL, KIND, KIND_WORKLOG, Note, NoteF
 from m2b.notes.layout import INBOX, MEMORY, MEMORY_INDEX
 from m2b.notes.memory_index import Topic, TopicBlock, split_topics
 from m2b.proposals import ProposalsError
-from m2b.radar import cockpit, entries, from_session, pending, pulls, sessions, sweep_chain, sweep_run, task_link, view
+from m2b.radar import (
+    bitbucket,
+    cockpit,
+    entries,
+    from_session,
+    pending,
+    pulls,
+    sessions,
+    sweep_chain,
+    sweep_run,
+    task_link,
+    view,
+)
 from m2b.radar.entries import ASK, CONFIRMED, PROMISE, QUOTED, WAIT, Entry, EntryExistsError, Radar, RadarError
 from m2b.radar.sources import (
     BUILT_IN,
@@ -123,10 +135,11 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
     topics = [block.topic for block in blocks]
     home = context.environ.get("HOME")
     placed = [(_topic_of(session.folder, topics, home), session) for session in waiting.sessions]
-    found = pulls.pull_requests([config.executables.get("gh", "gh")], config.radar.github)
+    found = _pull_requests(config)
     placed_pulls = [
-        (_topic_of_repository(pull.repository, blocks), pull, review_requested)
-        for review_requested, listed_pulls in ((True, found.review_requested), (False, found.authored))
+        (_topic_of_repository(pull.addresses, blocks), pull, review_requested)
+        for _, read in found
+        for review_requested, listed_pulls in ((True, read.review_requested), (False, read.authored))
         for pull in listed_pulls
     ]
     shown = view.build(
@@ -136,8 +149,7 @@ def radar_view(arguments: argparse.Namespace, context: Context) -> int:
         shown.not_read.append(view.NotRead("sessions", TURNED_OFF))
     elif not waiting.checked:
         shown.not_read.append(view.NotRead("sessions", view.SESSIONS_NOT_CHECKED))
-    if found.not_read is not None:
-        shown.not_read.append(view.NotRead("github", found.not_read))
+    shown.not_read.extend(view.NotRead(source, read.not_read) for source, read in found if read.not_read is not None)
     _name_unreadable(radar)
     _name_problems(problems + waiting.unreadable)
     held = _pending_or_named(store)
@@ -262,7 +274,7 @@ def _more_lines(topic: view.TopicView, kind: str, now: datetime.datetime) -> lis
     under "Waits on you", the owner's own pull requests under "You wait on"."""
     if kind == ASK:
         return [_session_line(session, now) for session in topic.sessions] + [
-            _pull_line(pull, "waits on your review") for pull in topic.review_requested
+            _pull_line(pull, "waits on your review" + _among(pull)) for pull in topic.review_requested
         ]
     if kind == WAIT:
         return [
@@ -274,6 +286,25 @@ def _more_lines(topic: view.TopicView, kind: str, now: datetime.datetime) -> lis
 def _pull_line(pull: pulls.PullRequest, what: str) -> str:
     """`pull request acme/export#12  Add the CSV export: waits on your review`"""
     return f"pull request {pull.repository}#{pull.number}  {_one_line(pull.title)}: {what}"
+
+
+def _among(pull: pulls.PullRequest) -> str:
+    """` (9 reviewers, 2 approved)` where the source says that others were asked as well: a review
+    asked of nine waits on the owner less than one asked of him alone."""
+    if pull.reviewers is None or pull.reviewers < 2:
+        return ""
+    return f" ({pull.reviewers} reviewers{f', {pull.approved} approved' if pull.approved else ''})"
+
+
+def _pull_requests(config: MachineConfig) -> list[tuple[str, pulls.PullRequests]]:
+    """What each source of pull requests gave, by the source's name: GitHub, and a Bitbucket Data Center
+    where one is set up."""
+    found = [(pulls.GITHUB, pulls.pull_requests([config.executables.get("gh", "gh")], config.radar.github))]
+    radar = config.radar
+    from_bitbucket = bitbucket.pull_requests(radar.bitbucket_url, radar.bitbucket_token_command, radar.bitbucket)
+    if from_bitbucket is not None:
+        found.append((bitbucket.BITBUCKET, from_bitbucket))
+    return found
 
 
 NO_CALENDAR = cockpit.NO_CALENDAR
@@ -337,6 +368,7 @@ def _day_json(
 def _pull_json(pull: pulls.PullRequest, today: datetime.date) -> dict[str, Any]:
     return {
         "older": pulls.is_older(pull, today),
+        "source": pull.source,
         "repository": pull.repository,
         "number": pull.number,
         "title": pull.title,
@@ -344,16 +376,18 @@ def _pull_json(pull: pulls.PullRequest, today: datetime.date) -> dict[str, Any]:
         "author": pull.author,
         "updated": iso(pull.updated),
         "draft": pull.draft,
+        "reviewers": pull.reviewers,
+        "approved": pull.approved,
     }
 
 
-def _topic_of_repository(repository: str, blocks: list[TopicBlock]) -> str | None:
-    """The first topic whose repository line names this GitHub repository, as a project topic does."""
-    wanted = address_of(f"github.com/{repository}")
+def _topic_of_repository(addresses: Sequence[str], blocks: list[TopicBlock]) -> str | None:
+    """The first topic whose repository line names one of the repository's addresses, as a project topic does."""
+    wanted = {address_of(address) for address in addresses}
     for block in blocks:
         for line in block.text.split("\n"):
             found = REPOSITORY_LINE.match(line)
-            if found is not None and address_of(found.group("address")) == wanted:
+            if found is not None and address_of(found.group("address")) in wanted:
                 return block.topic.name
     return None
 

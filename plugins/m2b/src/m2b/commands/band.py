@@ -164,8 +164,8 @@ def _session_part(config: MachineConfig, context: Context, session_id: str) -> d
 def _radar_part(config: MachineConfig, context: Context, today: datetime.date) -> dict[str, Any]:
     """What others wait for, as counts and without a name: the open asks, the promises due by today, the
     waits whose follow-up day came and what a sweep could not file. Read from the store's ``radar/``
-    files alone, never from ``gh`` or the calendar, so it costs the minute's answer no network; a radar
-    that cannot be read is named in ``error``."""
+    files alone, never from ``gh``, a Bitbucket server or the calendar, so it costs the minute's answer no
+    network; a radar that cannot be read is named in ``error``."""
     try:
         store = configured_store(config, context.machine)
         open_entries = Radar(store).entries()

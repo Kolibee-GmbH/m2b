@@ -205,6 +205,7 @@ class CatalogTest(unittest.TestCase):
                 "curation.run_after_answers",
                 "language",
                 "radar.add",
+                "radar.bitbucket",
                 "radar.github",
                 "radar.keep_sweep_transcripts",
                 "radar.sessions",
@@ -298,7 +299,12 @@ class CatalogTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            by_name["radar-sources"], ((catalog.MACHINE, "radar.github"), (catalog.MACHINE, "radar.sessions"))
+            by_name["radar-sources"],
+            (
+                (catalog.MACHINE, "radar.github"),
+                (catalog.MACHINE, "radar.sessions"),
+                (catalog.MACHINE, "radar.bitbucket"),
+            ),
         )
         self.assertEqual(
             by_name["curation"][:2], ((catalog.MACHINE, "curation.model"), (catalog.STORE, "curating_machine"))

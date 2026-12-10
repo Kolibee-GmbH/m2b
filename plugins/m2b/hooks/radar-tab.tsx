@@ -19,7 +19,7 @@ import type { Gone } from './cockpit'
  * it, which opens the field `outcome`; Enter there closes the entry with those words after the
  * undo window, as the owner's own press (`m2b radar close`). A session that waits and a pull request
  * are listed where they belong and close nothing: they are no entries, and what ends them is the
- * session or GitHub; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
+ * session or the pull request's host; in herdr a session that waits has `go`, which focuses the pane it runs in. What a sweep found and could not file waits in a part of its own, with `keep`,
  * which files it as a confirmed entry, and `drop` (`m2b radar pending`), each after the undo window
  * as the owner's own press; one kept for a credential near it says only where and when, with `drop`.
  * Each source of the owner's list stands in a part of its own with how far it was read, and below it
@@ -552,7 +552,9 @@ function sweepOf(value: unknown): SweepLook | null {
 const SOURCES = 'sources'
 // What the core names among the sources not read for the built-in ones; a source of the list of the
 // same name does not hide them.
-const BUILT_IN_NOT_READ: readonly string[] = ['github', 'sessions']
+const BUILT_IN_NOT_READ: readonly string[] = ['github', 'bitbucket', 'sessions']
+// The source of a pull request that names none: an answer kept before a second source came.
+const GITHUB = 'github'
 const NOT_SET_UP = 'not set up'
 
 type Fields = Record<string, unknown>
@@ -608,7 +610,8 @@ function sessionOf(value: unknown, topic: string | null): RadarRow | null {
   }
 }
 
-// The one kind of address a pull request's title links to: what gh gives. Any other scheme a
+// The one kind of address a pull request's title links to: what gh gives, and a Bitbucket Data Center
+// at its https address. Any other scheme a
 // terminal would open as it stands, so it is drawn as no link.
 const LINKED_SCHEME = 'https://'
 
@@ -631,15 +634,19 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     return null
   }
   const author = text(value['author'])
+  const reviewers = value['reviewers']
   const origin = [
     `${repository.split('/').at(-1) ?? repository}#${number}`,
     ...(value['draft'] === true ? ['draft'] : []),
     ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
+    // A review asked of several waits on the person less than one asked of them alone.
+    ...(waitsOnReview && typeof reviewers === 'number' && reviewers > 1 ? [`${reviewers} reviewers`] : []),
   ]
   return {
     kind: 'said',
     group: 'pulls',
-    key: `pull:${repository}#${number}`,
+    // With its source: two servers can each have a pull request of the same repository name and number.
+    key: `pull:${text(value['source']) ?? GITHUB}:${repository}#${number}`,
     title,
     origin,
     topic,

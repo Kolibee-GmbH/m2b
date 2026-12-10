@@ -20,7 +20,7 @@ shows, what it reads, the radar's sources, curation, and last what only informs 
 command. A list by file (``settings``) and a view by intent read the same entries.
 
 Each source the owner's ``radar/sources.md`` names is a switch too (``source_setting``), under the
-key ``radar.sources.<name>``, in the group of the radar's sources after the two built in. It is no
+key ``radar.sources.<name>``, in the group of the radar's sources after the three built in. It is no
 key of the three files: the list names the sources, and its line ``Off: yes`` is the value.
 """
 
@@ -325,7 +325,7 @@ def _of_this_machine() -> tuple[Setting, ...]:
         _switch(
             MACHINE,
             "radar.github",
-            "Pull requests in the radar",
+            "GitHub pull requests in the radar",
             "m2b radar asks gh, where it is installed and logged in, for the open pull requests that wait on your "
             "review and your own. It reads and shows them; nothing is written to GitHub.",
             True,
@@ -337,6 +337,35 @@ def _of_this_machine() -> tuple[Setting, ...]:
             "m2b radar lists the Claude Code sessions on this machine that wait on you, a permission prompt or "
             "a question they ended with, from what the band notes of each. Off: none are listed.",
             True,
+        ),
+        _switch(
+            MACHINE,
+            "radar.bitbucket",
+            "Bitbucket Data Center pull requests in the radar",
+            "m2b radar asks your Bitbucket Data Center for the open pull requests that wait on your review and "
+            "your own, with the token your command prints. It reads and shows them, and nothing is written to "
+            "the server. It does nothing until radar.bitbucket_url names a server. Bitbucket Cloud is not read.",
+            True,
+        ),
+        _by_command(
+            MACHINE,
+            "radar.bitbucket_url",
+            "Bitbucket Data Center server",
+            "The https address of the server m2b radar asks for pull requests, like https://git.example.com. "
+            "Your token is sent there and nowhere else. You set it in a terminal of your own, and no session "
+            "changes it. Not set, the server is not asked.",
+            "m2b config set radar.bitbucket_url <https address>",
+        ),
+        Setting(
+            "radar.bitbucket_token_command",
+            MACHINE,
+            NAMED,
+            "Command that prints your Bitbucket token",
+            "The command line m2b radar starts, without a shell, for your HTTP access token: one that reads "
+            "your keychain or password manager and prints the token, without asking. m2b keeps no token. You "
+            "set it in a terminal of your own, and no session changes it.",
+            COMMAND,
+            "m2b config set radar.bitbucket_token_command '<command line>'",
         ),
         _switch(
             MACHINE,
@@ -516,8 +545,12 @@ def groups() -> tuple[Group, ...]:
                 (MACHINE, "distillate.skip_under"),
             ),
         ),
-        # The radar's sources each on a switch: the two built in here, then each source of the list.
-        Group(RADAR_SOURCES, "Radar sources", ((MACHINE, "radar.github"), (MACHINE, "radar.sessions"))),
+        # The radar's sources each on a switch: the three built in here, then each source of the list.
+        Group(
+            RADAR_SOURCES,
+            "Radar sources",
+            ((MACHINE, "radar.github"), (MACHINE, "radar.sessions"), (MACHINE, "radar.bitbucket")),
+        ),
         Group(
             CURATION,
             "Curation",
@@ -550,6 +583,8 @@ def groups() -> tuple[Group, ...]:
                 (MACHINE, "curation.max_turns"),
                 (MACHINE, "curation.max_budget_usd"),
                 (MACHINE, "curation.git_directory"),
+                (MACHINE, "radar.bitbucket_url"),
+                (MACHINE, "radar.bitbucket_token_command"),
                 (MACHINE, "executables"),
                 *add_ons,
                 (OWNER, "spheres"),
@@ -613,6 +648,12 @@ def _machine_values(config: MachineConfig) -> dict[str, Shown]:
         "radar.sessions": _plain(config.radar.sessions),
         "radar.keep_sweep_transcripts": _plain(config.radar.keep_sweep_transcripts),
         "radar.sweep": _plain(config.radar.sweep),
+        "radar.bitbucket": _plain(config.radar.bitbucket),
+        "radar.bitbucket_url": _plain(config.radar.bitbucket_url),
+        # Never the command line itself: someone may have written the token into it.
+        "radar.bitbucket_token_command": Shown(
+            None, "not set" if config.radar.bitbucket_token_command is None else "set"
+        ),
         "cockpit.folder": _plain(None if config.cockpit.folder is None else str(config.cockpit.folder)),
         **{
             f"{machine.ADDONS_KEY}.{name}": Shown(None, "on" if addons.is_on(config.addons, name) else "off")

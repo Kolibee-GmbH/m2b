@@ -5,6 +5,9 @@ Code reads them with ``gh``, GitHub's command line, as the owner is logged in th
 ``gh`` cannot be asked, the radar says why, as it does for every source it did not read: ``gh`` is
 not installed, not logged in (``gh`` exits 4 where it needs a login), or failed. ``radar.github`` in
 the machine's config turns the reading off.
+
+A second source, a Bitbucket Data Center (``radar.bitbucket``), gives its pull requests in the same
+form, so the radar lists both alike; each pull request names the source it came from.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ TURNED_OFF = "turned off"
 OLDER_DAYS = 30
 REVIEW_REQUESTED = "--review-requested=@me"
 AUTHORED = "--author=@me"
+# The name of this source, among the sources not read and on each of its pull requests.
+GITHUB = "github"
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,12 @@ class PullRequest:
     author: str | None
     updated: datetime.datetime | None
     draft: bool
+    source: str = GITHUB
+    # The addresses a topic's ``Repository:`` line can name the repository by, as remotes are written.
+    addresses: tuple[str, ...] = ()
+    # How many were asked to review it and how many of them approved; None where the source does not say.
+    reviewers: int | None = None
+    approved: int | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +115,7 @@ def _pull(item: Any) -> PullRequest | None:
         author=login if isinstance(login, str) and login else None,
         updated=_time(item.get("updatedAt")),
         draft=item.get("isDraft") is True,
+        addresses=(f"github.com/{name}",),
     )
 
 
