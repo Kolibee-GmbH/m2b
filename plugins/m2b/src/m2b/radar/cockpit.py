@@ -18,22 +18,28 @@ from typing import Any
 
 from m2b.atomic_file import replace_atomically
 from m2b.paths import MachinePaths
-from m2b.radar import pulls
+from m2b.radar import bitbucket, pulls
 from m2b.radar.view import SESSIONS_NOT_CHECKED
 
 COCKPIT_FILE = "radar-day.json"
 NO_CALENDAR = "no calendar is set up"
+PULL_REQUESTS = "pull_requests"
 # The reads that fail for a moment (no network, a lock, a timeout), by the source `not_read` names and
-# the reason it gives, with the key each topic holds them under. A gh that is missing or logged out, a
-# part turned off, says how things are, not that they could not be read now: those keep nothing.
-PASSING_FAILURES = {"github": (pulls.FAILED, "pull_requests"), "sessions": (SESSIONS_NOT_CHECKED, "sessions")}
+# the reasons it gives, with the key each topic holds them under. A gh that is missing or logged out, a
+# token the server refuses, a part turned off, says how things are, not that they could not be read
+# now: those keep nothing.
+PASSING_FAILURES: Mapping[str, tuple[tuple[str, ...], str]] = {
+    pulls.GITHUB: ((pulls.FAILED,), PULL_REQUESTS),
+    bitbucket.BITBUCKET: (bitbucket.PASSING, PULL_REQUESTS),
+    "sessions": ((SESSIONS_NOT_CHECKED,), "sessions"),
+}
 DAY_PARTS = (("tasks", "tasks_not_read"), ("events", "events_not_read"))
 EMPTY_TOPIC: Mapping[str, Any] = {
     "promise": [],
     "ask": [],
     "wait": [],
     "sessions": [],
-    "pull_requests": {"review_requested": [], "authored": []},
+    PULL_REQUESTS: {"review_requested": [], "authored": []},
 }
 Kept = tuple[Mapping[str, Any], datetime.datetime]
 
@@ -96,10 +102,10 @@ def with_last_good(answer: Mapping[str, Any], kept: Kept | None, now: datetime.d
 
         for item in merged.get("not_read") or []:
             failure = PASSING_FAILURES.get(item.get("source"))
-            at = first_read(item["source"]) if failure is not None and item.get("reason") == failure[0] else None
+            at = first_read(item["source"]) if failure is not None and item.get("reason") in failure[0] else None
             if failure is None or at is None:
                 continue
-            _carry_topics(merged, before, failure[1])
+            _carry_topics(merged, before, failure[1], item["source"])
             item["reason"] = f"{item['reason']}; shown as read at {read_at(datetime.datetime.fromisoformat(at), now)}"
             carried[item["source"]] = at
         day, day_before = merged.get("day"), before.get("day")
@@ -115,16 +121,39 @@ def with_last_good(answer: Mapping[str, Any], kept: Kept | None, now: datetime.d
     return merged
 
 
-def _carry_topics(merged: dict[str, Any], before: Mapping[str, Any], key: str) -> None:
-    """Puts each topic's ``key`` of ``before`` into the same topic of ``merged``, adding a topic it lacks."""
+def _carry_topics(merged: dict[str, Any], before: Mapping[str, Any], key: str, source: str) -> None:
+    """Puts each topic's ``key`` of ``before`` into the same topic of ``merged``, adding a topic it lacks.
+    Of the pull requests it carries those of ``source`` alone, beside the ones another source gave now:
+    a server out of reach must not put the last read of GitHub in place of this one."""
     topics = merged.setdefault("topics", [])
     by_name = {topic.get("topic"): topic for topic in topics}
     for old in before.get("topics") or []:
-        if not isinstance(old, dict) or not old.get(key):
+        if not isinstance(old, dict):
+            continue
+        carried = _pulls_of(old.get(key), source) if key == PULL_REQUESTS else old.get(key)
+        if not carried:
             continue
         topic = by_name.get(old.get("topic"))
         if topic is None:
             topic = {"topic": old.get("topic"), **copy.deepcopy(dict(EMPTY_TOPIC))}
             topics.append(topic)
             by_name[topic["topic"]] = topic
-        topic[key] = copy.deepcopy(old[key])
+        if key != PULL_REQUESTS:
+            topic[key] = copy.deepcopy(carried)
+            continue
+        now = topic.setdefault(key, {})
+        for name, listed in carried.items():
+            now[name] = [*now.get(name, []), *copy.deepcopy(listed)]
+
+
+def _pulls_of(pull_requests: object, source: str) -> dict[str, list[Any]]:
+    """A topic's pull requests that came from ``source``, by their list; none where it has none of that
+    source. One kept before a pull request named its source came from GitHub."""
+    if not isinstance(pull_requests, dict):
+        return {}
+    found = {
+        name: [pull for pull in listed if isinstance(pull, dict) and pull.get("source", pulls.GITHUB) == source]
+        for name, listed in pull_requests.items()
+        if isinstance(listed, list)
+    }
+    return found if any(found.values()) else {}

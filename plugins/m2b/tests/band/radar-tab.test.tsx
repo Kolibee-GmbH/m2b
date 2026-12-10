@@ -334,7 +334,7 @@ test('a title stands out and where it comes from steps back, below it and indent
     for (const heading of ['Sessions', 'Pull requests']) {
       expect(textOf(heading)?.props).toMatchObject({ dimColor: true })
     }
-    for (const key of [`origin:${OFFER}`, 'origin:session:0f6a3c1e-5b7d', 'origin:pull:acme/portal#12']) {
+    for (const key of [`origin:${OFFER}`, 'origin:session:0f6a3c1e-5b7d', 'origin:pull:github:acme/portal#12']) {
       expect((await ui.find({ key }))?.props['paddingLeft']).toBe(2)
     }
     expect(drawn.map(found => shownText(found)).join(' ')).not.toMatch(/pull request |your pull request|acme\//)
@@ -353,7 +353,7 @@ test("a pull request's title is a link to it, with the address gh gave", async (
   const ui = await radarView($)
 
   expect(await links(ui)).toEqual([{ text: 'Add the CSV export', href: PORTAL_PULL }])
-  expect(await linesAt(ui, 'radar:pull:acme/portal#12')).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal'])
+  expect(await linesAt(ui, 'radar:pull:github:acme/portal#12')).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal'])
   await ui.unmount()
 })
 
@@ -712,6 +712,9 @@ test('an answer without sources draws no part for them; sources of another shape
   const github = { slug: 'github', name: 'GitHub', read_until: null, more: 0, failed: null, off: false, refused: null, gaps: [] }
   const named = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'github', reason: 'gh not found' }], sources: [github] }))
   expect(named.state === 'read' ? named.notRead : null).toEqual(['github: gh not found'])
+  const bitbucket = { ...github, slug: 'bitbucket', name: 'Bitbucket' }
+  const both = parseRadar(JSON.stringify({ topics: [], not_read: [{ source: 'bitbucket', reason: 'server not reached' }], sources: [bitbucket] }))
+  expect(both.state === 'read' ? both.notRead : null).toEqual(['bitbucket: server not reached'])
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: [{ slug: 'mail' }] })).state).toBe('failed')
   expect(parseRadar(JSON.stringify({ topics: [], not_read: [], sources: 'none' })).state).toBe('failed')
 })
@@ -917,6 +920,25 @@ test('a pull request nobody touched for 30 days is no row of its own: the older 
 
   const ask = await linesAt(ui, 'part:radar:ask')
   expect(ask?.slice(-3)).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal', '2 older pull requests, not touched for 30 days'])
+  await ui.unmount()
+})
+
+test('a pull request of a second source is a row of its own, also with the repository and number of another, and says how many were asked', async ($, on) => {
+  // Covers: B425
+  const fake = aRadar()
+  const first = fake.radarView.topics[0] as { pull_requests: { review_requested: Record<string, unknown>[] } }
+  const fromGitHub = first.pull_requests.review_requested[0] ?? {}
+  first.pull_requests.review_requested = [
+    fromGitHub,
+    { ...fromGitHub, source: 'bitbucket', title: 'Round the totals', author: 'Dana Whitfield', reviewers: 9, approved: 2 },
+    { ...fromGitHub, source: 'bitbucket', number: 13, title: 'Close the month', reviewers: 1, approved: 0 },
+  ]
+  await start($, on, fake)
+  const ui = await radarView($)
+
+  expect(await linesAt(ui, 'radar:pull:github:acme/portal#12')).toEqual(['Add the CSV export', 'portal#12 · by dana · Acme portal'])
+  expect(await linesAt(ui, 'radar:pull:bitbucket:acme/portal#12')).toEqual(['Round the totals', 'portal#12 · by Dana Whitfield · 9 reviewers · Acme portal'])
+  expect(await linesAt(ui, 'radar:pull:bitbucket:acme/portal#13')).toEqual(['Close the month', 'portal#13 · by dana · Acme portal'])
   await ui.unmount()
 })
 

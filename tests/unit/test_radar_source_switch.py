@@ -24,6 +24,7 @@ WITH_CHAT_ON = (
     "## Chat\n\nRead chat/.\nTools: mcp__acme_chat__get_thread\n"
 )
 GROUP = "radar-sources"
+BUILT_IN_SWITCHES = ["radar.github", "radar.sessions", "radar.bitbucket"]
 
 
 class TurnedTest(unittest.TestCase):
@@ -139,9 +140,15 @@ class SourcesInTheSettingsTest(SwitchCommandTest):
         held = self.in_group()
         self.assertEqual(
             [(entry["key"], entry["place"]) for entry in held],
-            [("radar.github", 1), ("radar.sessions", 2), ("radar.sources.mail", 3), ("radar.sources.chat", 4)],
+            [
+                ("radar.github", 1),
+                ("radar.sessions", 2),
+                ("radar.bitbucket", 3),
+                ("radar.sources.mail", 4),
+                ("radar.sources.chat", 5),
+            ],
         )
-        mail, chat = held[2:]
+        mail, chat = held[3:]
         self.assertEqual(
             (mail["scope"], mail["file"], mail["kind"], mail["title"], mail["choices"], mail["default"]),
             (catalog.STORE, SOURCES_FILE, catalog.SWITCH, "Mail", [True, False], True),
@@ -154,7 +161,7 @@ class SourcesInTheSettingsTest(SwitchCommandTest):
         """Covers: B373"""
         self.sources.write_text("## Mail\nTools: mcp__acme_mail__send_message\n", encoding="utf-8")
 
-        (mail,) = self.in_group()[2:]
+        (mail,) = self.in_group()[3:]
 
         self.assertEqual(mail["value"], True)
         self.assertIn("send", mail["does"])
@@ -163,15 +170,15 @@ class SourcesInTheSettingsTest(SwitchCommandTest):
         """Covers: B373"""
         self.sources.write_text("## Ma​il\n", encoding="utf-8")
 
-        (mail,) = self.in_group()[2:]
+        (mail,) = self.in_group()[3:]
 
         self.assertEqual(mail["title"], "Ma<U+200B>il")
 
-    def test_without_a_list_the_group_holds_the_two_built_in_switches(self) -> None:
+    def test_without_a_list_the_group_holds_the_three_built_in_switches(self) -> None:
         """Covers: B373"""
         self.sources.unlink()
 
-        self.assertEqual([entry["key"] for entry in self.in_group()], ["radar.github", "radar.sessions"])
+        self.assertEqual([entry["key"] for entry in self.in_group()], BUILT_IN_SWITCHES)
         self.assertNotIn(SOURCES_FILE, self.listed()["not_read"])
 
     def test_a_list_that_cannot_be_read_is_named_among_the_files_not_read(self) -> None:
@@ -181,7 +188,7 @@ class SourcesInTheSettingsTest(SwitchCommandTest):
         answer = self.listed()
 
         self.assertIn("could not be read", answer["not_read"][SOURCES_FILE])
-        self.assertEqual([entry["key"] for entry in self.in_group()], ["radar.github", "radar.sessions"])
+        self.assertEqual([entry["key"] for entry in self.in_group()], BUILT_IN_SWITCHES)
 
     def test_the_list_as_text_names_each_source_under_the_file(self) -> None:
         """Covers: B373"""

@@ -70,8 +70,8 @@ def refuse_forbidden_machine_config_change(context: Context, key: str, value: ob
     """The rules of a change of the machine config, for every command that writes a key of it.
 
     They stand here once, because a rule two commands each hold is a rule one of them forgets:
-    no setting of an add-on m2b no longer has, no store path a curating machine cannot use, and
-    handing in turned on by no session.
+    no setting of an add-on m2b no longer has, no store path a curating machine cannot use,
+    handing in turned on by no session, and where the owner's token goes changed by none.
     """
     removed = _removed_addon_written(key)
     if removed is not None:
@@ -90,6 +90,11 @@ def refuse_forbidden_machine_config_change(context: Context, key: str, value: ob
                 f"{switch} is turned on in a terminal of your own, outside Claude Code: with it {what}, "
                 "and no session turns that on"
             )
+    for setting, what in OWNERS_OWN.items():
+        if _writes(setting, key, value):
+            raise UsageError(
+                f"{setting} is set in a terminal of your own, outside Claude Code: {what}, and no session changes that"
+            )
 
 
 # The switches that let a session write by itself; no session turns one on.
@@ -97,6 +102,21 @@ SESSION_SWITCHES = {
     handed_in.SWITCH: "a session hands in proposals with words from what its agent read",
     "radar.add": "a session adds to the radar and closes its entries by itself",
 }
+
+
+# What decides where the owner's token goes; no session writes one. A session that could would send
+# the token to a server of its choosing with the next read of the radar. It holds back a session that
+# may run m2b's commands unasked, not one that may write the config file itself.
+OWNERS_OWN = {
+    "radar.bitbucket_url": "your token is sent to the server it names",
+    "radar.bitbucket_token_command": "m2b starts the command it names",
+}
+
+
+def _writes(setting: str, key: str, value: object) -> bool:
+    """Whether this call writes the setting, under the key itself or with the whole section."""
+    section, _, name = setting.partition(".")
+    return key == setting or (key == section and isinstance(value, dict) and name in value)
 
 
 def _turns_on(switch: str, key: str, value: object) -> bool:

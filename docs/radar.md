@@ -124,14 +124,91 @@ the sweep says which message it cut. `m2b radar` names each source with that tim
 you dismiss it with `m2b radar checked <source> --gap-done <from> <until>`. A line `Off: yes` under a
 source turns it off: it is kept, not read, and named `turned off`. `m2b settings set
 radar.sources.<source> false` writes that line and `true` removes it, and the pane's settings have
-each source with on and off under **Radar sources**; `radar.sessions` and `radar.github` turn the
-built-in waiting sessions and pull requests off. The tab `Cockpit` shows each source with its time
+each source with on and off under **Radar sources**; `radar.sessions`, `radar.github` and
+`radar.bitbucket` turn the built-in waiting sessions and [pull requests](#pull-requests) off. The tab `Cockpit` shows each source with its time
 and its windows not read. Four sources need no line: `session` (what a session read), `tasks`, `github` (read with
 `gh`, which `radar.github` turns off) and `capture` (the filing). A source that was not read is
 named under the lists, with why.
 
 An `ask` is shown as yours to answer only when every source where your own answers lie was read
 past it; until then it says which were not, as `not checked whether you answered: chat` above.
+
+## Pull requests
+
+Beside the entries, the radar lists the open pull requests that wait on your review, under `Waits on
+you`, and your own, under `You wait on`. Each stands under the topic whose `Repository:` line names
+its repository. Code reads them whenever the radar is read: no sweep and no model is involved,
+nothing is written to the host, and nothing of them is kept in the store.
+
+- **GitHub**, with `gh` as you are logged in there. It needs no setup, and `radar.github` turns it
+  off.
+- **A Bitbucket Data Center**, once you name the server. `radar.bitbucket` turns it off. Bitbucket
+  Cloud has another API and is not read.
+
+### A Bitbucket Data Center
+
+In Bitbucket, create an HTTP access token for your user account (**Profile picture**, **Manage
+account**, **HTTP access tokens**, **Create token**), with read permission for projects and
+repositories and no more. Put it where a command can print it, such as the keychain, and name the
+server and that command, in a terminal of your own. On macOS:
+
+```sh
+security add-generic-password -s m2b-bitbucket -a "$USER" -w
+m2b config set radar.bitbucket_url https://git.example.com
+m2b config set radar.bitbucket_token_command "/usr/bin/security find-generic-password -s m2b-bitbucket -w"
+```
+
+The first command asks for the token and stores it. On Linux, `secret-tool store --label "m2b
+Bitbucket" service m2b-bitbucket` stores it and `secret-tool lookup service m2b-bitbucket` prints it.
+
+What holds for the token and its command:
+
+- m2b keeps no token. It starts your command for each read of the radar, takes the one word it
+  prints, and uses it for the two requests of that read.
+- The command is started without a shell, so it takes no pipe and no `$VARIABLE`. Put those into a
+  script and name the script. Name a program outside the usual folders by its full path.
+- It has 5 seconds and nothing to read from. The radar is read in a terminal and each time the tab
+  `Cockpit` reads it, so a password manager that asks for your fingerprint each time is the wrong
+  place for this token.
+- The token goes to the server you named and nowhere else. The address is `https` (`http` only for
+  an address of this machine itself, such as a tunnel), holds no user name or password, and a
+  redirect is not followed.
+- `radar.bitbucket_url` and `radar.bitbucket_token_command` are set in a terminal of your own.
+  `m2b config set` refuses both in the shell of a Claude Code session, so a session cannot point
+  your token at another server through m2b's commands. That holds back a session that may run
+  `m2b` unasked. It does not stop one you let edit `config.json` itself.
+
+m2b asks the server twice, with `GET /rest/api/latest/dashboard/pull-requests`: for the open pull
+requests where you are a reviewer and have neither approved nor asked for work, and for your own
+open ones, the 50 newest of each. A review that was asked of several people says so, as `waits on
+your review (9 reviewers, 2 approved)`. The requests and the fields read are those Atlassian
+documents for Bitbucket Data Center 9.4.
+
+Where the lists cannot be read, the radar names `bitbucket` among the sources not read, with why:
+
+| Reason | What it means |
+|---|---|
+| `turned off` | `radar.bitbucket` is `false` |
+| `no token command` | a server is named and `radar.bitbucket_token_command` is not set |
+| `token command not found`, `token command failed` | the program is not there, or it ended with an error or printed something that is no token: nothing, or more than one word |
+| `token command timed out` | it did not answer in 5 seconds, as one that waits for a password does |
+| `server not reached` | no answer in 10 seconds or no connection, as without the VPN the server sits behind |
+| `certificate not trusted` | the server's certificate is signed by an authority this Python does not know |
+| `token refused` | the server answered 401 or 403: the token expired, was revoked or lacks the permission |
+| `server answered <status>` | another answer than a list, such as 404 for an address that is not the server's, or a redirect |
+| `server failed` | the server answered with an error of its own (500 and above) or with something that is no list |
+
+A reason never holds a word the command or the server wrote. After `server not reached` and `server
+failed` the tab `Cockpit` keeps showing the pull requests of the last read, with when that was.
+
+Python trusts the authorities its own OpenSSL was installed with, not the macOS keychain. For a
+server whose certificate your company signed itself, `SSL_CERT_FILE` in the environment `m2b` runs in
+names a file of certificates to trust, with a Python built on OpenSSL. The `/usr/bin/python3` of
+macOS does not read it. m2b has no setting that turns the check off.
+
+A source named `Bitbucket` in `radar/sources.md` is another thing: a sweep reads it with a
+connector, for what the lists do not show, such as a comment in a pull request that asks you
+something. Both are named `bitbucket` among the sources not read.
 
 ## Where you see it
 

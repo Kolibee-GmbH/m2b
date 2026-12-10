@@ -552,7 +552,9 @@ function sweepOf(value: unknown): SweepLook | null {
 const SOURCES = 'sources'
 // What the core names among the sources not read for the built-in ones; a source of the list of the
 // same name does not hide them.
-const BUILT_IN_NOT_READ: readonly string[] = ['github', 'sessions']
+const BUILT_IN_NOT_READ: readonly string[] = ['github', 'bitbucket', 'sessions']
+// The source of a pull request that names none: an answer kept before a second source came.
+const GITHUB = 'github'
 const NOT_SET_UP = 'not set up'
 
 type Fields = Record<string, unknown>
@@ -631,15 +633,19 @@ function pullOf(value: unknown, topic: string | null, waitsOnReview: boolean): R
     return null
   }
   const author = text(value['author'])
+  const reviewers = value['reviewers']
   const origin = [
     `${repository.split('/').at(-1) ?? repository}#${number}`,
     ...(value['draft'] === true ? ['draft'] : []),
     ...(waitsOnReview && author !== null ? [`by ${author}`] : []),
+    // A review asked of several waits on the person less than one asked of them alone.
+    ...(waitsOnReview && typeof reviewers === 'number' && reviewers > 1 ? [`${reviewers} reviewers`] : []),
   ]
   return {
     kind: 'said',
     group: 'pulls',
-    key: `pull:${repository}#${number}`,
+    // With its source: two servers can each have a pull request of the same repository name and number.
+    key: `pull:${text(value['source']) ?? GITHUB}:${repository}#${number}`,
     title,
     origin,
     topic,
